@@ -81,6 +81,7 @@ def export_lipd_jsonld(
     column_units: dict[str, str] | None = None,
     depth_unit: str = "cm",
     primary_axis: str = "depth",
+    project_name: str | None = None,
 ) -> dict[str, Any]:
     """Builds a complete Linked Paleo Data (LiPD) JSON-LD structure conforming to LiPDverse and Contract §4.2."""
     meta_info = meta_info or {}
@@ -91,14 +92,24 @@ def export_lipd_jsonld(
     qual = meta_info.get("quality", {})
     col_unit_map = column_units or {}
 
-    site_name = site.get("site_name") or "Unnamed_Site"
-    year_str = str(pub.get("year") or "2026")
-    authors_first = (
-        pub.get("authors", ["Author"])[0]
-        if isinstance(pub.get("authors"), list) and pub.get("authors")
-        else "Author"
-    ).split()[-1]
-    dataset_name = f"{site_name}_{authors_first}_{year_str}".replace(" ", "_")
+    fallback_proj = (
+        project_name.strip()
+        if isinstance(project_name, str) and project_name.strip() and project_name.strip() != "straditize"
+        else None
+    )
+    has_site_name = bool(site.get("site_name"))
+    has_authors = isinstance(pub.get("authors"), list) and bool(pub.get("authors"))
+    has_year = bool(pub.get("year"))
+
+    site_name = site.get("site_name") or fallback_proj or "Unnamed_Site"
+    if not has_site_name and not has_authors and not has_year and fallback_proj:
+        dataset_name = fallback_proj.replace(" ", "_")
+    else:
+        year_str = str(pub.get("year") or "2026")
+        authors_first = (
+            pub.get("authors", ["Author"])[0] if has_authors else "Author"
+        ).split()[-1]
+        dataset_name = f"{site_name}_{authors_first}_{year_str}".replace(" ", "_")
 
     geo_meta = _lipd_geo_metadata(site, site_name)
     pub_meta = _lipd_publication_metadata(pub)
