@@ -445,12 +445,13 @@ test.describe('步骤 4 干扰清理', () => {
       })
       .toBeGreaterThan(0);
 
-    // 造一个排除区。
+    // 造一个排除区（点按钮进入排除区工具后在画布上拖出矩形）。
     await settle(page);
     await page.locator('#btn-add-exclusion-rect').click();
+    await dragOnCanvas(page, 0.3, 0.3, 120, 120);
     await expect
       .poll(async () => (await read(page)).exclusion_regions.length, {
-        message: '点「划定排除区」后后端应有一个排除区',
+        message: '划定排除区后后端应有一个排除区',
         timeout: 30_000,
       })
       .toBe(1);

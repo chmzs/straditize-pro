@@ -63,6 +63,52 @@ async function readState(
   return rpc(page, 'straditize.getDiagramData');
 }
 
+/** 世界坐标 → `#geology-canvas` 屏幕坐标。 */
+async function worldToScreen(
+  page: Parameters<typeof rpc>[0],
+  worldX: number,
+  worldY: number
+): Promise<{ x: number; y: number }> {
+  const pt = await page.evaluate(
+    ({ wx, wy }) => {
+      const st = (
+        window as unknown as {
+          __straditize?: { getState?: () => { viewport?: { scale: number; panX: number; panY: number } } };
+        }
+      ).__straditize?.getState?.();
+      const vp = st?.viewport;
+      const canvas = document.querySelector('#geology-canvas') as HTMLCanvasElement | null;
+      if (!vp || !canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: rect.left + wx * vp.scale + vp.panX,
+        y: rect.top + wy * vp.scale + vp.panY,
+      };
+    },
+    { wx: worldX, wy: worldY }
+  );
+  if (!pt) throw new Error('#geology-canvas 或 viewport 不可用');
+  return pt;
+}
+
+/** 点击「划定排除区」并在画布上按世界坐标矩形拖出排除区。 */
+async function dragExclusionRect(
+  page: Parameters<typeof rpc>[0],
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number
+): Promise<void> {
+  await page.locator('#btn-add-exclusion-rect').click();
+  const start = await worldToScreen(page, x0, y0);
+  const end = await worldToScreen(page, x1, y1);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move((start.x + end.x) / 2, (start.y + end.y) / 2, { steps: 5 });
+  await page.mouse.move(end.x, end.y, { steps: 5 });
+  await page.mouse.up();
+}
+
 /** 放在排除区里的列（左缘落在 [x0, x1] 内）—— 后端的判据就是"轴线带被盖住"。 */
 function columnsInsideExclusion(columns: ColumnLite[], span: { x0: number; x1: number }) {
   return columns.filter((c) => {
@@ -94,7 +140,7 @@ test.describe('排除区盖住整列：轴线告警必须到界面', () => {
     ).toBeGreaterThan(0);
     const target = covered[covered.length - 1];
 
-    await page.locator('#btn-add-exclusion-rect').click();
+    await dragExclusionRect(page, span.x0, roi.ylim[0], span.x1, roi.ylim[1]);
 
     // 后端必须先真的报（否则下面"面板显示了"可能只是文案凑巧）
     const warning = page.locator(WARNINGS);
@@ -142,7 +188,7 @@ test.describe('点取数被拒：后端原文必须到界面', () => {
     expect(covered.length, '前置：排除区里必须有列').toBeGreaterThan(0);
     const target = covered[covered.length - 1];
 
-    await page.locator('#btn-add-exclusion-rect').click();
+    await dragExclusionRect(page, span.x0, roi.ylim[0], span.x1, roi.ylim[1]);
     await expect
       .poll(
         async () =>
