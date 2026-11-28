@@ -554,6 +554,8 @@ class ProjectSessionMixin:
         self._restore_embedded_image(project_data)
         self._restore_aux_fields(project_data)
         self._restore_age_depth(project_data)
+        if self.columns and any((getattr(self, "control_points", None) or {}).values()):
+            self._fill_missing_column_points()
 
         return {
             "success": True,

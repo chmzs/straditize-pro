@@ -80,7 +80,7 @@ class QaMixin:
             bool(roi.get("columns_stale"))
             for roi in (getattr(self, "rois", None) or [])
         )
-        has_points = bool(getattr(self, "column_points", None))
+        has_points = any((getattr(self, "column_points", None) or {}).values())
         has_controls = any((getattr(self, "control_points", None) or {}).values())
         has_image = getattr(self, "image", None) is not None
         if has_stale or (not has_points and (has_controls or has_image)):
