@@ -135,7 +135,7 @@ for (const dataset of DATASETS) {
     test.setTimeout(150_000);
     await resetBaseline(page);
     // samples 与「控制点并集」故意不同，让两种行源可区分。
-    await backendRpc(page, 'samples.set', {
+    await rpc(page, 'samples.set', {
       samples: [
         { row_px: 513, depth: 31.3, source: 'manual' },
         { row_px: 520, depth: 32.0, source: 'manual' },
