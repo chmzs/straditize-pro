@@ -7,6 +7,7 @@ import type { MessageKey } from './zh-CN';
  */
 export const en = {
   // ===== Locale switch =====
+  'app.title': 'Straditize Pro v2.2 - Stratigraphic Pollen Diagram Digitizer',
   'lang.badge': 'EN',
   'lang.switchTo': 'Switch to 中文',
 
@@ -211,6 +212,28 @@ export const en = {
   'sidebar.batchTurningPointsTitle': 'Extract turning points for all selected columns',
   'sidebar.redigitize': 'Re-identify',
   'sidebar.redigitizeTitle': 'Re-digitize curve profile and extract turning points from image (manual points preserved)',
+  'sidebar.defaultGroup': 'Default Group',
+  'sidebar.plotArea': 'Area',
+  'sidebar.plotBar': 'Bar',
+  'sidebar.plotLine': 'Line',
+  'sidebar.plotSymbol': 'Symbol',
+  'sidebar.uncalibrated': 'Uncalibrated',
+  'sidebar.calibrated': 'Calibrated',
+  'sidebar.deleteCol': 'Delete Column',
+  'sidebar.deleteColTitle': 'Delete this column',
+  'sidebar.deleteColConfirm': 'Click again to confirm',
+  'sidebar.checkboxTitle': 'Select column for batch action',
+  'sidebar.renameTitle': 'Click to edit taxon name; highlights column on canvas when focused',
+  'sidebar.toggleVisibleTitle': 'Toggle taxon visibility',
+  'sidebar.groupLabel': 'Group:',
+  'sidebar.xScaleLabel': 'X Scale:',
+  'sidebar.baselineLabel': 'Baseline:',
+  'sidebar.peakLabel': 'Peak (Max):',
+  'sidebar.peakUncalibrated': 'Uncalibrated (X scale not set)',
+  'sidebar.slopeLabel': 'Calibrated Slope (/px):',
+  'sidebar.fullScaleLabel': 'Full Scale (Last Tick):',
+  'sidebar.anchorCountLabel': 'Anchors:',
+  'sidebar.anchorCountUnit': '{count} pts',
 
   // ===== Inspector =====
   'inspector.title': 'Property Inspector',

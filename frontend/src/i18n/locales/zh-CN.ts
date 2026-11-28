@@ -8,6 +8,7 @@
  */
 export const zhCN = {
   // ===== 语言切换 =====
+  'app.title': 'Straditize Pro v2.2 - 专业地层花粉图谱数字化解译系统',
   'lang.badge': '中',
   'lang.switchTo': '切换到 English',
 
@@ -212,6 +213,28 @@ export const zhCN = {
   'sidebar.batchTurningPointsTitle': '对所选全部列自动提取峰谷控制点',
   'sidebar.redigitize': '重新识别',
   'sidebar.redigitizeTitle': '重新从图像识别该列轮廓线与峰谷控制点（保留已有手工点）',
+  'sidebar.defaultGroup': '默认组',
+  'sidebar.plotArea': '面积',
+  'sidebar.plotBar': '柱状',
+  'sidebar.plotLine': '折线',
+  'sidebar.plotSymbol': '符号',
+  'sidebar.uncalibrated': '未标定',
+  'sidebar.calibrated': '已标定',
+  'sidebar.deleteCol': '删除列',
+  'sidebar.deleteColTitle': '删除此列',
+  'sidebar.deleteColConfirm': '再点一次确认',
+  'sidebar.checkboxTitle': '勾选多选列',
+  'sidebar.renameTitle': '点击可直接编辑此属种名称，获得焦点时画布高亮该列',
+  'sidebar.toggleVisibleTitle': '显隐属种',
+  'sidebar.groupLabel': '所属组:',
+  'sidebar.xScaleLabel': 'X 刻度:',
+  'sidebar.baselineLabel': '基线范围:',
+  'sidebar.peakLabel': '峰值（实测最大）:',
+  'sidebar.peakUncalibrated': '未标定（X 轴刻度未设定）',
+  'sidebar.slopeLabel': '标定斜率（每像素）:',
+  'sidebar.fullScaleLabel': '满刻度（末齿读数）:',
+  'sidebar.anchorCountLabel': '锚点总数:',
+  'sidebar.anchorCountUnit': '{count} 点',
 
   // ===== 检查器 Inspector =====
   'inspector.title': '属性检查器',

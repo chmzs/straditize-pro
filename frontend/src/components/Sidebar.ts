@@ -333,10 +333,10 @@ export class Sidebar {
     // 直接读 `col.plotType` 会把从组值抄来的旧快照当用户意图，改组后界面不跟着变。
     const pType = resolvePlotType(col, this.groupOfColumn(col));
     const typeLabels: Record<string, string> = {
-      area: '面积',
-      bar: '柱状',
-      line: '折线',
-      symbol: '符号',
+      area: t('sidebar.plotArea'),
+      bar: t('sidebar.plotBar'),
+      line: t('sidebar.plotLine'),
+      symbol: t('sidebar.plotSymbol'),
     };
 
     // 实测峰值与满刻度只在**真标定**后才有意义。判据与画布同源（x_ticks），
@@ -350,7 +350,7 @@ export class Sidebar {
     // 组斜率模型下 `val1` 是斜率（每像素单位数），不是满刻度——见下方标签分支。
     const isSlopeScale =
       resolved.source === 'group_slope' || resolved.source === 'group';
-    let maxValStr = scale ? `${formatScaleValue(scale.val1)}${scale.unit}` : '未标定';
+    let maxValStr = scale ? `${formatScaleValue(scale.val1)}${scale.unit}` : t('sidebar.uncalibrated');
     if (scale && col.controlPoints && col.controlPoints.length > 0) {
       // 峰值必须与导出表同口径：逐点根据是否为截断内线 (main_1x) 换算为科学读数后取最大值
       let maxVal = 0;
@@ -364,7 +364,7 @@ export class Sidebar {
 
     const roi = this.data.rois?.find((r) => r.id === col.roi_id) || this.data.rois?.[0];
     const group = resolveColumnGroup(col, roi);
-    const groupName = group?.name || '默认组';
+    const groupName = group?.name || t('sidebar.defaultGroup');
     const gIdx = roi?.x_groups?.findIndex((g) => g.id === group?.id) ?? 0;
     const gColor = groupColorAt(gIdx >= 0 ? gIdx : 0);
 
@@ -375,8 +375,8 @@ export class Sidebar {
           <button type="button" id="btn-col-digitize" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-digitize sidebar-btn-redigitize" data-col-id="${col.id}" style="flex: 1; font-size: 10.5px; font-weight: 600; padding: 4px 8px; color: var(--accent-blue); border-color: rgba(2,132,199,0.35); background: rgba(2,132,199,0.08); display: flex; align-items: center; justify-content: center; text-align: center;" title="${t('sidebar.redigitizeTitle')}">
             ${t('sidebar.redigitize')}
           </button>
-          <button type="button" id="btn-col-delete" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-delete-col" data-col-id="${col.id}" style="font-size: 10px; padding: 4px 10px; color: var(--accent-red); border-color: rgba(220,38,38,0.35); background: rgba(220,38,38,0.06); display: flex; align-items: center; justify-content: center;" title="删除此列">
-            删除列
+          <button type="button" id="btn-col-delete" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-delete-col" data-col-id="${col.id}" style="font-size: 10px; padding: 4px 10px; color: var(--accent-red); border-color: rgba(220,38,38,0.35); background: rgba(220,38,38,0.06); display: flex; align-items: center; justify-content: center;" title="${t('sidebar.deleteColTitle')}">
+            ${t('sidebar.deleteCol')}
           </button>
         </div>
       </div>
@@ -388,12 +388,12 @@ export class Sidebar {
       <div class="taxa-card ${isActive ? 'active' : ''} ${isBatchSelected ? 'batch-selected' : ''}" data-taxa-id="${col.id}">
         <div class="taxa-header">
           <div class="taxa-title-row" style="display: flex; align-items: center; gap: 4px;">
-            <input type="checkbox" class="taxa-select-checkbox" data-col-id="${col.id}" ${isBatchSelected ? 'checked' : ''} style="cursor: pointer; width: 13px; height: 13px; margin: 0; flex-shrink: 0;" title="勾选多选列" />
+            <input type="checkbox" class="taxa-select-checkbox" data-col-id="${col.id}" ${isBatchSelected ? 'checked' : ''} style="cursor: pointer; width: 13px; height: 13px; margin: 0; flex-shrink: 0;" title="${t('sidebar.checkboxTitle')}" />
             <span class="color-dot" style="background-color: ${col.color};"></span>
-            <input type="text" class="taxa-name-inline-input" data-col-id="${col.id}" data-action="inline-rename" value="${col.name}" title="点击可直接编辑此属种名称，获得焦点时画布高亮该列" />
+            <input type="text" class="taxa-name-inline-input" data-col-id="${col.id}" data-action="inline-rename" value="${col.name}" title="${t('sidebar.renameTitle')}" />
           </div>
           <div style="display: flex; align-items: center; gap: 4px;">
-            <button class="icon-btn toggle-visibility ${col.visible ? 'visible' : 'hidden'}" data-action="toggle-visible" title="显隐属种">
+            <button class="icon-btn toggle-visibility ${col.visible ? 'visible' : 'hidden'}" data-action="toggle-visible" title="${t('sidebar.toggleVisibleTitle')}">
               ${
                 col.visible
                   ? `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
@@ -405,39 +405,39 @@ export class Sidebar {
 
         <div class="taxa-meta">
           <div class="meta-item">
-            <span>所属组:</span>
+            <span>${t('sidebar.groupLabel')}</span>
             <span class="badge" style="font-size: 9.5px; padding: 1px 5px; border-left: 3px solid ${gColor}; background: rgba(148, 163, 184, 0.12); display: inline-flex; align-items: center; gap: 4px;">
               <span style="width: 6px; height: 6px; border-radius: 50%; background: ${gColor}; display: inline-block;"></span>
-              <span>${groupName} (${typeLabels[pType] || '面积'})</span>
+              <span>${groupName} (${typeLabels[pType] || t('sidebar.plotArea')})</span>
             </span>
           </div>
           <div class="meta-item">
-            <span>X 刻度:</span>
+            <span>${t('sidebar.xScaleLabel')}</span>
             ${
               scale
-                ? `<span class="badge" style="font-size: 9.5px; padding: 1px 5px; background: rgba(16, 185, 129, 0.15); color: var(--status-success); font-weight: 600;">已标定 (${formatScaleValue(scale.val0)} ~ ${formatScaleValue(scale.val1)} ${scale.unit})</span>`
-                : `<span class="badge" style="font-size: 9.5px; padding: 1px 5px; background: rgba(245, 158, 11, 0.15); color: var(--status-warning);">未标定</span>`
+                ? `<span class="badge" style="font-size: 9.5px; padding: 1px 5px; background: rgba(16, 185, 129, 0.15); color: var(--status-success); font-weight: 600;">${t('sidebar.calibrated')} (${formatScaleValue(scale.val0)} ~ ${formatScaleValue(scale.val1)} ${scale.unit})</span>`
+                : `<span class="badge" style="font-size: 9.5px; padding: 1px 5px; background: rgba(245, 158, 11, 0.15); color: var(--status-warning);">${t('sidebar.uncalibrated')}</span>`
             }
           </div>
           <div class="meta-item">
-            <span>基线范围:</span>
+            <span>${t('sidebar.baselineLabel')}</span>
             <code>${col.startX} ~ ${col.endX} px</code>
           </div>
           <div class="meta-item">
-            <span>峰值（实测最大）:</span>
-            <code>${scale ? `<strong>${maxValStr}</strong>` : '未标定（X 轴刻度未设定）'}</code>
+            <span>${t('sidebar.peakLabel')}</span>
+            <code>${scale ? `<strong>${maxValStr}</strong>` : t('sidebar.peakUncalibrated')}</code>
           </div>
           <div class="meta-item">
             <!-- 两种标定模型的 val1 语义不同，标签必须跟着 source 走：
-                 - group_slope：val1 是**斜率**（每像素多少单位），不是满刻度；
+                 - group_slope：val1 是**斜率**（每像素单位数），不是满刻度；
                  - x_ticks：val1 才是第二齿的真实读数（满刻度）。
                  把它们都写成「满刻度」会让用户看到「峰值 112% / 满刻度 1%」这种自相矛盾的行。 -->
-            <span>${isSlopeScale ? '标定斜率（每像素）:' : '满刻度（末齿读数）:'}</span>
+            <span>${isSlopeScale ? t('sidebar.slopeLabel') : t('sidebar.fullScaleLabel')}</span>
             <code>${scale ? `${formatScaleValue(scale.val1)}${scale.unit}${isSlopeScale ? '/px' : ''}` : '—'}</code>
           </div>
           <div class="meta-item">
-            <span>锚点总数:</span>
-            <span>${totalCount} 点</span>
+            <span>${t('sidebar.anchorCountLabel')}</span>
+            <span>${t('sidebar.anchorCountUnit', { count: totalCount })}</span>
           </div>
         </div>
         ${isActive ? activeDetailHtml : ''}
@@ -605,13 +605,13 @@ export class Sidebar {
         if (now - this.delArmedAt > 3000 || this.delArmedColId !== taxaId) {
           this.delArmedAt = now;
           this.delArmedColId = taxaId;
-          delBtn.textContent = '再点一次确认';
+          delBtn.textContent = t('sidebar.deleteColConfirm');
           delBtn.dataset.armed = '1';
           window.setTimeout(() => {
             if (this.delArmedColId === taxaId && delBtn.dataset.armed === '1') {
               this.delArmedAt = 0;
               this.delArmedColId = '';
-              delBtn.textContent = '删除列';
+              delBtn.textContent = t('sidebar.deleteCol');
               delete delBtn.dataset.armed;
             }
           }, 3000);
