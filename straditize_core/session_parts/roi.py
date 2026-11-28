@@ -573,6 +573,10 @@ class RoiMixin:
                 continue
             value = updates[field]
             if field == "value_per_px":
+                if value is None:
+                    # 显式传 None 表示清空组级标定斜率，回到未标定状态 (#151)
+                    target.pop("value_per_px", None)
+                    continue
                 # 组斜率是标定的一等输入，非法值必须**当场拒绝**：
                 # 0 会让整列读数恒为 0（看着像"数据全缺失"），NaN/inf 会污染
                 # 后续所有换算。这条与 scale_type 的白名单同一性质。
@@ -589,6 +593,9 @@ class RoiMixin:
                         "0 会让整列读数恒为 0，inf/NaN 会污染全部换算。",
                     )
                 value = _v
+            if field == "calib_mark" and value is None:
+                target.pop("calib_mark", None)
+                continue
             if field == "unit":
                 # 单位是下游判量纲的唯一依据（列载荷 / LiPD / 随包 R 脚本），
                 # 空串必须在写入端拒掉，不能让三个出口各自猜。
