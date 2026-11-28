@@ -2528,6 +2528,17 @@ private pointer: PointerState = {
     this.requestRender();
   }
 
+  public setLineFixBrushRadius(radiusScreen: number): void {
+    const strat = this.toolStrategies.get('linefix') as LineFixToolStrategy | undefined;
+    strat?.setBrushRadiusScreen(radiusScreen);
+    this.requestRender();
+  }
+
+  public getLineFixBrushRadius(): number {
+    const strat = this.toolStrategies.get('linefix') as LineFixToolStrategy | undefined;
+    return strat?.brushRadiusScreen ?? 12;
+  }
+
   // ===================== Step 4：geometry 画布编辑 =====================
 
   /** 当前选中的 geometry id（未选中为 null）。 */

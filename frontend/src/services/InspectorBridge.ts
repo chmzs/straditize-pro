@@ -213,12 +213,19 @@ export function createInspectorCallbacks(
       canvasComponent.setLineFixMode(mode);
       canvasComponent.setToolMode('linefix');
       getToolbar()?.updateFilterState(canvasComponent.viewport.imageMode, true);
+      const screenRadius = canvasComponent.getLineFixBrushRadius();
+      const worldRadius = Math.max(2, Math.round(screenRadius / (canvasComponent.viewport.scale || 1)));
       callbacks.setHudNotice(
         mode === 'erase'
-          ? '擦除笔：按住左键涂抹被误标成线的数据区，松手即重算。'
-          : '补线笔：按住左键涂抹算法漏掉的线，松手即重算。',
+          ? `擦除笔（半径 ${screenRadius} 屏幕px ≈ ${worldRadius} 图px）：按住左键涂抹被误标成线的数据区，松手即重算。`
+          : `补线笔（半径 ${screenRadius} 屏幕px ≈ ${worldRadius} 图px）：按住左键涂抹算法漏掉的线，松手即重算。`,
         6000
       );
+    },
+    onSetLineFixBrushRadius: (radiusScreen: number) => {
+      canvasComponent.setLineFixBrushRadius(radiusScreen);
+      (canvasComponent.data as unknown as Record<string, unknown>).linefix_brush_radius =
+        canvasComponent.getLineFixBrushRadius();
     },
     onClearLineFix: () => {
       void cleanupManager.clearLineFixStrokes();
