@@ -37,6 +37,8 @@ export interface InspectorCallbacks {
   onToggleLayerVisibility?: (layer: string, visible: boolean) => void;
   /** 进入线掩膜人工修正笔刷（erase=擦掉误标 / restore=补回漏标）。 */
   onStartLineFix?: (mode: 'erase' | 'restore') => void;
+  /** 调整线掩膜修正笔刷屏幕半径（px）。 */
+  onSetLineFixBrushRadius?: (radiusScreen: number) => void;
   /** 清空全部人工修正笔迹并重新合成清理掩膜。 */
   onClearLineFix?: () => void;
   onConfirmAllCandidates?: () => Promise<void>;

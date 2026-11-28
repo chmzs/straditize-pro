@@ -1,9 +1,14 @@
-import { LineMaskStroke, Point2D, ToolMode } from '../../types/pollen';
-import { ToolContext, ToolStrategy } from './ToolStrategy';
+import type { LineMaskStroke, Point2D, ToolMode } from '../../types/pollen';
+import type { ToolContext, ToolStrategy } from './ToolStrategy';
 
 export class LineFixToolStrategy implements ToolStrategy {
   public readonly mode: ToolMode = 'linefix';
-  public readonly brushRadiusScreen = 18;
+  public brushRadiusScreen = 12;
+
+  public setBrushRadiusScreen(radius: number): void {
+    if (!Number.isFinite(radius)) return;
+    this.brushRadiusScreen = Math.max(2, Math.min(60, Math.round(radius)));
+  }
 
   private lineFixPoints: Point2D[] | null = null;
 

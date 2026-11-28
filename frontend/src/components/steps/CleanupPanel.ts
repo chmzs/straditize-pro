@@ -203,6 +203,14 @@ export function render(data: DiagramData): string {
           </button>
         </div>
 
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
+          <span style="font-size:9.5px;color:var(--text-secondary);white-space:nowrap;">笔刷半径</span>
+          <input id="inp-linefix-radius" type="range" min="3" max="40" step="1"
+                 value="${Number((data as unknown as Record<string, unknown>).linefix_brush_radius ?? 12)}"
+                 style="flex:1; accent-color:var(--accent-blue);" />
+          <span id="val-linefix-radius" style="font-size:9.5px;color:var(--text-muted);min-width:34px;text-align:right;">${Number((data as unknown as Record<string, unknown>).linefix_brush_radius ?? 12)} px</span>
+        </div>
+
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:9.5px; color:var(--text-muted);">
             按 <strong>B</strong> 键切换二值遮罩预览（红=剔除，白=保留）
@@ -329,6 +337,14 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
   });
   root.querySelector('#btn-linefix-clear')?.addEventListener('click', () => {
     ctx.onClearLineFix?.();
+  });
+  const radiusInput = root.querySelector('#inp-linefix-radius') as HTMLInputElement | null;
+  const radiusLabel = root.querySelector('#val-linefix-radius') as HTMLElement | null;
+  radiusInput?.addEventListener('input', () => {
+    const val = Number(radiusInput.value);
+    if (!Number.isFinite(val)) return;
+    if (radiusLabel) radiusLabel.textContent = `${Math.round(val)} px`;
+    ctx.onSetLineFixBrushRadius?.(Math.round(val));
   });
 
   // 统一厚度

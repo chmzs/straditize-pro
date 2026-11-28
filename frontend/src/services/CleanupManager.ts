@@ -158,8 +158,9 @@ export class CleanupManager {
         if (requestVersion !== this.cleanupRecomposeVersion) return;
         this.canvasComponent.data.line_strokes = [];
         this.applyCleanupState(res);
+        this.canvasComponent.setToolMode('select');
         this.canvasComponent.requestRender();
-        this.callbacks.setHudNotice('已清空全部人工修正笔迹，掩膜回到算法结果。');
+        this.callbacks.setHudNotice('已清空全部人工修正笔迹，掩膜回到算法结果，并已切回选择模式。');
       } catch (err) {
         this.callbacks.reportBackendFailure('清空人工修正笔迹', err);
       }
