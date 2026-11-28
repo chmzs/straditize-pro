@@ -139,7 +139,7 @@ async function imagePointUnder(page: Page, x: number, y: number) {
  * 最后点「本机出图」——route 的回调闭包捕获这份 data URL。
  */
 async function openPreview(page: Page): Promise<void> {
-  const jpegDataUrl = await page.evaluate(
+  const { jpegDataUrl, pngDataUrl } = await page.evaluate(
     ([width, height]) => {
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -152,7 +152,10 @@ async function openPreview(page: Page): Promise<void> {
       for (let i = 0; i < 6; i += 1) {
         ctx.fillRect(20 + i * 90, 40 + i * 300, 60, 240);
       }
-      return canvas.toDataURL('image/jpeg', 0.9);
+      return {
+        jpegDataUrl: canvas.toDataURL('image/jpeg', 0.9),
+        pngDataUrl: canvas.toDataURL('image/png'),
+      };
     },
     [JPEG_W, JPEG_H] as [number, number],
   );
@@ -190,14 +193,28 @@ async function openPreview(page: Page): Promise<void> {
             warnings: [],
             unsupported: [],
           }
-        : {
-            success: true,
-            engine: 'stub',
-            format: 'jpeg',
-            mime: 'image/jpeg',
-            size_bytes: jpegDataUrl.length,
-            data_url: jpegDataUrl,
-            path: null,
+        : format === 'png'
+          ? {
+              success: true,
+              engine: 'stub',
+              format: 'png',
+              mime: 'image/png',
+              size_bytes: pngDataUrl.length,
+              data_url: pngDataUrl,
+              path: null,
+              rows_count: 3,
+              columns_count: 2,
+              warnings: [],
+              unsupported: [],
+            }
+          : {
+              success: true,
+              engine: 'stub',
+              format: 'jpeg',
+              mime: 'image/jpeg',
+              size_bytes: jpegDataUrl.length,
+              data_url: jpegDataUrl,
+              path: null,
             rows_count: 3,
             columns_count: 2,
             warnings: [],
