@@ -30,8 +30,23 @@ export class Viewport {
   public showSamples: boolean = true;         // 步骤 7 & 8 采样层位水平线显示开关
   public binaryThreshold: number = 138;      // 墨迹灰度阈值
 
+  private scaleListeners = new Set<(scale: number) => void>();
+
   constructor() {
     this.updateDpr();
+  }
+
+  public subscribeScale(listener: (scale: number) => void): () => void {
+    this.scaleListeners.add(listener);
+    return () => {
+      this.scaleListeners.delete(listener);
+    };
+  }
+
+  private notifyScaleChange(): void {
+    for (const listener of this.scaleListeners) {
+      listener(this.scale);
+    }
   }
 
   public updateDpr(): void {
@@ -115,6 +130,7 @@ export class Viewport {
     this.panX = screenPt.x - worldPt.x * newScale;
     this.panY = screenPt.y - worldPt.y * newScale;
     this.fittedToScreen = false;
+    this.notifyScaleChange();
   }
 
   /**
@@ -150,6 +166,7 @@ export class Viewport {
     this.panX = screenPt.x - worldPt.x * newScale;
     this.panY = screenPt.y - worldPt.y * newScale;
     this.fittedToScreen = false;
+    this.notifyScaleChange();
   }
 
   /**
@@ -163,22 +180,26 @@ export class Viewport {
 
     const scaleW = availableW / imageW;
     const scaleH = availableH / imageH;
+    const oldScale = this.scale;
     this.scale = Math.min(scaleW, scaleH, 1.5);
 
     this.panX = (canvasW - imageW * this.scale) / 2;
     this.panY = (canvasH - imageH * this.scale) / 2;
     this.fittedToScreen = true;
+    if (this.scale !== oldScale) this.notifyScaleChange();
   }
 
   /**
    * 重置缩放到 100% 原始尺寸并在当前中心居中
    */
   public reset100(canvasW: number, canvasH: number, imageW: number, imageH: number): void {
+    const oldScale = this.scale;
     this.scale = 1.0;
     this.panX = (canvasW - imageW) / 2;
     this.panY = (canvasH - imageH) / 2;
     // 1:1 是用户显式要求的取景，不是「适应屏幕」，容器再变也不该被悄悄改回适配值。
     this.fittedToScreen = false;
+    if (this.scale !== oldScale) this.notifyScaleChange();
   }
 
   /**
@@ -191,11 +212,13 @@ export class Viewport {
     targetScale: number = 2.0
   ): void {
     if (canvasW <= 0 || canvasH <= 0) return;
+    const oldScale = this.scale;
     const newScale = Math.min(Math.max(targetScale, this.minScale), this.maxScale);
     this.scale = newScale;
     this.panX = canvasW / 2 - worldPt.x * newScale;
     this.panY = canvasH / 2 - worldPt.y * newScale;
     this.fittedToScreen = false;
+    if (this.scale !== oldScale) this.notifyScaleChange();
   }
 
   /**

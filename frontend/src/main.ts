@@ -1170,6 +1170,10 @@ async function bootstrap() {
     updateFooter();
   };
 
+  canvasComponent.viewport.subscribeScale(() => {
+    syncZoomReadouts();
+  });
+
   canvasComponent.canvas.addEventListener('wheel', () => {
     syncZoomReadouts();
   });
