@@ -132,9 +132,10 @@ def setup_signal_handlers(server: Any = None) -> None:
 
 def is_port_in_use(port: int, host: str = "127.0.0.1") -> bool:
     """Check if a network port is currently open/bound."""
+    probe_host = "127.0.0.1" if host in ("", "0.0.0.0", "::") else host
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.settimeout(0.5)
-        return s.connect_ex((host, port)) == 0
+        return s.connect_ex((probe_host, port)) == 0
 
 
 def find_available_port(

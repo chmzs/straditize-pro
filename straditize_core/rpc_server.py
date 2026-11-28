@@ -258,6 +258,12 @@ class StraditizeRpcHttpRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(resp_bytes)
 
 
+class _ExclusiveThreadingHTTPServer(ThreadingHTTPServer):
+    """禁止 Windows SO_REUSEADDR 静默双绑同一端口（#149）。"""
+
+    allow_reuse_address = sys.platform != "win32"
+
+
 class StraditizeRpcHttpServer:
     """Wrapper around ThreadingHTTPServer for managing local JSON-RPC server lifecycle."""
 
@@ -312,7 +318,13 @@ class StraditizeRpcHttpServer:
             allowed_origins = self.allow_origins
             allowed_hosts = host_allowlist
 
-        self._server = ThreadingHTTPServer((self.host, self.port), BoundHandler)
+        if is_port_in_use(self.port, self.host):
+            raise OSError(
+                f"端口 {self.port} 已被占用（host={self.host}），拒绝重复启动 Straditize 后端。"
+            )
+        self._server = _ExclusiveThreadingHTTPServer(
+            (self.host, self.port), BoundHandler
+        )
         self._server.remote_access_enabled = self.remote_access_enabled
         self._server.remote_password = self.remote_password
         self._server.auth_token = self.auth_token
