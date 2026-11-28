@@ -1153,6 +1153,16 @@ async function bootstrap() {
   if (initialSidebarCollapsed) setSidebarCollapsed(true);
   if (initialInspectorCollapsed) setInspectorCollapsed(true);
 
+  if (initialData.imageSrc || (initialData.columns ?? []).length > 0) {
+    const restoredStage = inferProjectStage(initialData);
+    if (restoredStage > STAGE.LOAD) {
+      workflowController.setCurrentStage(restoredStage);
+    }
+    if (initialData.project_name) {
+      toolbar.setProjectName(initialData.project_name);
+      projectManager.setProjectName(initialData.project_name);
+    }
+  }
   workflowController.updateWorkflowBar();
   bindUndoButtons(() => ({
     canUndo: history.canUndo(),
@@ -1199,6 +1209,10 @@ async function bootstrap() {
     getSidebar: () => sidebar,
     getInspector: () => inspector,
     getToolbar: () => toolbar,
+    restoreStageForData: (data) => {
+      workflowController.setCurrentStage(inferProjectStage(data));
+      workflowController.updateWorkflowBar();
+    },
     updateFooter,
     setHudNotice,
     reportBackendFailure,

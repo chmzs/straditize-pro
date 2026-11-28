@@ -16,6 +16,7 @@ import type { ProjectManager } from '../core/ProjectManager';
 import type { HistoryManager } from '../core/HistoryManager';
 import type { GeologyCanvas } from '../components/GeologyCanvas';
 import type { CleanupManager } from '../services/CleanupManager';
+import type { DiagramData } from '../types/pollen';
 import { t } from '../i18n';
 
 export interface DraftRecoveryDeps {
@@ -25,7 +26,8 @@ export interface DraftRecoveryDeps {
   cleanupManager: CleanupManager;
   getSidebar: () => { updateData: (data: unknown) => void } | null;
   getInspector: () => { updateData: (data: unknown) => void } | null;
-  getToolbar: () => { updateHistoryState: () => void } | null;
+  getToolbar: () => { updateHistoryState: () => void; setProjectName?: (name: string) => void } | null;
+  restoreStageForData?: (data: DiagramData) => void;
   updateFooter: () => void;
   setHudNotice: (text: string, duration?: number) => void;
   reportBackendFailure: (what: string, err: unknown) => void;
@@ -35,19 +37,20 @@ export interface DraftRecoveryDeps {
 
 /** 若存在 7 天内的草稿，挂出恢复横幅；用户点【恢复】才真正下发后端。 */
 export function setupDraftRecovery(deps: DraftRecoveryDeps): void {
-  const {
-    projectManager,
-    history,
-    getCanvas,
-    cleanupManager,
-    getSidebar,
-    getInspector,
-    getToolbar,
-    updateFooter,
-    setHudNotice,
-    reportBackendFailure,
-    autosaveKey,
-  } = deps;
+    const {
+      projectManager,
+      history,
+      getCanvas,
+      cleanupManager,
+      getSidebar,
+      getInspector,
+      getToolbar,
+      restoreStageForData,
+      updateFooter,
+      setHudNotice,
+      reportBackendFailure,
+      autosaveKey,
+    } = deps;
 
   try {
     const saved = localStorage.getItem(autosaveKey);
@@ -64,7 +67,7 @@ export function setupDraftRecovery(deps: DraftRecoveryDeps): void {
     const draftTime = new Date(draft.timestamp).toLocaleTimeString();
     const banner = document.createElement('div');
     banner.className = 'draft-recovery-banner';
-    banner.style.cssText = 'position: fixed; top: 48px; left: 50%; transform: translateX(-50%); z-index: 9999;';
+    banner.style.cssText = 'position: fixed; top: 96px; left: 50%; transform: translateX(-50%); z-index: 9999;';
     banner.innerHTML = `
       <div class="app-toast-badge" style="border: 1px solid var(--accent-blue);">
         <span>${t('draft.found', { time: draftTime, count: draft.data.columns.length })}</span>
@@ -117,6 +120,8 @@ export function setupDraftRecovery(deps: DraftRecoveryDeps): void {
           getSidebar()?.updateData(canvasComponent.data);
           getInspector()?.updateData(canvasComponent.data);
           getToolbar()?.updateHistoryState();
+          getToolbar()?.setProjectName?.(data.project_name || '');
+          restoreStageForData?.(data);
           updateFooter();
           banner.remove();
           if (unrestored.length > 0) {
