@@ -443,11 +443,10 @@ export class Toolbar {
       }
     });
 
-    // 现代化 7 步工作流导引胶囊点击触发
+    // 现代化 7 步工作流导引胶囊点击触发（步骤高亮由 WorkflowController.updateWorkflowBar 权威同步）
     this.element.querySelectorAll('.workflow-step-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const step = parseInt(btn.getAttribute('data-step') || '1', 10);
-        this.setWorkflowStep(step);
         this.callbacks.onStepClick?.(step);
       });
     });
