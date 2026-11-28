@@ -1503,6 +1503,7 @@ class ExportMixin:
             )
             col_units[c_name] = resolve_column_scale(self, col, c_idx).unit
 
+        proj = resolve_project_name(self, project_name)
         lipd_jsonld = export_lipd_jsonld(
             meta_info=paper_meta,
             pollen_df=None,
@@ -1511,6 +1512,7 @@ class ExportMixin:
             ensemble_tables=selected_ensembles,
             column_units=col_units,
             depth_unit=getattr(self, "depth_unit", "cm") or "cm",
+            project_name=proj,
         )
 
         # 返回口径与 export_advanced_xlsx 完全一致（同一套浏览器下载契约）：
@@ -1521,7 +1523,6 @@ class ExportMixin:
         # 前端判 res.base64 恒为 undefined → 点「LiPD」既不下载也不报错（用户实测）。
         # 这里改用与 tar 出口同一个打包函数，保证 .lpd 是真 zip（PK 头）。
         pkg_bytes = export_lipd_package(lipd_jsonld, output_path=output_path)
-        proj = resolve_project_name(self, project_name)
         filename = format_export_filename(proj, "_lipd", "lpd")
         if output_path:
             return {
@@ -2985,6 +2986,7 @@ class ExportMixin:
             pollen_df=pollen_df,
             age_depth_df=age_depth_df,
             ensemble_tables=selected_ensembles,
+            project_name=resolve_project_name(self, None),
         )
         pkg_bytes = export_lipd_package(lipd_jsonld, output_path=output_path)
 
