@@ -304,7 +304,7 @@ test.describe('出图预览：缩放 / 平移 / 关闭 / 下载格式', () => {
     expect(after.downloadDisabled, '关掉预览后下载按钮应回到禁用态').toBe(true);
   });
 
-  test('下拉只列 jpeg / svg，且下载按所选扩展名与真字节保存', async ({ page }) => {
+  test('下拉列全 jpeg / png / svg，且下载按所选扩展名与真字节保存', async ({ page }) => {
     await openPreview(page);
 
     const options = await page.locator('#sel-wpd-plot-format option').evaluateAll((nodes) =>
@@ -313,11 +313,13 @@ test.describe('出图预览：缩放 / 平移 / 关闭 / 下载格式', () => {
         return { value: option.value, text: option.textContent ?? '' };
       }),
     );
-    expect(options.map((o) => o.value).sort(), '格式集合必须精确等于 {jpeg, svg}').toEqual(['jpeg', 'svg']);
+    expect(options.map((o) => o.value).sort(), '格式集合必须精确等于 {jpeg, png, svg}').toEqual(['jpeg', 'png', 'svg']);
     // 每项都要写清用途，否则用户只能靠猜。
     const jpegText = options.find((o) => o.value === 'jpeg')!.text;
+    const pngText = options.find((o) => o.value === 'png')!.text;
     const svgText = options.find((o) => o.value === 'svg')!.text;
-    expect(jpegText).toMatch(/位图|直接分享/);
+    expect(jpegText).toMatch(/位图|分享/);
+    expect(pngText).toMatch(/位图|无损/);
     expect(svgText).toMatch(/矢量|排版/);
 
     // ---- JPEG：字节头 0xFF 0xD8 0xFF ----
@@ -329,6 +331,16 @@ test.describe('出图预览：缩放 / 平移 / 关闭 / 下载格式', () => {
     expect(jpegDownload.suggestedFilename()).toMatch(/\.jpeg$/);
     const jpegBytes = readFileSync(await jpegDownload.path());
     expect([jpegBytes[0], jpegBytes[1], jpegBytes[2]], 'JPEG 魔术字节').toEqual([0xff, 0xd8, 0xff]);
+
+    // ---- PNG：字节头 0x89 0x50 0x4E 0x47 ----
+    await page.locator('#sel-wpd-plot-format').selectOption('png');
+    const [pngDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#btn-wpd-plot-download').click(),
+    ]);
+    expect(pngDownload.suggestedFilename()).toMatch(/\.png$/);
+    const pngBytes = readFileSync(await pngDownload.path());
+    expect([pngBytes[0], pngBytes[1], pngBytes[2], pngBytes[3]], 'PNG 魔术字节').toEqual([0x89, 0x50, 0x4e, 0x47]);
 
     // ---- SVG：内容必须含 <svg ----
     // 预览里那份是 JPEG；选 SVG 时必须按 SVG 现场重出，否则存下来的 .svg 里是 JPEG 字节。
