@@ -203,7 +203,7 @@ test.describe('U-ROWS-01 预览与下载必须同一行集', () => {
       { row_px: 750, depth: 20.0, source: 'manual' },
       { row_px: 850, depth: 30.0, source: 'manual' },
     ];
-    await backendRpc(page, 'samples.set', { samples: SAMPLE_ROWS });
+    await rpc(page, 'samples.set', { samples: SAMPLE_ROWS });
     await calibrateColumnsX(page);
     await calibrateDepth(page);
 
@@ -239,7 +239,7 @@ test.describe('U-ROWS-01 预览与下载必须同一行集', () => {
     // ---- 造现场 ----
     // 3 个样品层位（让"后端样品层位"与"控制点并集"行数必然不同）＋ 组斜率 X 标定
     // （让预览真的有数字）。全程不导航：标定写完后前端会自己回填（B 的修复）。
-    await backendRpc(page, 'samples.set', {
+    await rpc(page, 'samples.set', {
       samples: [
         { row_px: 650, depth: 10.0, source: 'manual' },
         { row_px: 750, depth: 20.0, source: 'manual' },

@@ -486,7 +486,11 @@ class ProjectSessionMixin:
             else None
         )
         current_epoch = int(getattr(self, "session_epoch", 0))
-        if draft_epoch is not None and current_epoch > int(draft_epoch):
+        if (
+            draft_epoch is not None
+            and current_epoch > int(draft_epoch)
+            and len(getattr(self, "columns", []) or []) > 0
+        ):
             return {
                 "success": True,
                 "stale_draft_skipped": True,
