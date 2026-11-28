@@ -129,58 +129,61 @@ export class WorkflowController {
         5000
       );
     } else if (targetStage === STAGE.SPLIT) {
-      const authoritative = await this.rpcClient.getDiagramData();
-      const existingCols = authoritative.columns ?? [];
-      // 只有在当前尚无任何列时，推进到步骤 4 才自动触发初始检测；
-      // 已有列时严禁自动重跑 detectColumnsInRoi，避免冲毁已有的列命名、标度与控制点！
-      if (existingCols.length === 0) {
-        const wfNextBtn = document.querySelector('#btn-wf-next') as HTMLButtonElement | null;
-        if (wfNextBtn) {
-          wfNextBtn.disabled = true;
-          wfNextBtn.textContent = '正在切分属种基线...';
-        }
-        this.callbacks.setHudNotice(
-          '正在基于数据有效区切分各属种垂直基线，请稍候...',
-          5000
-        );
-        try {
-          const authoritative = await this.rpcClient.getDiagramData();
-          const rois = authoritative.rois ?? [];
-          const targets = rois.length > 0 ? rois : [];
-          if (targets.length === 0) {
-            throw new Error(
-              t('error.unknown') +
-                '：后端当前没有任何 ROI，无法分列。请回到步骤 2 先框定数据有效区。'
-            );
+      // 从步骤 5+ 退回步骤 4 且已有分列数据时直接切回，避免重复 getDiagramData() + loadNewDiagram() 重解码大图导致 6-10s 卡顿 (#146)
+      if (this.currentStage <= STAGE.SPLIT || (this.canvasComponent.data.columns ?? []).length === 0) {
+        this.callbacks.setHudNotice('正在检查并加载属种分列...', 3000);
+        const authoritative = await this.rpcClient.getDiagramData();
+        const existingCols = authoritative.columns ?? [];
+        // 只有在当前尚无任何列时，推进到步骤 4 才自动触发初始检测；
+        // 已有列时严禁自动重跑 detectColumnsInRoi，避免冲毁已有的列命名、标度与控制点！
+        if (existingCols.length === 0) {
+          const wfNextBtn = document.querySelector('#btn-wf-next') as HTMLButtonElement | null;
+          if (wfNextBtn) {
+            wfNextBtn.disabled = true;
+            wfNextBtn.textContent = '正在切分属种基线...';
           }
-          for (const r of targets) {
-            const xlim = r.xlim;
-            const ylim = r.ylim;
-            if (!xlim || !ylim) {
+          this.callbacks.setHudNotice(
+            '正在基于数据有效区切分各属种垂直基线，请稍候...',
+            5000
+          );
+          try {
+            const rois = authoritative.rois ?? [];
+            const targets = rois.length > 0 ? rois : [];
+            if (targets.length === 0) {
               throw new Error(
-                `后端 ROI ${r.id ?? '(无 id)'} 缺少 xlim/ylim，无法分列。请回到步骤 2 重新框定该有效区。`
+                t('error.unknown') +
+                  '：后端当前没有任何 ROI，无法分列。请回到步骤 2 先框定数据有效区。'
               );
             }
-            await this.rpcClient.detectColumnsInRoi({
-              ...r,
-              xMin: xlim[0],
-              xMax: xlim[1],
-              yMin: ylim[0],
-              yMax: ylim[1],
-            });
+            for (const r of targets) {
+              const xlim = r.xlim;
+              const ylim = r.ylim;
+              if (!xlim || !ylim) {
+                throw new Error(
+                  `后端 ROI ${r.id ?? '(无 id)'} 缺少 xlim/ylim，无法分列。请回到步骤 2 重新框定该有效区。`
+                );
+              }
+              await this.rpcClient.detectColumnsInRoi({
+                ...r,
+                xMin: xlim[0],
+                xMax: xlim[1],
+                yMin: ylim[0],
+                yMax: ylim[1],
+              });
+            }
+            const freshData = await this.rpcClient.getDiagramData();
+            this.canvasComponent.loadNewDiagram(freshData);
+          } catch (err) {
+            if (wfNextBtn) {
+              wfNextBtn.disabled = false;
+            }
+            this.callbacks.reportBackendFailure('分列识别', err);
+            this.callbacks.setHudNotice('分列识别失败，已停留在步骤 3。请检查有效区后重试。', 6000);
+            return;
           }
-          const freshData = await this.rpcClient.getDiagramData();
-          this.canvasComponent.loadNewDiagram(freshData);
-        } catch (err) {
-          if (wfNextBtn) {
-            wfNextBtn.disabled = false;
-          }
-          this.callbacks.reportBackendFailure('分列识别', err);
-          this.callbacks.setHudNotice('分列识别失败，已停留在步骤 3。请检查有效区后重试。', 6000);
-          return;
+        } else {
+          this.canvasComponent.loadNewDiagram(authoritative);
         }
-      } else {
-        this.canvasComponent.loadNewDiagram(authoritative);
       }
       this.currentStage = STAGE.SPLIT;
       this.callbacks.onStageChange?.(this.currentStage);

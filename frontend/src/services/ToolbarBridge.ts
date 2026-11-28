@@ -18,7 +18,7 @@ import { CleanupManager } from './CleanupManager';
 import { WorkflowController } from './WorkflowController';
 import { FileLoaderService } from './FileLoaderService';
 import { ImageDisplayMode } from '../core/Viewport';
-import { WorkflowStage, WORKFLOW_STAGES } from '../types/workflow';
+import { WorkflowStage } from '../types/workflow';
 import { getLocale } from '../i18n';
 
 export interface ToolbarBridgeParams {
@@ -410,8 +410,6 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
     },
     onStepClick: (step: number) => {
       void p.workflowController.advanceToWorkflowStage(step as WorkflowStage);
-      const meta = WORKFLOW_STAGES[p.workflowController.getCurrentStage()];
-      p.setHudNotice(`切换至步骤 ${step}: ${meta.stepName} - ${meta.title}`);
     },
     onShutdown: () => {
       void p.rpcClient.requestShutdown();
