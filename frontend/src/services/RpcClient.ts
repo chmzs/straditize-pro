@@ -215,6 +215,7 @@ export class RpcClient {
   private onAuthRequiredListeners: Array<() => void> = [];
   private needsAuthentication: boolean = false;
   private knownSessionEpoch: number | null = null;
+  private mutatingQueue: Promise<unknown> = Promise.resolve();
   private readonly tabId: string = `tab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   private syncChannel: BroadcastChannel | null = null;
   private externalMutationListeners: Array<(event: ExternalSessionMutationEvent) => void> = [];
@@ -512,9 +513,9 @@ export class RpcClient {
     }
 
     // === 路径 B：真实后端（唯一的数据来源）===
-    {
+    const isMutating = MUTATING_RPC_METHODS.has(method);
+    const executeRpc = async (): Promise<TResult> => {
       let effectiveParams: unknown = params;
-      const isMutating = MUTATING_RPC_METHODS.has(method);
       if (isMutating && this.knownSessionEpoch !== null) {
         if (params === undefined || params === null) {
           effectiveParams = { _expected_epoch: this.knownSessionEpoch };
@@ -593,8 +594,13 @@ export class RpcClient {
         throw rpcError;
       }
       // ---- 5. 跨标签同步与标度变更广播 ----
-      if (isMutating) {
+      const resObj = rpcRes.result as { session_epoch?: unknown } | null | undefined;
+      if (resObj && typeof resObj === 'object' && typeof resObj.session_epoch === 'number') {
+        this.knownSessionEpoch = resObj.session_epoch;
+      } else if (isMutating) {
         this.knownSessionEpoch = (this.knownSessionEpoch ?? 0) + 1;
+      }
+      if (isMutating) {
         this.syncChannel?.postMessage({
           type: 'session_mutated',
           sourceTabId: this.tabId,
@@ -606,7 +612,14 @@ export class RpcClient {
         this.notifyScaleMutated();
       }
       return rpcRes.result as TResult;
+    };
+
+    if (isMutating) {
+      const queued = this.mutatingQueue.then(executeRpc, executeRpc);
+      this.mutatingQueue = queued.catch(() => {});
+      return queued;
     }
+    return executeRpc();
   }
 
   // 对外便捷方法
