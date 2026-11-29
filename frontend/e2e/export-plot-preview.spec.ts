@@ -246,12 +246,16 @@ test.describe('出图预览：缩放 / 平移 / 关闭 / 下载格式', () => {
   // 导出面板一打开就发 export.csv 取行集；本文件不标定深度（预览图是 stub 给的），
   // 后端按 CALIBRATION_ERROR(-32003) 拒绝，面板把原因写进「行集」caption 里给用户看。
   // 这条失败是既有行为、不是被吞掉的错误，故显式声明豁免（同 export-*.spec.ts 的做法）。
-  // 两条通知也是既有行为：①未标定 → 面板把 export.csv 的 -32003 弹成 toast；
-  // ②出图成功 → 「出图完成」toast（本文件正是在验证这条链路正常）。
+  // 三条通知也是既有行为：①未标定 → 面板把 export.csv 的 -32003 弹成 toast；
+  // ②出图成功 → 「出图完成」toast；③点击下载 → 「已生成 <FORMAT>（...），已触发下载。」toast。
   test.use({
     allowlists: {
       rpcError: [/export\.csv/],
-      notice: [/读取 samples 数据集失败/, /出图完成/],
+      notice: [
+        /读取 samples 数据集失败/,
+        /出图完成/,
+        /已生成 (?:JPEG|PNG|SVG)（.*），已触发下载。/,
+      ],
     },
   });
 
