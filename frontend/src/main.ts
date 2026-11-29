@@ -622,6 +622,13 @@ async function bootstrap() {
       reportBackendFailure,
       updateFooter: () => updateFooter(),
       getRoiCommitPromise: () => cleanupManager.getRoiCommitPromise(),
+      onStageChange: (stage) => {
+        try {
+          sessionStorage.setItem('straditize-workflow-stage', String(stage));
+        } catch {
+          // ignore sessionStorage errors
+        }
+      },
     }
   );
 
@@ -1153,6 +1160,22 @@ async function bootstrap() {
   if (initialSidebarCollapsed) setSidebarCollapsed(true);
   if (initialInspectorCollapsed) setInspectorCollapsed(true);
 
+  const STAGE_STORAGE_KEY = 'straditize-workflow-stage';
+  if (initialData.imageSrc || (initialData.columns ?? []).length > 0) {
+    try {
+      const savedStageRaw = sessionStorage.getItem(STAGE_STORAGE_KEY);
+      const savedStage = savedStageRaw ? Number(savedStageRaw) : NaN;
+      if (Number.isInteger(savedStage) && savedStage >= STAGE.LOAD && savedStage <= STAGE.QA) {
+        workflowController.setCurrentStage(savedStage as WorkflowStage);
+      }
+    } catch {
+      // ignore sessionStorage errors
+    }
+    if (initialData.project_name) {
+      toolbar.setProjectName(initialData.project_name);
+      projectManager.setProjectName(initialData.project_name);
+    }
+  }
   workflowController.updateWorkflowBar();
   bindUndoButtons(() => ({
     canUndo: history.canUndo(),
@@ -1199,6 +1222,10 @@ async function bootstrap() {
     getSidebar: () => sidebar,
     getInspector: () => inspector,
     getToolbar: () => toolbar,
+    restoreStageForData: (data) => {
+      workflowController.setCurrentStage(inferProjectStage(data));
+      workflowController.updateWorkflowBar();
+    },
     updateFooter,
     setHudNotice,
     reportBackendFailure,
