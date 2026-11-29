@@ -115,6 +115,13 @@ export class ToolModeManager {
           hint: t('tool.drawLineVHint'),
           cursor: 'crosshair',
         };
+      case 'exclusion':
+        return {
+          name: t('tool.exclusionName'),
+          shortcut: t('tool.exclusionShortcut'),
+          hint: t('tool.exclusionHint'),
+          cursor: 'crosshair',
+        };
       default: {
         // 兜底分支以前直接返回「选择与微调 (V)」，于是任何漏写的模式（`pickTick`
         // 就是这么被漏掉的）都会让页脚宣称用户在 select 模式 —— 指令与状态相反。

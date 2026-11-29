@@ -291,6 +291,10 @@ export const zhCN = {
   'tool.drawLineVName': '画竖向干扰线',
   'tool.drawLineVShortcut': '拖拽',
   'tool.drawLineVHint': '在画布上拖一条竖向矩形，提交为干扰线几何（步骤 4）',
+  'tool.exclusion': '排除区',
+  'tool.exclusionName': '框选排除区',
+  'tool.exclusionShortcut': '拖拽',
+  'tool.exclusionHint': '在画布上按住左键拖出矩形排除区，区内墨迹不参与数字化取数（步骤 5）',
 
   // ===== 步骤 1：载入面板 =====
   // 官方名以 `workflow.name1`（载入）为准；面板标题与 `workflow.step1` 同源同词。

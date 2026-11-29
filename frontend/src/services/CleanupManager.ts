@@ -391,4 +391,72 @@ export class CleanupManager {
     const row = document.querySelector(`.cleanup-row[data-cand-id="${CSS.escape(id)}"]`);
     row?.scrollIntoView({ block: 'nearest' });
   };
+
+  public handleExclusionRectCommit = async (rect: {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  }): Promise<void> => {
+    const activeRoi = this.activeCleanupRoiId();
+    const newEx = {
+      id: `ex_${Date.now()}`,
+      roi_id: activeRoi,
+      kind: 'rect' as const,
+      points: [
+        [rect.x0, rect.y0],
+        [rect.x1, rect.y0],
+        [rect.x1, rect.y1],
+        [rect.x0, rect.y1],
+      ] as [number, number][],
+    };
+
+    this.canvasComponent.data.exclusion_regions = this.canvasComponent.data.exclusion_regions || [];
+    this.canvasComponent.data.exclusion_regions.push(newEx);
+    this.canvasComponent.setToolMode('select');
+    this.canvasComponent.requestRender();
+
+    try {
+      const maskRes = await this.rpcClient.call<any, any>('algorithm.applyLineRemoval', {
+        roi_id: activeRoi,
+        selected_ids: this.canvasComponent.data.selected_candidate_ids || [],
+        exclusion_regions: this.canvasComponent.data.exclusion_regions,
+      });
+      this.applyCleanupState(maskRes);
+      this.callbacks.setHudNotice(
+        `已划定排除区 [X: ${rect.x0}~${rect.x1}, Y: ${rect.y0}~${rect.y1}]：该区间内的墨迹不参与数字化取数。`,
+        4500
+      );
+    } catch (err) {
+      this.canvasComponent.data.exclusion_regions = (
+        this.canvasComponent.data.exclusion_regions || []
+      ).filter((e) => e.id !== newEx.id);
+      this.canvasComponent.requestRender();
+      this.callbacks.reportBackendFailure('添加排除区', err);
+    }
+  };
+
+  public handleExclusionDelete = async (exclusionId: string): Promise<void> => {
+    const prev = [...(this.canvasComponent.data.exclusion_regions || [])];
+    const next = prev.filter((e) => e.id !== exclusionId);
+    if (next.length === prev.length) return;
+
+    const activeRoi = this.activeCleanupRoiId();
+    this.canvasComponent.data.exclusion_regions = next;
+    this.canvasComponent.requestRender();
+
+    try {
+      const maskRes = await this.rpcClient.call<any, any>('algorithm.applyLineRemoval', {
+        roi_id: activeRoi,
+        selected_ids: this.canvasComponent.data.selected_candidate_ids || [],
+        exclusion_regions: next,
+      });
+      this.applyCleanupState(maskRes);
+      this.callbacks.setHudNotice('已删除该排除区。');
+    } catch (err) {
+      this.canvasComponent.data.exclusion_regions = prev;
+      this.canvasComponent.requestRender();
+      this.callbacks.reportBackendFailure('删除排除区', err);
+    }
+  };
 }

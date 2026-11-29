@@ -474,48 +474,16 @@ export function createInspectorCallbacks(
         6000
       );
     },
-    onAddExclusionRect: async () => {
-      const activeRoi = canvasComponent.data.active_roi_id || canvasComponent.data.rois?.[0]?.id || 'pollen';
-      const roi = canvasComponent.data.roi;
-      const exX0 = Math.round(roi.xMax - Math.min(250, (roi.xMax - roi.xMin) * 0.25));
-      const exX1 = Math.round(roi.xMax);
-      const exY0 = Math.round(roi.yMin);
-      const exY1 = Math.round(roi.yMax);
-
-      const newEx = {
-        id: `ex_${Date.now()}`,
-        roi_id: activeRoi,
-        kind: 'rect' as const,
-        points: [
-          [exX0, exY0],
-          [exX1, exY0],
-          [exX1, exY1],
-          [exX0, exY1],
-        ] as [number, number][],
-      };
-
-      canvasComponent.data.exclusion_regions = canvasComponent.data.exclusion_regions || [];
-      canvasComponent.data.exclusion_regions.push(newEx);
+    onAddExclusionRect: () => {
       canvasComponent.viewport.showBinaryOverlay = true;
-      canvasComponent.setToolMode('linefix');
+      canvasComponent.setToolMode('exclusion');
       getToolbar()?.updateFilterState(canvasComponent.viewport.imageMode, true);
-
-      try {
-        const maskRes = await rpcClient.call<any, any>('algorithm.applyLineRemoval', {
-          roi_id: activeRoi,
-          selected_ids: canvasComponent.data.selected_candidate_ids || [],
-          exclusion_regions: canvasComponent.data.exclusion_regions,
-        });
-        // 必须走 `applyCleanupState`，不能只塞 overlay：
-        // 这个响应里除了掩膜还有 `stats`（排除区像素计入统计）与 `warnings`
-        // （排除区盖住某列轴线的告警）。此前只取 `overlay_png`，于是"排除区盖住
-        // 整列"这件事在界面上完全不可见 —— 用户只能在下游看到一列恒为 0。
-        cleanupManager.applyCleanupState(maskRes);
-        callbacks.setHudNotice(`已划定排除区 [X: ${exX0}~${exX1}]：该区间内的墨迹不参与数字化取数。`, 4500);
-      } catch (err) {
-        callbacks.reportBackendFailure('添加排除区', err);
-      }
+      callbacks.setHudNotice(
+        '请在图上按住左键拖出要排除的干扰遮挡区域（完成后可随时在右侧删除）。',
+        6000
+      );
     },
+    onDeleteExclusionRegion: cleanupManager.handleExclusionDelete,
     onToggleCandidateSelection: async (candId: string, selected: boolean) => {
       await cleanupManager.runCleanupAction('更新候选线选择', () =>
         rpcClient.setGeometryStatus(candId, selected ? 'removed' : 'candidate')

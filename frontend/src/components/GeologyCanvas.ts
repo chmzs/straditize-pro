@@ -36,6 +36,7 @@ import {
   YCalibToolStrategy,
   LineFixToolStrategy,
   DrawLineToolStrategy,
+  ExclusionToolStrategy,
   MeasureToolStrategy,
   RoiToolStrategy,
   SelectToolStrategy,
@@ -125,6 +126,8 @@ export interface CanvasEventCallbacks {
   onGeometrySelected?: (id: string | null) => void;
   /** Step 4：删除一条 geometry。 */
   onGeometryDelete?: (id: string) => void;
+  /** Step 5：拖拽框选排除区结束，调用方提交后端。 */
+  onExclusionRectCommit?: (rect: { x0: number; y0: number; x1: number; y1: number }) => void | Promise<void>;
   /** 叠加层渲染失败：必须上报，禁止静默吞掉（否则表现为"什么都没画"）。 */
   onOverlayError?: (overlayId: string, error: unknown) => void;
   /**
@@ -1322,6 +1325,7 @@ private pointer: PointerState = {
       getSelectedGeometryId: () => this.selectedGeometryId,
       setSelectedGeometryId: (id) => this.setSelectedGeometryId(id),
       commitGeometry: (id, axis, r) => this.commitGeometry(id, axis, r),
+      commitExclusionRect: (r) => this.callbacks.onExclusionRectCommit?.(r),
       hoveredDepthHorizon: this.pointer.depthHorizon,
       hoverWorldPt: this.hoverWorldPt,
       lineFixMode: this.lineFixMode,
@@ -2116,6 +2120,11 @@ private pointer: PointerState = {
     } else if (drawV?.getGeometryCreate()) {
       drawV.renderOverlay(ctx, this.getToolContext());
       this.lastRenderedLayers.add('geometryCreatePreview');
+    }
+    const exclusionStrat = this.toolStrategies.get('exclusion') as ExclusionToolStrategy | undefined;
+    if (exclusionStrat?.hasActiveDrag()) {
+      exclusionStrat.renderOverlay(ctx, this.getToolContext());
+      this.lastRenderedLayers.add('exclusionCreatePreview');
     }
 
     // 7.1b 测量尺（M）

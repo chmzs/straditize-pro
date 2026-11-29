@@ -192,7 +192,7 @@ export function render(data: DiagramData): string {
         </div>
 
         <div style="display: flex; gap: 4px; margin-bottom: 6px;">
-          <button id="btn-add-exclusion-rect" class="ui-btn ui-btn--secondary ui-btn--xs" style="flex: 1; font-size: 10px; padding: 4px;" title="框定绝对不取数的干扰遮挡区">
+          <button id="btn-add-exclusion-rect" class="ui-btn ui-btn--secondary ui-btn--xs" style="flex: 1; font-size: 10px; padding: 4px;" title="在图上按住左键拖出矩形，框定绝对不取数的干扰遮挡区">
             ⬚ ${t('step5.addExclusion')}
           </button>
           <button id="btn-trigger-linefix" class="ui-btn ui-btn--secondary ui-btn--xs" style="flex: 1; font-size: 10px; padding: 4px;" title="按住左键涂抹，把被误标成线的数据擦回来">
@@ -210,6 +210,27 @@ export function render(data: DiagramData): string {
                  style="flex:1; accent-color:var(--accent-blue);" />
           <span id="val-linefix-radius" style="font-size:9.5px;color:var(--text-muted);min-width:34px;text-align:right;">${Number((data as unknown as Record<string, unknown>).linefix_brush_radius ?? 12)} px</span>
         </div>
+
+        ${
+          exclusionCount > 0
+            ? `<div id="cleanup-exclusion-list" style="display:flex; flex-direction:column; gap:3px; margin-bottom:6px; max-height:96px; overflow-y:auto;">
+                ${(data.exclusion_regions || [])
+                  .map((ex, idx) => {
+                    const xs = (ex.points || []).map((p) => p[0]);
+                    const ys = (ex.points || []).map((p) => p[1]);
+                    const label =
+                      xs.length && ys.length
+                        ? `排除区 #${idx + 1} [X: ${Math.min(...xs)}~${Math.max(...xs)}, Y: ${Math.min(...ys)}~${Math.max(...ys)}]`
+                        : `排除区 #${idx + 1}`;
+                    return `<div class="exclusion-row" data-exclusion-id="${ex.id}" style="display:flex; justify-content:space-between; align-items:center; padding:2px 6px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:4px; font-size:9.5px;">
+                      <span style="color:var(--text-secondary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${label}</span>
+                      <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs btn-delete-exclusion" data-exclusion-id="${ex.id}" title="删除此排除区" style="font-size:10px; padding:0 4px; color:var(--text-muted);">×</button>
+                    </div>`;
+                  })
+                  .join('')}
+              </div>`
+            : ''
+        }
 
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:9.5px; color:var(--text-muted);">
@@ -326,6 +347,12 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
   // 排除区
   root.querySelector('#btn-add-exclusion-rect')?.addEventListener('click', () => {
     ctx.onAddExclusionRect?.();
+  });
+  root.querySelectorAll('.btn-delete-exclusion').forEach((button) => {
+    button.addEventListener('click', () => {
+      const id = (button as HTMLElement).dataset.exclusionId;
+      if (id) ctx.onDeleteExclusionRegion?.(id);
+    });
   });
 
   // 局部修正笔刷

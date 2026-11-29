@@ -428,7 +428,8 @@ export type ToolMode =
   | 'measure' // 像素测量尺 (M)，步骤 4
   | 'pickTick' // 点选 X 轴刻度齿（步骤 6 组级标定）
   | 'drawLineH' // 拖拽新建横向干扰线 geometry
-  | 'drawLineV'; // 拖拽新建竖向干扰线 geometry
+  | 'drawLineV' // 拖拽新建竖向干扰线 geometry
+  | 'exclusion'; // 拖拽框选排除区矩形（步骤 5）
 
 export interface DiagramData {
   imageSrc: string;
