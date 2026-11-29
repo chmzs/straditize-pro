@@ -64,6 +64,7 @@ export function setLocale(locale: Locale): void {
   }
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('lang', locale);
+    document.title = t('app.title');
   }
   for (const fn of listeners) fn(locale);
 }
@@ -73,9 +74,10 @@ export function toggleLocale(): Locale {
   return currentLocale;
 }
 
-/** 应用启动时把 <html lang> 同步为当前语言 */
+/** 应用启动时把 <html lang> 与页面标题同步为当前语言 */
 export function applyLocaleToDocument(): void {
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('lang', currentLocale);
+    document.title = t('app.title');
   }
 }
