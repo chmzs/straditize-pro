@@ -19,6 +19,10 @@ import type { QaSummary } from '../types/pollen';
 import { generateAxisTicks } from '../utils/axisTicks';
 import { notify, notifyError } from '../ui/feedback';
 import { copyText } from '../ui/clipboard';
+import {
+  buildPlotDownloadToast,
+  buildPlotPreviewNotice,
+} from './exportPlotFormatNotice';
 
 let activeExportRefresh: (() => void) | null = null;
 
@@ -311,7 +315,10 @@ export class ExportModal {
               <!-- 本机出图预览：图直接显示在这里，全宽大画幅，下载走浏览器下载事件 -->
               <div class="form-group" id="wpd-plot-preview-box" style="display: none; margin: 0; padding: 10px 12px; background: var(--bg-tertiary); border: 1px solid var(--border-light); border-radius: 6px;">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                  <label style="font-size: var(--font-size-sm); font-weight: bold; color: var(--accent-blue); white-space: nowrap;">地层图渲染预览</label>
+                  <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                    <label style="font-size: var(--font-size-sm); font-weight: bold; color: var(--accent-blue); white-space: nowrap;">地层图渲染预览</label>
+                    <span id="wpd-plot-format-badge" style="display: none; font-size: var(--font-size-xs); padding: 1px 6px; border-radius: 4px; background: rgba(56, 189, 248, 0.14); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.35); white-space: nowrap;"></span>
+                  </div>
                   <button class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-plot-close" title="关闭预览并释放图片数据">✕ 关闭</button>
                 </div>
                 <div id="wpd-plot-toolbar" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: nowrap; font-size: var(--font-size-xs); color: var(--text-muted); line-height: 24px;">
@@ -1082,7 +1089,15 @@ export class ExportModal {
     // 产物**不落盘**：后端把图以 data URL 交回来，这里直接 <img src> 显示，
     // 「下载」交给浏览器下载事件。失败必须把「缺什么」原样告诉用户，
     // 不许变成一张空白图（ARCHITECTURE §2）。
-    let lastPlot: { dataUrl: string; format: string } | null = null;
+    let lastPlot: { dataUrl: string; format: string; sizeBytes: number } | null = null;
+    let lastPreviewMeta: {
+      previewFormat: string;
+      engine: string;
+      columnsCount: number | string;
+      rowsCount: number | string;
+      sizeBytes: number;
+      warnings: string[];
+    } | null = null;
     const tabBtnData = modal.querySelector('#wpd-tab-btn-data') as HTMLButtonElement | null;
     const tabBtnPlot = modal.querySelector('#wpd-tab-btn-plot') as HTMLButtonElement | null;
     const tabPaneData = modal.querySelector('#wpd-tab-pane-data') as HTMLElement | null;
@@ -1091,6 +1106,7 @@ export class ExportModal {
     const plotImg = modal.querySelector('#wpd-plot-image') as HTMLImageElement | null;
     const plotBox = modal.querySelector('#wpd-plot-preview-box') as HTMLElement | null;
     const plotMeta = modal.querySelector('#wpd-plot-meta') as HTMLElement | null;
+    const plotFormatBadge = modal.querySelector('#wpd-plot-format-badge') as HTMLElement | null;
     const plotDownload = modal.querySelector('#btn-wpd-plot-download') as HTMLButtonElement | null;
     const plotFormat = modal.querySelector('#sel-wpd-plot-format') as HTMLSelectElement | null;
     const plotFrame = modal.querySelector('#wpd-plot-frame') as HTMLElement | null;
@@ -1339,6 +1355,32 @@ export class ExportModal {
       notify(`已自动填充整洁刻度：${yMinVal} ~ ${yMaxVal} (步长: ${yIntVal})`, 'info', 3000);
     });
 
+    const syncPlotFormatNotice = () => {
+      if (!lastPreviewMeta) return null;
+      const notice = buildPlotPreviewNotice({
+        selectedFormat: plotFormat?.value || 'jpeg',
+        ...lastPreviewMeta,
+      });
+      if (plotFormatBadge) {
+        if (notice.badgeText) {
+          plotFormatBadge.textContent = notice.badgeText;
+          plotFormatBadge.style.display = '';
+        } else {
+          plotFormatBadge.textContent = '';
+          plotFormatBadge.style.display = 'none';
+        }
+      }
+      if (plotMeta) {
+        plotMeta.textContent = `${notice.metaText} ｜ ${PLOT_GESTURE_HINT}`;
+        plotMeta.title = `${notice.metaText}\n${PLOT_GESTURE_HINT}`;
+      }
+      return notice;
+    };
+
+    plotFormat?.addEventListener('change', () => {
+      syncPlotFormatNotice();
+    });
+
     /** 出图（唯一入口）：本机出图按钮与「按所选格式下载」都走这里。失败直接抛。 */
     const renderPlot = async (fmt: string, options: { quiet?: boolean; preview?: boolean } = {}) => {
       // `preview: false` = 只为下载出图（SVG 塞进 <img> 虽能显示，但渲染依赖字体可用性，
@@ -1350,29 +1392,28 @@ export class ExportModal {
         ...(Object.keys(plotSettings).length ? { settings: plotSettings } : {}),
       });
       if (!res?.data_url) throw new Error('后端没有返回图片数据（data_url 为空）');
-      const plot = { dataUrl: String(res.data_url), format: String(res.format || fmt) };
+      const sizeBytes = Number(res?.size_bytes || 0);
+      const plot = { dataUrl: String(res.data_url), format: String(res.format || fmt), sizeBytes };
+      const warns: string[] = Array.isArray(res?.warnings) ? res.warnings.filter(Boolean) : [];
       if (preview) {
         lastPlot = plot;
+        lastPreviewMeta = {
+          previewFormat: plot.format,
+          engine: String(res?.engine || '?'),
+          columnsCount: res?.columns_count ?? '?',
+          rowsCount: res?.rows_count ?? '?',
+          sizeBytes,
+          warnings: warns,
+        };
         if (plotImg) plotImg.src = plot.dataUrl;
         if (plotEmptyBox) plotEmptyBox.style.display = 'none';
         if (plotBox) plotBox.style.display = '';
         if (plotDownload) plotDownload.disabled = false;
       }
-      const sizeKb = Math.round(Number(res?.size_bytes || 0) / 1024);
-      const warns: string[] = Array.isArray(res?.warnings) ? res.warnings.filter(Boolean) : [];
-      if (plotMeta) {
-        const summary =
-          `${res?.engine || '?'} · ${res?.columns_count ?? '?'} 列 · ${res?.rows_count ?? '?'} 行 · ` +
-          `${res?.format || fmt} · ${sizeKb} KB` +
-          (warns.length ? ` · 警告：${warns.join(' / ')}` : '');
-        // 手势说明只在这一行出现（工具行只放控件与百分比）：窄窗口放不下就省略号，
-        // 全文进 title，hover 可读。
-        plotMeta.textContent = `${summary} ｜ ${PLOT_GESTURE_HINT}`;
-        plotMeta.title = `${summary}\n${PLOT_GESTURE_HINT}`;
-      }
+      const notice = preview ? syncPlotFormatNotice() : null;
       if (!options.quiet) {
         if (warns.length) notify('出图完成，但有降级：' + warns.join('；'), 'info', 12000);
-        else notify('出图完成（' + sizeKb + ' KB）：图在上方预览区，点「下载图片」保存。', 'success', 6000);
+        else if (notice) notify(notice.toastText, 'success', 6000);
       }
       return plot;
     };
@@ -1406,6 +1447,7 @@ export class ExportModal {
           plot.format
         );
         a.click();
+        notify(buildPlotDownloadToast(plot.format, plot.sizeBytes), 'success', 5000);
       } catch (err: any) {
         reportPlotError(err);
       } finally {
