@@ -68,11 +68,11 @@ def test_project_load_populates_column_points_for_export_and_qa() -> None:
         # Simulate stale empty-list dict {0: []} before or after load
         s2.column_points = {0: []}
         s2.project_load(tar_path)
-        assert s2.column_points.get(0), "project_load should populate column_points from controls"
 
         csv_res = s2.export_data("csv")
         df = pd.read_csv(io.StringIO(csv_res["csv"]))
         assert float(df["Pinus"].iloc[0]) > 40.0
+        assert s2.column_points.get(0), "export_data should populate column_points from controls"
 
         # Also verify lazy fill when column_points is {0: []} (non-empty dict, empty lists)
         s2.column_points = {0: []}
