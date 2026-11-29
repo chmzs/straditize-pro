@@ -1294,6 +1294,7 @@ private pointer: PointerState = {
       const col = this.data.columns.find((c) => c.id === hitAnchor.taxaId);
       const pt = col?.controlPoints.find((p) => p.id === hitAnchor.pointId);
       if (col && pt) {
+        this.focusWorldPoint({ x: pt.x, y: pt.y }, 2.0);
         this.notifyNotice(`已聚焦锚点: ${col.name} [X:${pt.x}, Y:${pt.y}]`);
       }
       return;
