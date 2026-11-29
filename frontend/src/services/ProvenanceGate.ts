@@ -1,4 +1,5 @@
-import { t } from '../i18n';
+import { getLocale, t } from '../i18n';
+import { localizeBackendDetail } from '../i18n/errorCodes';
 import { RpcClient } from './RpcClient';
 
 /**
@@ -47,7 +48,8 @@ export function showProvenanceGate(message: string): Promise<void> {
  * 且后端 detail 往往很长，toast 会截断并自动消失，反而不如弹窗可留可复制。
  */
 export function reportBackendFailure(actionLabel: string, err: unknown): void {
-  const message = (err as Error)?.message || t('error.unknown');
+  const rawMessage = (err as Error)?.message || t('error.unknown');
+  const message = localizeBackendDetail(rawMessage, getLocale()) || t('error.unknown');
   console.error(`[RPC failure] ${actionLabel}:`, err);
 
   const existing = document.getElementById('rpc-error-modal');
@@ -58,7 +60,7 @@ export function reportBackendFailure(actionLabel: string, err: unknown): void {
   overlay.className = 'modal-backdrop';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);background:rgba(0,0,0,0.65);';
 
-  const fullErrText = `[错误模块] ${actionLabel}\n[错误原因]\n${message}`;
+  const fullErrText = `[错误模块] ${actionLabel}\n[错误原因]\n${message}\n[原始信息]\n${rawMessage}`;
 
   const escapeHtml = (str: string) =>
     str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

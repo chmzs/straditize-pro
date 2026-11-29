@@ -153,8 +153,7 @@ export class WorkflowController {
             const targets = rois.length > 0 ? rois : [];
             if (targets.length === 0) {
               throw new Error(
-                t('error.unknown') +
-                  '：后端当前没有任何 ROI，无法分列。请回到步骤 2 先框定数据有效区。'
+                '后端当前没有任何 ROI，无法分列。请回到步骤 2 先框定数据有效区。'
               );
             }
             for (const r of targets) {
@@ -200,6 +199,18 @@ export class WorkflowController {
         5000
       );
     } else if (targetStage === STAGE.CLEANUP) {
+      const hasImage =
+        Boolean(this.canvasComponent.data.imageSrc) ||
+        (this.canvasComponent.data.imageWidth ?? 0) > 0;
+      const rois = this.canvasComponent.data.rois ?? [];
+      if (!hasImage || rois.length === 0) {
+        const msg = !hasImage
+          ? '还没有载入图谱，请先在步骤 1 载入图片。'
+          : '后端当前没有任何 ROI，无法清理干扰线。请回到步骤 2 先框定数据有效区。';
+        this.callbacks.reportBackendFailure('干扰清理', new Error(msg));
+        this.callbacks.setHudNotice(msg, 6000);
+        return;
+      }
       this.currentStage = STAGE.CLEANUP;
       this.callbacks.onStageChange?.(this.currentStage);
       this.updateWorkflowBar();
