@@ -3,6 +3,21 @@ export interface OcrCropperCanvasCallbacks {
   onAngleChange?: (angleDeg: number) => void;
 }
 
+export function syncCanvasDpr(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  dpr: number = typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1
+): { width: number; height: number; dpr: number } {
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  const rect = canvas.getBoundingClientRect();
+  const targetW = Math.max(1, Math.round(rect.width * safeDpr));
+  const targetH = Math.max(1, Math.round(rect.height * safeDpr));
+  if (canvas.width !== targetW) canvas.width = targetW;
+  if (canvas.height !== targetH) canvas.height = targetH;
+  ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
+  return { width: rect.width, height: rect.height, dpr: safeDpr };
+}
+
 export class OcrCropperCanvas {
   private container: HTMLElement;
   private cropCanvas: HTMLCanvasElement;
@@ -497,12 +512,7 @@ export class OcrCropperCanvas {
     const img = this.rawDiagramImg;
     const canvas = this.cropCanvas;
 
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width;
-    canvas.height = rect.height;
-
-    const w = canvas.width;
-    const h = canvas.height;
+    const { width: w, height: h } = syncCanvasDpr(canvas, ctx);
     const isLight = document.body.classList.contains('theme-light');
 
     ctx.clearRect(0, 0, w, h);
@@ -595,12 +605,7 @@ export class OcrCropperCanvas {
     const img = this.rawDiagramImg;
     const canvas = this.rotPreviewCanvas;
 
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width;
-    canvas.height = rect.height;
-
-    const w = canvas.width;
-    const h = canvas.height;
+    const { width: w, height: h } = syncCanvasDpr(canvas, ctx);
     const isLight = document.body.classList.contains('theme-light');
 
     ctx.clearRect(0, 0, w, h);
