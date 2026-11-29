@@ -161,6 +161,10 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
       const resetBtn = page.locator('#btn-reset-all');
       if (await resetBtn.isVisible()) {
         await resetBtn.click();
+        const confirmOk = page.locator('#ui-confirm-ok');
+        if (await confirmOk.isVisible()) {
+          await confirmOk.click();
+        }
       }
 
       // 确认未炸出 rpc-error-modal
