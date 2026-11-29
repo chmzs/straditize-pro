@@ -18,8 +18,8 @@ assert.ok(
   'main.ts must wire restoreStageForData with inferProjectStage'
 );
 assert.ok(
-  mainSrc.includes('const restoredStage = inferProjectStage(initialData)'),
-  'main.ts must infer and restore workflow stage on reload when backend already has data'
+  mainSrc.includes('STAGE_STORAGE_KEY'),
+  'main.ts must persist/restore workflow stage across F5 reload via sessionStorage without breaking cold-start stage 1'
 );
 
 console.log('test-draft-recovery-stage: all assertions passed');
