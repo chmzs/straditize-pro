@@ -1370,7 +1370,13 @@ private pointer: PointerState = {
     // 用户点了没反应。点在空白处不清空已选，避免手抖丢掉整批。
     if (e.button === 0 && columnPick.active && !this.isSpaceDown) {
       const worldPt = this.viewport.screenToWorld(screenPt);
-      const hit = this.findHitColumn(worldPt);
+      const hit =
+        this.findHitColumn(worldPt) ||
+        (worldPt.y >= 0 && worldPt.y <= this.data.roi.yMax + 60
+          ? this.data.columns.find(
+              (c) => c.visible && worldPt.x >= c.startX - 3 && worldPt.x <= c.endX + 3
+            ) || null
+          : null);
       if (hit) {
         const order = this.data.columns.filter((c) => c.visible).map((c) => c.id);
         const idx = order.indexOf(hit.id);
