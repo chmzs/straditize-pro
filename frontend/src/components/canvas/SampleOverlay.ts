@@ -1,6 +1,6 @@
-import { DiagramData, SampleHorizon } from '../../types/pollen';
-import { Viewport } from '../../core/Viewport';
-import { showsSampleHorizons } from '../../core/WorkflowStage';
+import type { DiagramData, Point2D, SampleHorizon } from '../../types/pollen';
+import type { Viewport } from '../../core/Viewport';
+import { showsSampleHorizons } from '../../core/WorkflowStage.ts';
 
 export const id = 'sample-horizons-overlay';
 export const z = 30;
@@ -112,4 +112,38 @@ export function draw(ctx: CanvasRenderingContext2D, data: DiagramData, vp: Viewp
   }
 
   ctx.restore();
+}
+
+/**
+ * 命中探测：判断世界坐标是否在某条采样层位横线的 ±toleranceScreenPx 屏幕像素带内（issue #84）。
+ */
+export function hitTestSampleHorizon(
+  worldPt: Point2D,
+  data: DiagramData,
+  vp: Viewport,
+  stage?: number,
+  toleranceScreenPx = 4
+): { index: number; sample: SampleHorizon } | null {
+  if (stage !== undefined && !showsSampleHorizons(stage)) return null;
+  if (vp.showSamples === false) return null;
+
+  const samples = data.samples || [];
+  if (samples.length === 0) return null;
+
+  const roi = data.rois?.find((r) => r.id === data.active_roi_id) || data.rois?.[0];
+  const rx0 = roi?.xlim?.[0] ?? roi?.xMin ?? 0;
+  const rx1 = roi?.xlim?.[1] ?? roi?.xMax ?? data.imageWidth ?? 1000;
+  if (worldPt.x < rx0 || worldPt.x > rx1) return null;
+
+  const tol = toleranceScreenPx / (vp.scale || 1);
+  let bestIdx = -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    const dist = Math.abs(worldPt.y - samples[i].row_px);
+    if (dist <= tol && dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  return bestIdx >= 0 ? { index: bestIdx, sample: samples[bestIdx] } : null;
 }

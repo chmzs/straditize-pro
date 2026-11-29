@@ -38,6 +38,10 @@ export interface GeologyCanvasCallbacks {
     prevBounds: { startX: number; endX: number },
     nextBounds: { startX: number; endX: number }
   ) => void;
+  /** 步骤 7：画布上直接新增一条手工采样层位（#84）。 */
+  onSampleAdd?: (rowPx: number) => void;
+  /** 步骤 7：画布上 Alt+点击删除已有采样层位（#84）。 */
+  onSampleDelete?: (index: number) => void;
 }
 
 /**

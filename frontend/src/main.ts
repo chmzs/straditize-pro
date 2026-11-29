@@ -250,6 +250,68 @@ async function bootstrap() {
     reportBackendFailure,
   });
 
+  const commitSampleHorizons = async (
+    undoLabel: string,
+    errorTitle: string,
+    buildNext: (
+      prev: Array<{ row_px: number; depth?: number | null; source: string; [k: string]: unknown }>
+    ) => Array<{ row_px: number; depth?: number | null; source: string; [k: string]: unknown }> | null
+  ): Promise<void> => {
+    type SampleRow = { row_px: number; depth?: number | null; source: string; [k: string]: unknown };
+    const syncSamples = (samples: SampleRow[], epoch?: number): void => {
+      canvasComponent.data.samples = samples as typeof canvasComponent.data.samples;
+      if (typeof epoch === 'number') {
+        (canvasComponent.data as { samples_epoch?: number }).samples_epoch = epoch;
+      }
+      canvasComponent.requestRender();
+      inspector?.updateData(canvasComponent.data);
+      updateFooter();
+      scheduleAutosave();
+    };
+    const applySamples = async (samplesToApply: SampleRow[]): Promise<void> => {
+      const res = (await rpcClient.call('samples.set', {
+        samples: samplesToApply,
+      })) as { samples?: SampleRow[]; samples_epoch?: number };
+      syncSamples(res.samples ?? samplesToApply, res.samples_epoch);
+    };
+    try {
+      const latest = (await rpcClient.call('samples.list', {})) as {
+        samples?: SampleRow[];
+        samples_epoch?: number;
+      };
+      const prevSamples = (latest.samples || []).map((s) => ({ ...s }));
+      const nextSamples = buildNext(prevSamples);
+      if (!nextSamples) return;
+      const res = (await rpcClient.call('samples.set', {
+        samples: nextSamples,
+        ...(typeof latest.samples_epoch === 'number' ? { expected_epoch: latest.samples_epoch } : {}),
+      })) as { samples?: SampleRow[]; samples_epoch?: number };
+      const applied = (res.samples ?? nextSamples).map((s) => ({ ...s }));
+      syncSamples(applied, res.samples_epoch);
+      undoStack.push(
+        makeValueUndo(
+          undoLabel,
+          prevSamples,
+          applied,
+          applySamples,
+          async () => {
+            const cur = (await rpcClient.call('samples.list', {})) as { samples?: SampleRow[] };
+            return (cur.samples || []).map((s) => ({ ...s }));
+          },
+          (a, b) =>
+            a.length === b.length &&
+            a.every((item, i) => item.row_px === b[i]?.row_px && item.source === b[i]?.source)
+        )
+      );
+      refreshUndoButtons({
+        canUndo: undoStack.state.canUndo,
+        canRedo: undoStack.state.canRedo,
+      });
+    } catch (err) {
+      notifyError(`${errorTitle}：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
   const canvasComponent = new GeologyCanvas(canvasWrapper, initialData, history, {
     onUndo: historyHandlers.onUndo,
     onRedo: historyHandlers.onRedo,
@@ -416,6 +478,21 @@ async function bootstrap() {
           notifyError(`调整列边界失败：${err instanceof Error ? err.message : String(err)}`);
         }
       })();
+    },
+    onSampleAdd: (rowPx) => {
+      const targetRow = Math.round(rowPx);
+      void commitSampleHorizons(
+        `画布添加层位 (${targetRow} px)`,
+        '添加层位失败',
+        (prev) => [...prev, { row_px: targetRow, depth: null, source: 'manual' }]
+      );
+    },
+    onSampleDelete: (index) => {
+      void commitSampleHorizons(
+        '画布删除层位',
+        '删除层位失败',
+        (prev) => (index >= 0 && index < prev.length ? prev.filter((_, i) => i !== index) : null)
+      );
     },
     // 列点编辑落库：拖动结束 / 删除锚点 / 微调去抖后把整列锚点推给后端。
     // 失败必须冒泡（后端会因 data_ylim 缺失等拒绝），不许只在控制台留一行。
