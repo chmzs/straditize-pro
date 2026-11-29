@@ -16,6 +16,8 @@ export interface WorkflowControllerCallbacks {
   onStageChange?: (stage: WorkflowStage) => void;
 }
 
+import { canAutoDetectCandidates } from './workflowGuards';
+
 export class WorkflowController {
   private rpcClient: RpcClient;
   private canvasComponent: GeologyCanvas;
@@ -203,13 +205,20 @@ export class WorkflowController {
       this.updateWorkflowBar();
       this.canvasComponent.setToolMode('select');
       this.canvasComponent.requestRender();
-      queueMicrotask(() => {
-        (document.querySelector('#btn-detect-candidates') as HTMLButtonElement | null)?.click();
-      });
-      this.callbacks.setHudNotice(
-        '已进入步骤 5：干扰清理。基于已分列边界生成列内候选线：橙色待确认，红色已去除。',
-        4500
-      );
+      if (canAutoDetectCandidates(this.canvasComponent.data)) {
+        queueMicrotask(() => {
+          (document.querySelector('#btn-detect-candidates') as HTMLButtonElement | null)?.click();
+        });
+        this.callbacks.setHudNotice(
+          '已进入步骤 5：干扰清理。基于已分列边界生成列内候选线：橙色待确认，红色已去除。',
+          4500
+        );
+      } else {
+        this.callbacks.setHudNotice(
+          '已进入步骤 5：干扰清理。请先在步骤 1 载入图谱并在步骤 2 划定 ROI 后再扫描候选线。',
+          4500
+        );
+      }
     } else if (targetStage === STAGE.CALIBRATE_COLUMNS) {
       this.currentStage = STAGE.CALIBRATE_COLUMNS;
       this.callbacks.onStageChange?.(this.currentStage);
