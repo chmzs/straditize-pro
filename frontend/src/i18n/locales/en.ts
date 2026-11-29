@@ -290,6 +290,10 @@ export const en = {
   'tool.drawLineVName': 'Draw Vertical Interference Line',
   'tool.drawLineVShortcut': 'drag',
   'tool.drawLineVHint': 'Drag a vertical rectangle on the canvas to commit an interference-line geometry (step 4)',
+  'tool.exclusion': 'Exclude',
+  'tool.exclusionName': 'Draw Exclusion Region',
+  'tool.exclusionShortcut': 'drag',
+  'tool.exclusionHint': 'Drag a rectangle on the canvas to exclude interference ink from digitization (step 5)',
 
   // ===== Step 1: Load Panel =====
   // Official name follows `workflow.name1` ("Load"), same wording as `workflow.step1`.

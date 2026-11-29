@@ -11,6 +11,7 @@ import { LineFixToolStrategy } from './LineFixToolStrategy';
 import { MeasureToolStrategy } from './MeasureToolStrategy';
 import { DrawLineToolStrategy } from './DrawLineToolStrategy';
 import { PickTickToolStrategy } from './PickTickToolStrategy';
+import { ExclusionToolStrategy } from './ExclusionToolStrategy';
 
 export * from './ToolStrategy';
 export * from './SelectToolStrategy';
@@ -24,6 +25,7 @@ export * from './LineFixToolStrategy';
 export * from './MeasureToolStrategy';
 export * from './DrawLineToolStrategy';
 export * from './PickTickToolStrategy';
+export * from './ExclusionToolStrategy';
 
 /**
  * 创建全量工具策略注册表映射。
@@ -44,6 +46,7 @@ export function createToolStrategies(): Map<ToolMode, ToolStrategy> {
     new PickTickToolStrategy(),
     new DrawLineToolStrategy('drawLineH'),
     new DrawLineToolStrategy('drawLineV'),
+    new ExclusionToolStrategy(),
   ];
 
   for (const s of strategies) {

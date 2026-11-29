@@ -495,6 +495,7 @@ async function bootstrap() {
     onGeometryCommit: cleanupManager.handleGeometryCommit,
     onGeometryDelete: cleanupManager.handleGeometryDelete,
     onGeometrySelected: cleanupManager.handleGeometrySelected,
+    onExclusionRectCommit: cleanupManager.handleExclusionRectCommit,
     onTaxaChange: (taxaId) => {
       sidebar?.updateData(canvasComponent.data);
       if (taxaId) {

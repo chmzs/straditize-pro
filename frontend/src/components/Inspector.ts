@@ -69,6 +69,7 @@ export interface InspectorCallbacks {
     includeVertical?: boolean;
   }) => void;
   onAddExclusionRect?: () => void;
+  onDeleteExclusionRegion?: (exclusionId: string) => void;
   onToggleCandidateSelection?: (candId: string, selected: boolean) => void;
   onAddLineGeometry?: (axis: 'h' | 'v') => void;
   onEditLineGeometry?: (candidateId: string) => void;

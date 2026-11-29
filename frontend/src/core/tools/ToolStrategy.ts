@@ -30,6 +30,7 @@ export interface GeologyCanvasCallbacks {
   onRoiCommitted?: (roi: { xMin: number; xMax: number; yMin: number; yMax: number }) => void;
   onLineFixStroke?: (stroke: LineMaskStroke) => void;
   onGeometryChanged?: () => void;
+  onExclusionRectCommit?: (rect: { x0: number; y0: number; x1: number; y1: number }) => void;
   onOverlayError?: (overlayId: string, error: unknown) => void;
   onAddColumnCommit?: (newCol: TaxaColumn) => void;
   onColumnBoundsCommit?: (
@@ -94,6 +95,7 @@ export interface ToolContext {
     axis: 'h' | 'v',
     r: { x0: number; y0: number; x1: number; y1: number }
   ) => void;
+  commitExclusionRect: (r: { x0: number; y0: number; x1: number; y1: number }) => void;
 
   // --- 悬停与标尺状态 ---
   hoveredDepthHorizon: number | null;
