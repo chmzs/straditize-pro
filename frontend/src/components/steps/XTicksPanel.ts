@@ -386,7 +386,7 @@ export function render(data: DiagramData): string {
           <div id="column-pick-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--accent-blue); border-radius: 4px; background: var(--bg-tertiary);">
             <span style="flex: 1 1 100%; font-size: var(--font-size-xs); color: var(--accent-blue); font-weight: 600;">在图上点击属种列（Shift 连选）</span>
             <span style="font-size: var(--font-size-xs); color: var(--text-secondary);">已选 ${columnPick.ids.length} 列</span>
-            <button type="button" id="btn-confirm-column-pick" class="ui-btn ui-btn--primary ui-btn--xs" style="font-size: var(--font-size-xs); padding: 2px 10px; margin-left: auto;" ${columnPick.ids.length === 0 ? 'disabled' : ''}>确认成组</button>
+            <button type="button" id="btn-confirm-column-pick" class="ui-btn ui-btn--primary ui-btn--xs" style="font-size: var(--font-size-xs); padding: 2px 10px; margin-left: auto;" ${columnPick.ids.length === 0 ? 'disabled' : ''} title="${columnPick.ids.length === 0 ? '请先在画布上点选至少一列' : '将已选列划入新建组'}">确认成组</button>
             <button type="button" id="btn-cancel-column-pick" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 2px 10px;">取消</button>
           </div>`
               : ''
@@ -1091,7 +1091,10 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       const roi = activeRoi();
       if (!roi || !ctx.rpcClient) return;
       const picked = [...columnPick.ids];
-      if (picked.length === 0) return;
+      if (picked.length === 0) {
+        notify('请先在画布上点选至少一列。', 'info');
+        return;
+      }
       const activeCol = activeColumn();
       const name = `组 ${(roi.x_groups?.length || 0) + 1}`;
       try {
