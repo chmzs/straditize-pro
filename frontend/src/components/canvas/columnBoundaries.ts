@@ -20,6 +20,7 @@
 import { shouldDrawColumnLabel } from './labelLayout';
 import { resolveAxisStroke } from '../../core/axisStroke';
 import { resolveColumnGroup } from '../../core/columnGroup';
+import { niceUnitTickStep } from '../../core/unitTickStep';
 import { groupBandRect } from './groupBandRect';
 import { groupColorAt } from './groupColor';
 import { formatCalibNumber, getGroupCalibMark, setGroupCalibMark } from './groupCalibMarks';
@@ -278,10 +279,12 @@ export function drawColumnBoundariesOverlay(env: ColumnBoundaryEnv): void {
       const canShowTicks =
         (env.workflowStage === undefined || env.workflowStage === STAGE.CALIBRATE_COLUMNS) &&
         env.showTicks !== false;
-      if (canShowTicks && cellPx && cellPx > 2) {
-        const kMax = Math.floor((col.endX - zeroX) / cellPx);
+      if (canShowTicks && cellPx && cellPx > 0.5) {
+        const unitStep = niceUnitTickStep(cellPx, scale);
+        const stepPx = cellPx * unitStep;
+        const kMax = Math.floor((col.endX - zeroX) / stepPx);
         for (let k = 1; k <= kMax; k += 1) {
-          const tickX = zeroX + k * cellPx;
+          const tickX = zeroX + k * stepPx;
           if (tickX > col.endX + 0.5) break;
           ctx.beginPath();
           ctx.moveTo(tickX, topY);
