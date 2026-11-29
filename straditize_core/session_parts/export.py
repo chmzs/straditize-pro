@@ -786,7 +786,7 @@ class ExportMixin:
         points = getattr(self, "column_points", None)
         if points is None:
             self.column_points = points = {}
-        if not points and any(controls.values()):
+        if not any(points.values()) and any(controls.values()):
             columns = list(getattr(self, "columns", None) or [])
             for position, col in enumerate(columns):
                 idx = col.get("col_index", position)
@@ -2214,7 +2214,7 @@ class ExportMixin:
                 name = col.get("name") or f"col_index={col.get('col_index')}"
                 failures.append(f"{name}（{exc}）")
 
-        if not points:
+        if not any(points.values()):
             if any(controls.values()):
                 for position, col in enumerate(columns):
                     _points_from_controls(
