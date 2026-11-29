@@ -34,6 +34,8 @@ export type ExportTypeSuffix =
  * collapsing multiple underscores, and stripping leading/trailing dots and underscores.
  * Falls back to 'straditize' if the result is empty.
  */
+export const MAX_FILENAME_STEM_LEN = 80;
+
 export function sanitizeFilenameStem(stem: string | null | undefined): string {
   if (!stem) return 'straditize';
   const trimmed = stem.trim();
@@ -41,6 +43,10 @@ export function sanitizeFilenameStem(stem: string | null | undefined): string {
   let cleaned = trimmed.replace(/[\\/*?:"<>|\s]+/g, '_');
   cleaned = cleaned.replace(/^[._]+|[._]+$/g, '');
   cleaned = cleaned.replace(/_+/g, '_');
+  const codePoints = Array.from(cleaned);
+  if (codePoints.length > MAX_FILENAME_STEM_LEN) {
+    cleaned = codePoints.slice(0, MAX_FILENAME_STEM_LEN).join('').replace(/[._]+$/g, '');
+  }
   return cleaned || 'straditize';
 }
 

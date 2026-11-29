@@ -271,8 +271,14 @@ class PlottingMixin:
                 shutil.copyfile(info["path"], target)
                 persisted = str(target.resolve())
 
+        from .export import format_export_filename, resolve_project_name
+
+        filename = format_export_filename(
+            resolve_project_name(self, None), "_strat_diagram", fmt
+        )
         return {
             "success": True,
+            "filename": filename,
             "engine": info["engine"],
             "format": fmt,
             "mime": mime,

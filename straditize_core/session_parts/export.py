@@ -60,10 +60,14 @@ def is_percent_unit(unit: Any) -> bool:
     return str(unit or "").strip().lower() in PERCENT_UNITS
 
 
+MAX_FILENAME_STEM_LEN = 80
+
+
 def sanitize_filename_stem(stem: Any) -> str:
     """Sanitizes a filename stem by replacing illegal characters with underscores,
-    collapsing multiple underscores, and stripping leading/trailing dots and underscores.
-    Falls back to 'straditize' if the result is empty.
+    collapsing multiple underscores, stripping leading/trailing dots and underscores,
+    and capping length to MAX_FILENAME_STEM_LEN code points so full export filenames
+    stay well under filesystem limits (255). Falls back to 'straditize' if empty.
     """
     if stem is None:
         return "straditize"
@@ -72,6 +76,8 @@ def sanitize_filename_stem(stem: Any) -> str:
         return "straditize"
     cleaned = re.sub(r'[\\/*?:"<>|\s]+', "_", s).strip("._")
     cleaned = re.sub(r"_+", "_", cleaned)
+    if len(cleaned) > MAX_FILENAME_STEM_LEN:
+        cleaned = cleaned[:MAX_FILENAME_STEM_LEN].rstrip("._")
     return cleaned or "straditize"
 
 
