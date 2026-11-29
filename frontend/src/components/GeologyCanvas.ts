@@ -114,6 +114,10 @@ export interface CanvasEventCallbacks {
     prevBounds: { startX: number; endX: number },
     nextBounds: { startX: number; endX: number }
   ) => void;
+  /** 步骤 7：画布上直接新增一条手工采样层位（#84）。 */
+  onSampleAdd?: (rowPx: number) => void;
+  /** 步骤 7：画布上 Alt+点击删除已有采样层位（#84）。 */
+  onSampleDelete?: (index: number) => void;
   /** 线掩膜人工修正笔迹结束，调用方负责提交后端并回灌新叠加层。 */
   onLineFixStroke?: (stroke: LineMaskStroke) => void;
   /** Step 4：一条 geometry 被拖动/缩放/新建完成，调用方提交后端。 */

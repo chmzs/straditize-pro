@@ -1,5 +1,7 @@
-import { Point2D, ToolMode } from '../../types/pollen';
-import { ToolContext, ToolStrategy } from './ToolStrategy';
+import type { Point2D, ToolMode } from '../../types/pollen';
+import { hitTestSampleHorizon } from '../../components/canvas/SampleOverlay.ts';
+import { showsSampleHorizons } from '../WorkflowStage.ts';
+import type { ToolContext, ToolStrategy } from './ToolStrategy';
 
 export class SelectToolStrategy implements ToolStrategy {
   public readonly mode: ToolMode = 'select';
@@ -36,6 +38,22 @@ export class SelectToolStrategy implements ToolStrategy {
     ctx: ToolContext
   ): boolean {
     if (e.button !== 0) return false;
+
+    // 0. 步骤 7/8：Alt+点击已有采样层位线 → 删除；Shift+点击 → 在图内直接插入手工层位（#84）
+    if (e.altKey && showsSampleHorizons(ctx.workflowStage)) {
+      const hitSample = hitTestSampleHorizon(worldPt, ctx.data, ctx.viewport, ctx.workflowStage);
+      if (hitSample) {
+        ctx.callbacks.onSampleDelete?.(hitSample.index);
+        return true;
+      }
+    }
+    if (e.shiftKey && !e.altKey && showsSampleHorizons(ctx.workflowStage) && ctx.isWithinDiagramBounds(worldPt)) {
+      const hitSample = hitTestSampleHorizon(worldPt, ctx.data, ctx.viewport, ctx.workflowStage);
+      if (!hitSample) {
+        ctx.callbacks.onSampleAdd?.(Math.round(worldPt.y));
+        return true;
+      }
+    }
 
     // 1. 优先命中 Step 4 geometry
     const hitGeometry = ctx.findHitGeometry(worldPt);
@@ -102,6 +120,19 @@ export class SelectToolStrategy implements ToolStrategy {
       ctx.callbacks.onTaxaChange?.(hitCol.id);
       ctx.requestRender();
       return true;
+    }
+
+    // 5. 步骤 7/8：在有效区内点击空白处（未命中几何/锚点/边界/列）→ 插入手工采样层位（#84）
+    if (
+      !e.altKey &&
+      showsSampleHorizons(ctx.workflowStage) &&
+      ctx.isWithinDiagramBounds(worldPt)
+    ) {
+      const hitSample = hitTestSampleHorizon(worldPt, ctx.data, ctx.viewport, ctx.workflowStage);
+      if (!hitSample) {
+        ctx.callbacks.onSampleAdd?.(Math.round(worldPt.y));
+        return true;
+      }
     }
 
     // 6. 点击空白处取消选择
