@@ -135,17 +135,19 @@ def test_uncalibrated_column_is_null_in_every_export(tmp_path) -> None:
     assert grid_value is None, "未标定列在网格采样里必须给 None，不能给程序默认值"
 
 
-def test_qa_still_reads_uncalibrated_columns_by_design() -> None:
+def test_qa_excludes_uncalibrated_columns_and_reports_peak_none() -> None:
     session = _session(calibrated=False)
     summary = session.qa_summarize()
 
     per_column = summary["per_column_max"]
     assert per_column, "QA 必须给出逐列结果"
     assert all(entry["calibrated"] is False for entry in per_column)
-    assert any(entry["peak"] is not None for entry in per_column), (
-        "QA 对未标定列**有意**粗算——这是它触发「该列没标定」提醒的唯一手段；"
-        "若它也开始返回 None，这条提醒就永远不出现"
+    assert all(entry["peak"] is None for entry in per_column), (
+        "未标定列与导出同源（#272）：QA 不再粗算未标定列，peak 必须为 None，"
+        "未标定提醒由 calibrated=False 与 n_uncalibrated/uncalibrated_columns 承担"
     )
+    assert summary["n_uncalibrated"] == len(per_column)
+    assert summary["sum"]["max"] == 0.0
 
 
 def test_profiles_differ_only_in_precision_and_null_policy() -> None:
