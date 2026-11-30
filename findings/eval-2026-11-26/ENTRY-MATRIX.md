@@ -20,6 +20,8 @@
 | C9 | **倍率单真源（组级）** | 写入（`column.update` 可写列级）/ 读取（列级 > 组级）/ 载入（迁移提组级） | — | **三者口径不一致** | #261 | 同上 |
 | C10 | **`plot_type` 生效** | 预览 `plotting.py`（守）/ 导出脚本 `export_docs.py`（硬编码 `plot.poly+plot.line`）/ 组级写入（`col.pop("plot_type")` 删列级） | 预览 | 导出脚本 + 组级写入 | #263 | `hunt-r11.py` B1/C 项 |
 | C11 | **词表解析正确** | `ocr.parseTaxaText` | — | 逗号分隔两词被**拼成一条**（zh=Pinus / latin=Betula）；重复名不去重 | #265 | `hunt-r13.py` B 项 |
+| C13 | **QA 聚合与导出同源**（同一行集、同一列集） | `qa.summarize` 的行值（已同源） | **列集不同源**：未标定列在导出是 `NA`、在 QA 有读数并计入 `sum`/`empty` | #272 | `hunt-r18.py` |
+| C14 | **标签↔列配对可回溯** | `naming.snapLabels` | **`assigned` 以 `label.id` 为键**；缺 id 时多条塌成 1 条仍报 `matched:true` | #273 | 手测（3 标签 → 1 条映射） |
 | C12 | **状态可观测**（模型是否存在） | `getDiagramData` / `core.getStatus` / `export.getReadiness` | — | **三处都无模型字段**，只有 `project.save/load` 返回里有 | #266 | `hunt-r14.py` C 项（标 BLOCKED） |
 
 ## 二、已验证"干净"的点（改动时别弄坏）
@@ -33,6 +35,10 @@
 | 区间长度校验（模型侧） | `updateModel` 报 `-32602 age_lower count (2) does not match depths (3)` | `hunt-r14.py` D |
 | 样本区间落库/清空/幂等 | 传入区间原样落库；不传时旧值清空；连调两次逐字段相等 | `hunt-r8.py` |
 | 灰度边缘半格 | +0.5px 未重复加（s1 `|abs|max=0.0264` ≈ 0.08px） | `drive_synth.py` |
+| 深度网格 vs 导出 | `applyDepthGrid` + `extractGridValues` 与 `export.csv` 在"depth 与 row_px 自洽"时**逐格相等**；网格取值与样本行集无关 | `hunt-r16.py`（3/3 PASS） |
+| 四个联动入口 | `clearXTicks` → 读数变 `NA`；删中间列 → 其余列读数与点集不错位；`core.reset` → columns/samples/taxa 全清；改 Y 标定 → 百分比不变、录入 depth 不变 | `hunt-r17.py`（4/4 PASS） |
+| 导出 R 脚本可执行 | `Rscript plot.R` rc=0，生成 `stratigraphic_diagram.svg` | 手测 |
+| QA 旗标口径 | `FLAG_AXIS_BLIND`（空行 span 为负 → 归 empty；轴粗≥10 → `zero_point_suspect` 跳过）、`FLAG_EXAGG_RATIO`（单层列整列 skipped）均与文档一致 | 手测 |
 | 工程包 `data.csv` | 与 `export.csv` 同行集（29=29），`plot_strat.R` 读的正是它 | 手测（附注：`data_csv_placeholder=True` 的触发阈值**未查清**，列观察项） |
 | `export.exportXlsx` 结构 | sheet = `[meta_info, R1, readme]`；数据表 `R1` 列集与 `export.csv` 一致、5 行逐格相等；sheet 名不暴露内部 `roi_*` id | `hunt-r15.py`（PASS） |
 | LiPD 包结构 | 5 条目：`bagit.txt`（BagIt 0.97）+ `manifest-md5.txt` + `tagmanifest-md5.txt` + `data/R1.csv` + `data/*.jsonld`（JSON-LD 元数据） | 手测（**字段完整性未逐项核对**，列待验） |
@@ -41,7 +47,7 @@
 
 | 怀疑 | 怎么验 |
 | :--- | :--- |
-| `core.extractGridValues` / `core.applyDepthGrid` 的产量与边界 | 造 3 行样本 + 网格，比对"按间隔生成"与"按网格提取"结果是否一致 |
+| ~~`core.extractGridValues` / `applyDepthGrid`~~ | 已验（见"已验证干净"）：自洽 fixture 下与导出逐格相等 |
 | `export.exportXlsx` 的 sheet 结构（多表/空表/列集） | 解 xlsx，比对 sheet 名与列集 == `export.csv` |
 | LiPD 元数据**字段**完整性（JSON-LD 里 datasetName / geo / pub / 变量定义是否齐） | 解 `data/*.jsonld`，与 LiPD 1.3/2.0 规范逐字段比对 |
 | `data_csv_placeholder` 的触发条件 | 扫 samples 数量 × 列点数量矩阵，找 True 的边界 |
