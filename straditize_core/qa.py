@@ -609,19 +609,29 @@ def compute_qa_summary(
     for col in columns_info:
         c_name = col.get("name", "")
         declared_max = float(col.get("declared_max", 0.0))
-        c_vals = col.get("col_values", [])
-        peak = float(np.max(c_vals)) if len(c_vals) > 0 else 0.0
         calibrated = bool(col.get("calibrated", declared_max > 0.0))
         if not calibrated:
             uncalibrated_columns.append(c_name)
-        over = bool(calibrated and declared_max > 0.0 and peak > declared_max)
+            per_column_max.append(
+                {
+                    "name": c_name,
+                    "peak": None,
+                    "declared_max": round(declared_max, 1),
+                    "over": False,
+                    "calibrated": False,
+                }
+            )
+            continue
+        c_vals = col.get("col_values", [])
+        peak = float(np.max(c_vals)) if len(c_vals) > 0 else 0.0
+        over = bool(declared_max > 0.0 and peak > declared_max)
         per_column_max.append(
             {
                 "name": c_name,
                 "peak": round(peak, 1),
                 "declared_max": round(declared_max, 1),
                 "over": over,
-                "calibrated": calibrated,
+                "calibrated": True,
             }
         )
 

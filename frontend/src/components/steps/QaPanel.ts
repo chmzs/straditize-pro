@@ -87,7 +87,7 @@ function renderColumnPeaksHtml(summary: QaSummary): string {
       (col) => `
     <div style="display: flex; justify-content: space-between; padding: 2px 4px; border-bottom: 1px solid rgba(0,0,0,0.04); ${col.over ? 'color: var(--status-warning); font-weight: 700;' : ''}">
       <span>${col.name}</span>
-      <span>峰值: ${col.peak} / 标度: ${col.calibrated === false ? '--' : col.declared_max} ${
+      <span>峰值: ${col.calibrated === false || col.peak == null ? '--' : col.peak} / 标度: ${col.calibrated === false ? '--' : col.declared_max} ${
         col.calibrated === false
           ? '<span style="color: var(--status-warning);">未标定</span>'
           : col.over

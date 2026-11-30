@@ -177,7 +177,7 @@ export interface QaScopeSummary {
   /** 各列峰值与声明刻度；后端**恒返回**（空集时为 `[]`，`qa.py:51` / `:153`）。 */
   per_column_max: {
     name: string;
-    peak: number;
+    peak: number | null;
     declared_max: number;
     over: boolean;
     calibrated?: boolean;

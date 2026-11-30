@@ -232,8 +232,14 @@ def test_qa_l3_hoya_pollen_roi():
     ]
     session.detect_columns([315, 1946], [511, 1311], roi_id=roi_id)
 
-    # Digitize columns so turning points and data exist
+    # Calibrate and digitize columns so real QA metrics exist (uncalibrated columns give NA/#272)
     for col in session.columns[:8]:
+        c_start = float(col["start"])
+        c_end = float(col["end"])
+        session.calibrate_column_xticks(
+            col["col_index"],
+            [{"px": c_start + 2.0, "value": 0.0}, {"px": max(c_start + 3.0, c_end - 1.0), "value": 100.0}],
+        )
         session.digitize(col["col_index"])
 
     # Extract consensus turning points for horizons
@@ -250,3 +256,96 @@ def test_qa_l3_hoya_pollen_roi():
 
     assert summary["n_horizons"] > 0
     assert summary["sum"]["max"] > 0.0
+
+
+def test_qa_ignores_uncalibrated_columns_and_matches_export_csv_272() -> None:
+    """#272: 未标定列不参与 sum/empty/shortfall/peak 聚合，且与 export.csv 复算一致。"""
+    import csv
+    import io
+    import statistics
+
+    session = StraditizeSession()
+    session.load_image(str(HOYA_PATH))
+    session._init_rois()
+    roi_id = session.roi_create(name="R1", x0=300, x1=700, y0=100, y1=700, composition=True)[
+        "roi"
+    ]["id"]
+    session.calibrate_axes(
+        y_marks=[{"px": 100.0, "value": 0.0}, {"px": 700.0, "value": 100.0}],
+        unit="cm",
+    )
+    session.columns = [
+        {
+            "id": "col_0",
+            "col_index": 0,
+            "name": "C1",
+            "roi_id": roi_id,
+            "start": 320.0,
+            "end": 410.0,
+            "x_ticks": [{"px": 322.0, "value": 0.0}, {"px": 409.0, "value": 100.0}],
+        },
+        {
+            "id": "col_1",
+            "col_index": 1,
+            "name": "C2",
+            "roi_id": roi_id,
+            "start": 420.0,
+            "end": 510.0,
+            "x_ticks": [{"px": 422.0, "value": 0.0}, {"px": 509.0, "value": 100.0}],
+        },
+    ]
+    session.samples_set(
+        [
+            {"row_px": r, "depth": round((r - 100) / 6.0, 4), "source": "manual"}
+            for r in range(150, 660, 25)
+        ]
+    )
+    for idx in (0, 1):
+        session.digitize(idx)
+
+    qa_two = session.qa_summarize(roi_id=roi_id)
+
+    # 追加一列未标定列 C3 并数字化：QA 聚合四项必须与未加前完全一致，C3 peak 为 None
+    session.columns.append(
+        {
+            "id": "col_2",
+            "col_index": 2,
+            "name": "C3",
+            "roi_id": roi_id,
+            "start": 520.0,
+            "end": 610.0,
+        }
+    )
+    session.digitize(2)
+    qa_three = session.qa_summarize(roi_id=roi_id)
+
+    assert qa_three["n_horizons_empty"] == qa_two["n_horizons_empty"]
+    assert qa_three["sum"] == qa_two["sum"]
+    assert qa_three["shortfall"] == qa_two["shortfall"]
+    assert qa_three["violations_over"] == qa_two["violations_over"]
+    c3_entry = next(c for c in qa_three["per_column_max"] if c["name"] == "C3")
+    assert c3_entry["calibrated"] is False
+    assert c3_entry["peak"] is None
+    assert "C3" in qa_three["uncalibrated_columns"]
+
+    # 用 export.csv 独立复算对账（shortfall 口径为 max(0.0, 100.0 - sum)）
+    rows = list(csv.DictReader(io.StringIO(session.export_csv())))
+    sums: list[float] = []
+    empties = 0
+    for row in rows:
+        vals = [
+            float(v)
+            for k, v in row.items()
+            if k != "depth" and v not in (None, "", "NA", "nan", "NaN")
+        ]
+        s = sum(vals)
+        sums.append(s)
+        if not vals or all(abs(x) < 1e-9 for x in vals):
+            empties += 1
+    non_empty = [s for s in sums if s > 1e-9]
+    assert qa_three["n_horizons"] == len(rows)
+    assert qa_three["n_horizons_empty"] == empties
+    assert qa_three["sum"]["max"] == round(max(sums), 1)
+    assert qa_three["shortfall"]["mean"] == round(
+        statistics.fmean([max(0.0, 100.0 - s) for s in non_empty]), 1
+    )

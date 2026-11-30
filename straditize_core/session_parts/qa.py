@@ -255,16 +255,21 @@ class QaMixin:
             from .export import resolve_row_values
 
             baseline_px = float(scale.abs_px0)
-            resolved_vals = resolve_row_values(
-                self,
-                col,
-                c_idx,
-                horizon_rows,
-                strict=False,
-                profile=READ_PROFILE_QA,
-                col_name=c_name,
-            )
-            c_vals = [0.0 if v is None else float(v) for v in resolved_vals]
+            if scale.calibrated:
+                resolved_vals = resolve_row_values(
+                    self,
+                    col,
+                    c_idx,
+                    horizon_rows,
+                    strict=False,
+                    profile=READ_PROFILE_QA,
+                    col_name=c_name,
+                )
+                c_vals = [0.0 if v is None else float(v) for v in resolved_vals]
+            else:
+                # 未标定列在导出侧恒为 NA（§9 不变量 15）：QA 聚合（sum / empty / shortfall / peak）
+                # 必须同源不给数，否则未标定列会把假百分数计入总和与非空层位判定（#272）。
+                c_vals = [0.0] * len(horizon_rows)
 
             col_values_by_column.append(c_vals)
 
@@ -289,7 +294,7 @@ class QaMixin:
                 # 只有百分比列进"总和 ≤ 100%"这道门：浓度/粒数/比值的量级完全不同，
                 # 混进来会让告警恒为假阳性（现场：最大总和 87135.2%）。
                 # 判据见 `tests/unit/test_qa_composition_units.py`。
-                "include_in_sum": _is_percent_unit(scale.unit),
+                "include_in_sum": bool(scale.calibrated and _is_percent_unit(scale.unit)),
                 # --- 以下供逐行旗标使用（`straditize_core/qa.py::compute_qa_flags`）---
                 # 原始像素序列。由控制点插值合成的列（`_rebuild_column_points_from_anchors`
                 # 写进 `control_point_columns`）x 是 `np.interp` 出来的，不是读数；
