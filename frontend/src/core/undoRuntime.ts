@@ -15,8 +15,47 @@
  *   `title` 会写明当前可用的是哪一套，避免"可点但什么也没发生"被静默掩盖。
  */
 import { UndoStack, type UndoState } from './UndoStack';
+import { makeSamplesUndo, type SampleRowSnapshot } from './undoActions';
 
 export const undoStack = new UndoStack();
+
+/**
+ * 将样本层位整表写回动作压入 `undoStack` 并刷新按钮状态。
+ * 撤销与重做均通过 `samples.set` 写回快照，并通过 `samples.list` 复核后端权威状态。
+ */
+export function pushSamplesUndo(
+  label: string,
+  prevSamples: SampleRowSnapshot[],
+  nextSamples: SampleRowSnapshot[],
+  rpcClient: { call: (method: string, params?: unknown) => Promise<unknown> },
+  onSyncSamples: (samples: SampleRowSnapshot[], epoch?: number) => void
+): void {
+  const prevCopy = prevSamples.map((s) => ({ ...s }));
+  const nextCopy = nextSamples.map((s) => ({ ...s }));
+  undoStack.push(
+    makeSamplesUndo(
+      label,
+      prevCopy,
+      nextCopy,
+      async (samplesToApply) => {
+        const res = (await rpcClient.call('samples.set', {
+          samples: samplesToApply,
+        })) as { samples?: SampleRowSnapshot[]; samples_epoch?: number };
+        onSyncSamples(res?.samples ?? samplesToApply, res?.samples_epoch);
+      },
+      async () => {
+        const cur = (await rpcClient.call('samples.list', {})) as {
+          samples?: SampleRowSnapshot[];
+        };
+        return (cur?.samples || []).map((s) => ({ ...s }));
+      }
+    )
+  );
+  refreshUndoButtons({
+    canUndo: undoStack.state.canUndo,
+    canRedo: undoStack.state.canRedo,
+  });
+}
 
 /**
  * 刷新 `#btn-undo` / `#btn-redo` 的可用状态与提示。

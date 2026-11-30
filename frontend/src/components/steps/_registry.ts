@@ -29,6 +29,8 @@ export interface StepContext {
   onFocusWorldPoint?: (worldPt: { x: number; y: number }, targetScale?: number) => void;
   /** 视口重置适应屏幕居中 */
   onFitToScreen?: () => void;
+  /** 步骤 7：样本层位变更后同步画布镜像、epoch 与撤销按钮 */
+  onSyncSamples?: (samples: DiagramData['samples'], samplesEpoch?: number) => void;
   [key: string]: any;
 }
 

@@ -2,12 +2,13 @@ import { RpcClient } from './RpcClient';
 import { setGroupCalibMark } from '../components/canvas/groupCalibMarks';
 import { compensationNote, addCompensation } from '../core/compensationNote';
 import { showConfirmDialog } from '../ui/confirm';
-import { undoStack, refreshUndoButtons } from '../core/undoRuntime';
+import { undoStack, refreshUndoButtons, pushSamplesUndo } from '../core/undoRuntime';
 import {
   makeCollectionAddUndo,
   makeControlPointsUndo,
   makeRenameUndo,
   makeValueUndo,
+  type SampleRowSnapshot,
 } from '../core/undoActions';
 import { controlPointsForWriteback } from '../core/controlPointWriteback';
 import { resolveAxisStroke } from '../core/axisStroke';
@@ -100,7 +101,21 @@ export function createInspectorCallbacks(
   workflowController: WorkflowController,
   callbacks: InspectorBridgeCallbacks
 ) {
+  const syncSamplesData = (samples: unknown, samplesEpoch?: number): void => {
+    if (Array.isArray(samples)) {
+      canvasComponent.data.samples = samples as typeof canvasComponent.data.samples;
+    }
+    if (typeof samplesEpoch === 'number') {
+      (canvasComponent.data as { samples_epoch?: number }).samples_epoch = samplesEpoch;
+    }
+    getInspector()?.updateData(canvasComponent.data);
+    canvasComponent.requestRender();
+    callbacks.updateFooter();
+    callbacks.scheduleAutosave();
+  };
+
   return {
+    onSyncSamples: syncSamplesData,
     onSetToolMode: (mode: any) => {
       canvasComponent.setToolMode(mode);
       getToolbar()?.setToolMode(mode);
@@ -833,6 +848,10 @@ export function createInspectorCallbacks(
             compensation = addCompensation(compensation, { brokenRows, ambiguousRows });
           }
         }
+        const latest = (await rpcClient.call('samples.list', {})) as {
+          samples?: SampleRowSnapshot[];
+        };
+        const prevSamples = (latest?.samples || []).map((s) => ({ ...s }));
         const callParams = {
           mode: params?.mode ?? 'dual',
           adaptive_window: params?.adaptive_window ?? true,
@@ -841,12 +860,14 @@ export function createInspectorCallbacks(
         };
         const res = await rpcClient.call<any, any>('samples.extractConsensus', callParams);
         if (res?.samples) {
-          canvasComponent.data.samples = res.samples;
-          if (typeof res.samples_epoch === 'number') {
-            (canvasComponent.data as { samples_epoch?: number }).samples_epoch = res.samples_epoch;
-          }
-          getInspector()?.updateData(canvasComponent.data);
-          canvasComponent.requestRender();
+          syncSamplesData(res.samples, res.samples_epoch);
+          pushSamplesUndo(
+            `提取共识采样层位（${res.samples.length} 层）`,
+            prevSamples,
+            res.samples as SampleRowSnapshot[],
+            rpcClient,
+            syncSamplesData
+          );
           const modeLabel = callParams.mode === 'peaks' ? '仅波峰' : callParams.mode === 'dual' ? '双轨极性分离' : '混合兼容';
           const tolLabel = callParams.adaptive_window ? '自适应容差' : `容差 ${callParams.tolerance_px}px`;
           callbacks.setHudNotice(

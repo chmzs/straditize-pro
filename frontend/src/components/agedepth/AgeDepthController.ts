@@ -1,5 +1,7 @@
 import { RpcClient } from '../../services/RpcClient';
 import { notify, notifyError } from '../../ui/feedback';
+import { pushSamplesUndo } from '../../core/undoRuntime';
+import type { SampleRowSnapshot } from '../../core/undoActions';
 import {
   AgeDepthModelInspectionData,
   CalibMarker,
@@ -25,7 +27,7 @@ export interface AgeDepthControllerCallbacks {
     mapped_samples: MappedSamplesData | null;
   }) => void;
   onRateSelectionChanged?: () => void;
-  onSamplesSynced?: () => void;
+  onSamplesSynced?: (samples?: SampleRowSnapshot[], samplesEpoch?: number) => void;
 }
 
 export class AgeDepthController {
@@ -807,9 +809,18 @@ message("geoChronR 年代不确定性建模完成：已建立与图谱的时间�
       return;
     }
     try {
+      const before = (await this.rpcClient.call('samples.list', {})) as {
+        samples?: SampleRowSnapshot[];
+      };
+      const prevSamples = (before?.samples || []).map((s) => ({ ...s }));
       const res = await this.rpcClient.call<any, any>('agedepth.syncToSamples', {
         mapped_samples: mappedSamples,
       });
+      const after = (await this.rpcClient.call('samples.list', {})) as {
+        samples?: SampleRowSnapshot[];
+        samples_epoch?: number;
+      };
+      const nextSamples = (after?.samples || []).map((s) => ({ ...s }));
       if (res && res.count !== undefined) {
         notify(
           `已成功将年代深度模型预测值（均值及 95% 置信带）回写至步骤 7 的 ${res.count} 个采样层位！`,
@@ -820,11 +831,17 @@ message("geoChronR 年代不确定性建模完成：已建立与图谱的时间�
         if (res.warning) {
           notify(String(res.warning), 'warning', 12_000);
         }
-        this.callbacks.onSamplesSynced?.();
       } else {
         notify('已完成采样层位年代回写。', 'success');
-        this.callbacks.onSamplesSynced?.();
       }
+      this.callbacks.onSamplesSynced?.(nextSamples, after?.samples_epoch);
+      pushSamplesUndo(
+        `年代模型回写采样层位（${nextSamples.length} 层）`,
+        prevSamples,
+        nextSamples,
+        this.rpcClient,
+        (samples, epoch) => this.callbacks.onSamplesSynced?.(samples, epoch)
+      );
     } catch (err: any) {
       notifyError(`回写至采样层位失败: ${err.message || err}`);
     }

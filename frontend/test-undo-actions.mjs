@@ -12,6 +12,7 @@ import {
   makeCalibrationUndo,
   makeControlPointsUndo,
   makeRenameUndo,
+  makeSamplesUndo,
   NON_UNDOABLE,
 } from './src/core/undoActions.ts';
 
@@ -231,6 +232,36 @@ check('删除类动作在 NON_UNDOABLE 中登记（不得入栈）', () => {
   assert.ok(NON_UNDOABLE.length >= 2);
   assert.ok(NON_UNDOABLE.some((x) => x.startsWith('roi.remove')));
   assert.ok(NON_UNDOABLE.some((x) => x.startsWith('column.remove')));
+  assert.ok(NON_UNDOABLE.includes('samples.clear'));
+});
+
+// 10. 样本层位整表撤销（#256）：inverse/forward/verify 逐字段比对（含 locked 与 age_est）
+check('makeSamplesUndo：撤销/重做与 verify 逐字段比对', async () => {
+  const prev = [{ row_px: 100, depth: 10, source: 'grid', locked: false, horizon_id: 'H0001' }];
+  const next = [
+    { row_px: 100, depth: 10, source: 'grid', locked: true, age_est: 1200, horizon_id: 'H0001' },
+  ];
+  /** @type {import('./src/core/undoActions.ts').SampleRowSnapshot[]} */
+  let backend = next.map((s) => ({ ...s }));
+  const applied = [];
+  const op = makeSamplesUndo(
+    '测试样本撤销',
+    prev,
+    next,
+    async (samples) => {
+      applied.push(samples);
+      backend = samples.map((s) => ({ ...s }));
+    },
+    async () => backend.map((s) => ({ ...s }))
+  );
+  const verify = /** @type {NonNullable<typeof op.verify>} */ (op.verify);
+  assert.equal(await verify('inverse'), false, 'locked/age_est 仍为 next 时撤销不得算通过');
+  await op.inverse();
+  assert.equal(applied.length, 1);
+  assert.equal(await verify('inverse'), true);
+  assert.equal(await verify('forward'), false);
+  await /** @type {NonNullable<typeof op.forward>} */ (op.forward)();
+  assert.equal(await verify('forward'), true);
 });
 
 await chain;

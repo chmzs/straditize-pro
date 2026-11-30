@@ -87,6 +87,7 @@ export interface InspectorCallbacks {
   onSetLineThickness?: (thickness: number, candidateId?: string) => void;
   onExtractConsensusHorizons?: () => void;
   onClearHorizons?: () => void;
+  onSyncSamples?: (samples: DiagramData['samples'], samplesEpoch?: number) => void;
   /**
    * 步骤面板直连后端的通道。面板不再各自裸写 fetch —— 共享客户端负责
    * 检查 HTTP 状态、解析 JSON-RPC 信封，并在 `200 + body.error` 时抛错，

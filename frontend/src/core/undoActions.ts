@@ -171,6 +171,51 @@ export function makeCollectionAddUndo(
   };
 }
 
+export interface SampleRowSnapshot {
+  row_px: number;
+  depth?: number | null;
+  source: string;
+  locked?: boolean;
+  age_est?: number | null;
+  age_lower?: number | null;
+  age_upper?: number | null;
+  horizon_id?: string;
+  [k: string]: unknown;
+}
+
+function sameSamples(a: readonly SampleRowSnapshot[], b: readonly SampleRowSnapshot[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((item, i) => {
+    const other = b[i];
+    if (!other) return false;
+    return (
+      item.row_px === other.row_px &&
+      (item.depth ?? null) === (other.depth ?? null) &&
+      item.source === other.source &&
+      Boolean(item.locked) === Boolean(other.locked) &&
+      (item.age_est ?? null) === (other.age_est ?? null) &&
+      (item.age_lower ?? null) === (other.age_lower ?? null) &&
+      (item.age_upper ?? null) === (other.age_upper ?? null) &&
+      (item.horizon_id ?? '') === (other.horizon_id ?? '')
+    );
+  });
+}
+
+/**
+ * 样本层位整表写回类动作的构造器（Step 7 增删行 / 锁定 / 粘贴深度 / 网格生成 / 共识提取 / 年代回写）。
+ *
+ * 逆操作与重做均走 `samples.set` 整表写回，verify 读后端 `samples.list` 逐字段比对。
+ */
+export function makeSamplesUndo(
+  label: string,
+  prevSamples: SampleRowSnapshot[],
+  nextSamples: SampleRowSnapshot[],
+  apply: (samples: SampleRowSnapshot[]) => Promise<void>,
+  read: () => Promise<SampleRowSnapshot[]>
+): UndoableOp {
+  return makeValueUndo(label, prevSamples, nextSamples, apply, read, sameSamples);
+}
+
 /**
  * 不可撤销动作清单：
  * 删除有列的分区 / 删除列及整表清空/批量重算类动作没有单步逆操作通道，
@@ -185,5 +230,6 @@ export const NON_UNDOABLE = [
   'column.batchDigitize',
   'column.batchPlotType',
   'column.insertGap',
+  'samples.clear',
   'webmcp.sync',
 ] as const;

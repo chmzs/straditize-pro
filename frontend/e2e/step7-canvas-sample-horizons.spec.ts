@@ -101,4 +101,52 @@ test.describe('步骤 7 画布直接增/删层位水平线 (#84)', () => {
       })
       .toBe(samplesBefore);
   });
+
+  test.describe('等距网格生成撤销 (#256)', () => {
+    test.use({ allowlists: { notice: [/已生成 \d+ 个层位/] } });
+
+    test('步骤 7 等距网格生成层位后 Ctrl+Z 撤销恢复原表 (#256)', async ({ page }) => {
+      await resetBaseline(page);
+      await rpc(page, 'core.calibrateAxes', {
+        y_marks: [
+          { px: 400, value: 0 },
+          { px: 1000, value: 100 },
+        ],
+        y_values: [0, 100],
+        unit: 'cm',
+      });
+      await gotoStage(page, 7);
+
+      const listedBefore = await rpc<SamplesList>(page, 'samples.list');
+      const prevSamples = listedBefore.samples ?? [];
+
+      await page.locator('#fold-grid-samples summary').click();
+      await page.locator('#input-grid-step').fill('10');
+      await page.locator('#btn-grid-samples').click();
+
+      const confirmBtn = page.locator('#confirm-dialog-ok, .ui-modal__footer .ui-btn--danger');
+      if ((await confirmBtn.count()) > 0 && (await confirmBtn.first().isVisible())) {
+        await confirmBtn.first().click();
+      }
+
+      await expect
+        .poll(
+          async () =>
+            await page.evaluate(() => (window as any).__straditize.getState().undo?.canUndo ?? false),
+          { timeout: 10_000, message: 'fromDepthGrid 后 undo.canUndo 应为 true' }
+        )
+        .toBe(true);
+
+      const afterGrid = await rpc<SamplesList>(page, 'samples.list');
+      expect((afterGrid.samples ?? []).some((s) => s.source === 'grid')).toBe(true);
+
+      await page.keyboard.press('Control+z');
+      await expect
+        .poll(async () => (await rpc<SamplesList>(page, 'samples.list')).samples ?? [], {
+          timeout: 10_000,
+          message: 'Ctrl+Z 后 samples.list 应逐字段恢复为改前快照',
+        })
+        .toEqual(prevSamples);
+    });
+  });
 });

@@ -7,6 +7,8 @@ import { parsePasteDepthsText } from '../../utils/pasteDepths';
 import { notify, notifyError } from '../../ui/feedback';
 import { showConfirmDialog } from '../../ui/confirm';
 import { renderResetButton } from '../../ui/resetButton';
+import { pushSamplesUndo } from '../../core/undoRuntime';
+import type { SampleRowSnapshot } from '../../core/undoActions';
 
 export const step = 7;
 export const title = '7. 拐点与采样层位';
@@ -346,6 +348,15 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     }
   };
 
+  const syncSamplesToApp = (samples?: SampleRowSnapshot[], epoch?: number): void => {
+    applySamplesSnapshot({
+      samples: samples as DiagramData['samples'],
+      samples_epoch: epoch,
+    });
+    ctx.onSyncSamples?.(samples as DiagramData['samples'], epoch);
+    ctx.onDataChange?.();
+  };
+
   root.querySelector('#btn-grid-samples')?.addEventListener('click', async () => {
     const input = root.querySelector('#input-grid-step') as HTMLInputElement | null;
     const raw = input ? Number(input.value) : NaN;
@@ -364,13 +375,25 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       if (!ok) return;
     }
     try {
+      const before = (await ctx.rpcClient.call('samples.list', {})) as {
+        samples?: SampleRowSnapshot[];
+      };
+      const prevSamples = (before?.samples || []).map((s) => ({ ...s }));
       const res = (await ctx.rpcClient.call('samples.fromDepthGrid', { step: raw })) as {
         count?: number;
         row_step_px?: number;
         samples?: DiagramData['samples'];
         samples_epoch?: number;
       };
-      applySamplesSnapshot(res);
+      const nextSamples = (res?.samples || []) as SampleRowSnapshot[];
+      syncSamplesToApp(nextSamples, res?.samples_epoch);
+      pushSamplesUndo(
+        `按等距网格生成层位（步长 ${raw}）`,
+        prevSamples,
+        nextSamples,
+        ctx.rpcClient,
+        syncSamplesToApp
+      );
       notify(
         t('step7.gridDone', {
           count: String(res?.count ?? '?'),
@@ -378,7 +401,6 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         }),
         'info',
       );
-      ctx.onDataChange?.();
     } catch (err) {
       notifyError(err instanceof Error ? err.message : String(err));
     }
@@ -404,6 +426,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         }
         const samples = cachedSamplesData?.samples;
         if (!samples || !samples[idx]) return;
+        const prevSamples = samples.map((s) => ({ ...s })) as SampleRowSnapshot[];
         const nextSamples = samples.map((s, i) =>
           i === idx ? { ...s, locked: !s.locked } : s
         );
@@ -411,8 +434,15 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
           samples: nextSamples,
           ...(cachedSamplesEpoch !== null ? { expected_epoch: cachedSamplesEpoch } : {}),
         })) as { samples?: DiagramData['samples']; samples_epoch?: number };
-        applySamplesSnapshot(res);
-        ctx.onDataChange?.();
+        const applied = (res?.samples ?? nextSamples) as SampleRowSnapshot[];
+        syncSamplesToApp(applied, res?.samples_epoch);
+        pushSamplesUndo(
+          `${samples[idx].locked ? '解锁' : '锁定'}采样层位 #${idx + 1}`,
+          prevSamples,
+          applied,
+          ctx.rpcClient,
+          syncSamplesToApp
+        );
       } catch (err) {
         await syncSamplesFromBackend().catch(() => {});
         ctx.onDataChange?.();
@@ -432,13 +462,21 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         }
         const samples = cachedSamplesData?.samples;
         if (!samples || !samples[idx]) return;
+        const prevSamples = samples.map((s) => ({ ...s })) as SampleRowSnapshot[];
         const nextSamples = samples.filter((_, i) => i !== idx);
         const res = (await ctx.rpcClient.call('samples.set', {
           samples: nextSamples,
           ...(cachedSamplesEpoch !== null ? { expected_epoch: cachedSamplesEpoch } : {}),
         })) as { samples?: DiagramData['samples']; samples_epoch?: number };
-        applySamplesSnapshot(res);
-        ctx.onDataChange?.();
+        const applied = (res?.samples ?? nextSamples) as SampleRowSnapshot[];
+        syncSamplesToApp(applied, res?.samples_epoch);
+        pushSamplesUndo(
+          `删除采样层位 #${idx + 1}`,
+          prevSamples,
+          applied,
+          ctx.rpcClient,
+          syncSamplesToApp
+        );
       } catch (err) {
         await syncSamplesFromBackend().catch(() => {});
         ctx.onDataChange?.();
@@ -455,7 +493,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     if (
       !(await showConfirmDialog(
         '清空采样层位',
-        '确定清空当前已提取或导入的全部采样层位吗？',
+        '确定清空当前已提取或导入的全部采样层位吗？此操作无法撤销。',
         { destructive: true }
       ))
     ) {
@@ -539,14 +577,42 @@ function openPasteDepthsModal(ctx: StepContext): void {
     if (parsedDepths.length < 2) return;
     confirmBtn.disabled = true;
     try {
+      const before = (await ctx.rpcClient.call('samples.list', {})) as {
+        samples?: SampleRowSnapshot[];
+      };
+      const prevSamples = (before?.samples || []).map((s) => ({ ...s }));
       const res = await ctx.rpcClient.call('samples.pasteDepths', {
         depths: parsedDepths,
       });
+      const after = (await ctx.rpcClient.call('samples.list', {})) as {
+        samples?: SampleRowSnapshot[];
+        samples_epoch?: number;
+      };
+      const nextSamples = (after?.samples || []) as SampleRowSnapshot[];
+      const syncPasteSamples = (samples?: SampleRowSnapshot[], epoch?: number): void => {
+        if (cachedSamplesData && Array.isArray(samples)) {
+          cachedSamplesData.samples = samples as DiagramData['samples'];
+        }
+        if (typeof epoch === 'number') {
+          cachedSamplesEpoch = epoch;
+          if (cachedSamplesData) {
+            (cachedSamplesData as { samples_epoch?: number }).samples_epoch = epoch;
+          }
+        }
+        ctx.onSyncSamples?.(samples as DiagramData['samples'], epoch);
+        ctx.onDataChange?.();
+      };
+      syncPasteSamples(nextSamples, after?.samples_epoch);
+      pushSamplesUndo(
+        `粘贴导入 ${parsedDepths.length} 个深度层位`,
+        prevSamples,
+        nextSamples,
+        ctx.rpcClient,
+        syncPasteSamples
+      );
       const count = res?.count ?? res?.sample_count ?? parsedDepths.length;
       fb.style.color = 'var(--status-success)';
       fb.textContent = `已导入 ${count} 个层位；导出的行由这些深度决定`;
-      // 数据变了要立刻重挂面板：Paste 计数与层位列表都来自载荷。
-      ctx.onDataChange?.();
       setTimeout(close, 400);
     } catch (err) {
       // 未标定等前置缺失由后端给出可执行文案（-32001 指路步骤 3），原样呈现。

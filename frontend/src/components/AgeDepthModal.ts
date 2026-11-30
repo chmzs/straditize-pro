@@ -34,7 +34,7 @@ export class AgeDepthModal {
   private pollenData: DiagramData | null = null;
   private rpcClient: RpcClient;
   private onApplyAgeModel: (model: AgeDepthModelInspectionData) => void;
-  private onSamplesChanged?: () => void;
+  private onSamplesChanged?: (samples?: DiagramData['samples'], samplesEpoch?: number) => void;
 
   private modalEl: HTMLElement | null = null;
   private canvasComp: AgeDepthCanvas | null = null;
@@ -47,7 +47,7 @@ export class AgeDepthModal {
     pollenData: DiagramData,
     rpcClient: RpcClient,
     onApplyAgeModel: (model: AgeDepthModelInspectionData) => void,
-    onSamplesChanged?: () => void
+    onSamplesChanged?: (samples?: DiagramData['samples'], samplesEpoch?: number) => void
   ) {
     this.container = container;
     this.pollenData = pollenData;
@@ -362,6 +362,9 @@ export class AgeDepthModal {
       },
       onRateSelectionChanged: () => {
         this.tableComp?.updateMappingTable();
+      },
+      onSamplesSynced: (samples, samplesEpoch) => {
+        this.onSamplesChanged?.(samples as DiagramData['samples'], samplesEpoch);
       },
     });
 

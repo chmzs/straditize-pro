@@ -1,7 +1,7 @@
 import './style.css';
 import { RpcClient } from './services/RpcClient';
 import { HistoryManager } from './core/HistoryManager';
-import { undoStack, refreshUndoButtons, bindUndoButtons } from './core/undoRuntime';
+import { undoStack, refreshUndoButtons, bindUndoButtons, pushSamplesUndo } from './core/undoRuntime';
 
 /** 后端 `controlPoints` 的读取形态（row 可能是 y 的别名，见 types/pollen.ts）。 */
 interface ControlPointLike {
@@ -268,12 +268,6 @@ async function bootstrap() {
       updateFooter();
       scheduleAutosave();
     };
-    const applySamples = async (samplesToApply: SampleRow[]): Promise<void> => {
-      const res = (await rpcClient.call('samples.set', {
-        samples: samplesToApply,
-      })) as { samples?: SampleRow[]; samples_epoch?: number };
-      syncSamples(res.samples ?? samplesToApply, res.samples_epoch);
-    };
     try {
       const latest = (await rpcClient.call('samples.list', {})) as {
         samples?: SampleRow[];
@@ -288,25 +282,7 @@ async function bootstrap() {
       })) as { samples?: SampleRow[]; samples_epoch?: number };
       const applied = (res.samples ?? nextSamples).map((s) => ({ ...s }));
       syncSamples(applied, res.samples_epoch);
-      undoStack.push(
-        makeValueUndo(
-          undoLabel,
-          prevSamples,
-          applied,
-          applySamples,
-          async () => {
-            const cur = (await rpcClient.call('samples.list', {})) as { samples?: SampleRow[] };
-            return (cur.samples || []).map((s) => ({ ...s }));
-          },
-          (a, b) =>
-            a.length === b.length &&
-            a.every((item, i) => item.row_px === b[i]?.row_px && item.source === b[i]?.source)
-        )
-      );
-      refreshUndoButtons({
-        canUndo: undoStack.state.canUndo,
-        canRedo: undoStack.state.canRedo,
-      });
+      pushSamplesUndo(undoLabel, prevSamples, applied, rpcClient, syncSamples);
     } catch (err) {
       notifyError(`${errorTitle}：${err instanceof Error ? err.message : String(err)}`);
     }
@@ -827,7 +803,13 @@ async function bootstrap() {
       canvasComponent.requestRender();
       setHudNotice('年代-深度模型已成功对接至 Y 轴与采样层位。', 4500);
     },
-    () => {
+    (samples?: DiagramData['samples'], samplesEpoch?: number) => {
+      if (Array.isArray(samples)) {
+        canvasComponent.data.samples = samples;
+      }
+      if (typeof samplesEpoch === 'number') {
+        (canvasComponent.data as { samples_epoch?: number }).samples_epoch = samplesEpoch;
+      }
       sidebar?.updateData(canvasComponent.data);
       inspector?.updateData(canvasComponent.data);
       updateFooter();
