@@ -38,4 +38,17 @@ assert.ok(
   'STAGE.SPLIT must short-circuit getDiagramData/loadNewDiagram when columns already exist'
 );
 
-console.log('test-step5-to-step4-fast: all 3 regression guards passed');
+// 4. WorkflowController.ts STAGE.SPLIT 失败时必须同时恢复 #btn-wf-next 的文字，且 action bar 不重复渲染编号 (#137)
+assert.ok(
+  splitBlock.includes('prevNextText') && splitBlock.includes('wfNextBtn.textContent = prevNextText'),
+  'STAGE.SPLIT catch block must restore wfNextBtn.textContent on failure'
+);
+const barStart = controllerSrc.indexOf('updateWorkflowBar(): void');
+assert.ok(barStart !== -1);
+const barBlock = controllerSrc.slice(barStart);
+assert.ok(
+  barBlock.includes('workflow.name${this.currentStage}') && !barBlock.includes('meta.stepName'),
+  'workflowActionBar must render unnumbered workflow.name alongside workflow-action-bar__step'
+);
+
+console.log('test-step5-to-step4-fast: all 5 regression guards passed');

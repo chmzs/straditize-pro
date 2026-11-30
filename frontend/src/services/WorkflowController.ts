@@ -6,7 +6,7 @@ import { Inspector } from '../components/Inspector';
 import { ExportModal } from '../components/ExportModal';
 import { STAGE } from '../core/WorkflowStage';
 import { WORKFLOW_STAGES, WorkflowStage } from '../types/workflow';
-import { t } from '../i18n';
+import { MessageKey, t } from '../i18n';
 
 export interface WorkflowControllerCallbacks {
   setHudNotice: (text: string, duration?: number) => void;
@@ -134,12 +134,20 @@ export class WorkflowController {
       // 从步骤 5+ 退回步骤 4 且已有分列数据时直接切回，避免重复 getDiagramData() + loadNewDiagram() 重解码大图导致 6-10s 卡顿 (#146)
       if (this.currentStage <= STAGE.SPLIT || (this.canvasComponent.data.columns ?? []).length === 0) {
         this.callbacks.setHudNotice('正在检查并加载属种分列...', 3000);
-        const authoritative = await this.rpcClient.getDiagramData();
+        let authoritative;
+        try {
+          authoritative = await this.rpcClient.getDiagramData();
+        } catch (err) {
+          this.callbacks.reportBackendFailure('分列识别', err);
+          this.callbacks.setHudNotice('读取图谱数据失败，已停留在当前步骤。', 6000);
+          return;
+        }
         const existingCols = authoritative.columns ?? [];
         // 只有在当前尚无任何列时，推进到步骤 4 才自动触发初始检测；
         // 已有列时严禁自动重跑 detectColumnsInRoi，避免冲毁已有的列命名、标度与控制点！
         if (existingCols.length === 0) {
           const wfNextBtn = document.querySelector('#btn-wf-next') as HTMLButtonElement | null;
+          const prevNextText = wfNextBtn?.textContent ?? null;
           if (wfNextBtn) {
             wfNextBtn.disabled = true;
             wfNextBtn.textContent = '正在切分属种基线...';
@@ -177,6 +185,9 @@ export class WorkflowController {
           } catch (err) {
             if (wfNextBtn) {
               wfNextBtn.disabled = false;
+              if (prevNextText !== null) {
+                wfNextBtn.textContent = prevNextText;
+              }
             }
             this.callbacks.reportBackendFailure('分列识别', err);
             this.callbacks.setHudNotice('分列识别失败，已停留在步骤 3。请检查有效区后重试。', 6000);
@@ -260,10 +271,11 @@ export class WorkflowController {
     this.getToolbar()?.setWorkflowStep(this.currentStage);
     this.getInspector()?.setWorkflowStage(this.currentStage);
 
+    const stepLabel = t(`workflow.name${this.currentStage}` as MessageKey);
     this.workflowActionBar.innerHTML = `
       <div class="workflow-action-bar__context">
         <span class="workflow-action-bar__step">${this.currentStage}</span>
-        <strong>${meta.stepName}</strong>
+        <strong>${stepLabel}</strong>
         <span class="workflow-action-bar__guide">${meta.guideText}</span>
       </div>
       <div class="workflow-action-bar__actions">
