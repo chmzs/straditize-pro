@@ -171,6 +171,17 @@ class ProjectSessionMixin:
                 getattr(self, "exclusion_regions", []) or []
             ),
             "line_strokes": copy.deepcopy(getattr(self, "line_strokes", []) or []),
+            "degrid_line_mask": (
+                self.degrid_line_mask.copy()
+                if getattr(self, "degrid_line_mask", None) is not None
+                else None
+            ),
+            "degrid_strength": getattr(self, "degrid_strength", None),
+            "degrid_remove_vertical": getattr(self, "degrid_remove_vertical", True),
+            "degrid_info": copy.deepcopy(getattr(self, "degrid_info", None)),
+            "line_corrections": copy.deepcopy(
+                getattr(self, "line_corrections", []) or []
+            ),
         }
 
     def _record_history(self, action_name: str) -> None:
@@ -232,6 +243,14 @@ class ProjectSessionMixin:
             if key in snapshot:
                 setattr(self, key, copy.deepcopy(snapshot[key]))
                 restored_cleanup = True
+        if "degrid_line_mask" in snapshot:
+            raw_degrid = snapshot["degrid_line_mask"]
+            self.degrid_line_mask = raw_degrid.copy() if raw_degrid is not None else None
+            self.degrid_strength = snapshot.get("degrid_strength")
+            self.degrid_remove_vertical = snapshot.get("degrid_remove_vertical", True)
+            self.degrid_info = copy.deepcopy(snapshot.get("degrid_info"))
+            self.line_corrections = copy.deepcopy(snapshot.get("line_corrections", []))
+            restored_cleanup = True
         if restored_cleanup:
             self._rebuild_cleanup_masks_after_restore()
 

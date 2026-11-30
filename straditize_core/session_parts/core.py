@@ -2402,11 +2402,12 @@ class CoreMixin:
             raise JsonRpcError(STATE_ERROR, "No image loaded in session.")
 
         if str(strength).strip().lower() == "off":
+            self._record_history("Degrid off")
             self.degrid_line_mask = None
             self._rebuild_grid_line_mask()
             self.degrid_strength = None
             self.degrid_info = None
-            self._record_history("Degrid off")
+            self._invalidate_mask_consumers()
             return {
                 "success": True,
                 "strength": "off",
@@ -2446,6 +2447,7 @@ class CoreMixin:
         from ..image import rasterize_strokes
 
         restore, erase = rasterize_strokes(ink.shape, corrections)
+        self._record_history("Degrid")
         self.manual_restore_mask = restore
         self.manual_erase_mask = erase
         self.degrid_line_mask = auto
@@ -2458,8 +2460,7 @@ class CoreMixin:
             "correction_restore_pixels": int((restore & ~auto).sum()),
             "correction_erase_pixels": int((auto & erase).sum()),
         }
-
-        self._record_history("Degrid")
+        self._invalidate_mask_consumers()
         return {
             "success": True,
             "strength": strength,

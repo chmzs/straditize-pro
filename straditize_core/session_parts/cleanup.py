@@ -957,6 +957,18 @@ class CleanupMixin:
         self._points_invalidated = invalidated
         return dropped
 
+    def _invalidate_mask_consumers(self, roi_id: str | None = None) -> list[str]:
+        """Mark ROI columns stale and invalidate digitized points after mask changes."""
+        if roi_id is None:
+            rois = getattr(self, "rois", None) or []
+            roi_id = getattr(self, "active_roi_id", None) or (
+                rois[0]["id"] if rois else "roi_1"
+            )
+        roi_ref = self._get_roi(roi_id) if hasattr(self, "_get_roi") else None
+        if roi_ref is not None:
+            roi_ref["columns_stale"] = True
+        return self._invalidate_digitized_points(roi_id)
+
     def _recompose(self, roi_id: str, invalidate_points: bool = True) -> dict[str, Any]:
         """Rebuild geometry/exclusion/brush masks, statistics and preview."""
         if getattr(self, "foreground_mask", None) is None:
@@ -992,14 +1004,11 @@ class CleanupMixin:
 
         # The mask changed, so this ROI's columns were derived from stale ink.
         # Only this ROI: a sibling ROI's columns stay valid.
-        roi_ref = self._get_roi(roi_id) if hasattr(self, "_get_roi") else None
-        if roi_ref is not None and invalidate_points:
-            roi_ref["columns_stale"] = True
         # 光置标记不够：取数读的是 `column_points`，它不会因为掩膜变了而自己失效
         # （实测：删掉 11335 个线像素后导出读数一字不变，见
         # `docs/findings/recon-20261117.md` §3.2）。作废受影响列，下一次取数按新墨迹重建。
         if invalidate_points:
-            self._invalidate_digitized_points(roi_id)
+            self._invalidate_mask_consumers(roi_id)
 
         overlay = np.zeros((h, w, 4), dtype=np.uint8)
         kept = raw_ink & ~final_mask & ~exclusion_mask

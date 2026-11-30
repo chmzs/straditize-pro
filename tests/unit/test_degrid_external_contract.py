@@ -79,3 +79,82 @@ def test_degrid_off_clears_the_mask_and_the_stat() -> None:
 
     stats = _dispatch(session, "algorithm.applyLineRemoval")["result"]["stats"]
     assert stats["degrid_removed_pixels"] == 0
+
+
+def test_degrid_invalidates_readings_and_undo_restores_them(tmp_path) -> None:
+    """#264: algorithm.degrid 后无需手动重数字化，导出与 QA 立即反映新掩膜，undo 同步复原。"""
+    import csv
+    import io
+    import numpy as np
+    from PIL import Image
+
+    # 构造合成黑白图：1 列 [20, 80), 竖轴 x=20..21, 行 30 有横贯网格线 x=20..78, 行 50 正常信号 x=20..40
+    arr = np.full((100, 100), 255, dtype=np.uint8)
+    arr[10:90, 20:22] = 0
+    arr[30, 20:79] = 0  # 横向网格线（与正常信号不同，横贯整列）
+    arr[50, 20:41] = 0  # 未受清理影响的正常数据行
+    # 在列外延伸一条贯穿线保证 detect_grid_lines 识别到行 30 为横向网格线
+    arr[30, 5:95] = 0
+
+    img_path = tmp_path / "grid.png"
+    Image.fromarray(arr).save(img_path)
+
+    session = StraditizeSession()
+    session._init_cleanup()
+    session.load_image(image_path=str(img_path))
+    session.roi_create(x0=10, x1=90, y0=10, y1=90, composition=True)
+    session.columns = [
+        {
+            "id": "col_0",
+            "col_index": 0,
+            "name": "Pinus",
+            "roi_id": "roi_1",
+            "start": 20,
+            "end": 80,
+            "axis_stroke_px": 0.0,
+            "x_ticks": [
+                {"pixel": 20.0, "value": 0.0},
+                {"pixel": 80.0, "value": 100.0},
+            ],
+        }
+    ]
+    session.calibrate_axes(
+        y_marks=[{"px": 10.0, "value": 0.0}, {"px": 90.0, "value": 80.0}],
+        unit="cm",
+    )
+    session.samples_set(
+        samples=[
+            {"row_px": 30, "depth": 20.0, "source": "manual"},
+            {"row_px": 50, "depth": 40.0, "source": "manual"},
+        ]
+    )
+    def _read_csv_values() -> dict[str, float]:
+        csv_text = session.export_csv()
+        rows = list(csv.DictReader(io.StringIO(csv_text)))
+        return {r["depth"]: float(r["Pinus"]) for r in rows}
+
+    before = _read_csv_values()
+    assert before["20.0"] > 90.0, f"清理前网格线行应接近满格，实际 {before}"
+    qa_before = session.qa_summarize()["sum"]["max"]
+
+    res = _dispatch(session, "algorithm.degrid", strength="medium", remove_vertical=False)["result"]
+    assert 30 in res["horizontal_rows"]
+
+    after_degrid = _read_csv_values()
+    assert after_degrid["20.0"] < 5.0, f"清理后无需重数字化，网格线行应降至 0 附近，实际 {after_degrid}"
+    assert after_degrid["40.0"] == before["40.0"], "未受清理影响的行读数必须逐值相等"
+    qa_after = session.qa_summarize()["sum"]["max"]
+    assert qa_after < qa_before
+
+    # history.undo 之后掩膜与读数必须同进同退
+    undo_res = session.history_undo()
+    assert undo_res["success"] is True
+    assert session.degrid_line_mask is None
+    after_undo = _read_csv_values()
+    assert after_undo == before
+
+    # 再次 degrid 后调用 strength='off' 也必须同步失效并恢复读数
+    _dispatch(session, "algorithm.degrid", strength="medium", remove_vertical=False)
+    assert _read_csv_values()["20.0"] < 5.0
+    _dispatch(session, "algorithm.degrid", strength="off")
+    assert _read_csv_values() == before
