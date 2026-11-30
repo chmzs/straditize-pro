@@ -2038,7 +2038,13 @@ class CoreMixin:
                     if v != old_end:
                         geometry_changed = True
                 elif k in ("plot_type", "plotType"):
-                    col["plot_type"] = v
+                    if v is None:
+                        col.pop("plot_type", None)
+                        col.pop("plotType", None)
+                        col.pop("_explicit_plot_type", None)
+                    else:
+                        col["plot_type"] = v
+                        col["_explicit_plot_type"] = True
                 elif k == "reader_type":
                     canonical_reader = normalize_reader_type(v)
                     col["reader_type"] = canonical_reader

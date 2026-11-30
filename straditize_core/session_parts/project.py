@@ -1705,6 +1705,8 @@ class ProjectSessionMixin:
         ]
         exag_getter = getattr(self, "_roi_column_exaggerations", None)
         roi_exag = exag_getter().get(roi_name, {}) if callable(exag_getter) else {}
+        ptype_getter = getattr(self, "_roi_column_plot_types", None)
+        roi_ptypes = ptype_getter().get(roi_name, {}) if callable(ptype_getter) else {}
         lines.extend(
             strat_plot_script_lines(
                 df_var="df",
@@ -1714,6 +1716,7 @@ class ProjectSessionMixin:
                 fixed_cols=fixed_cols,
                 units=units,
                 exag_cols=roi_exag,
+                plot_types=roi_ptypes,
                 primary_axis=getattr(self, "primary_axis", None),
                 unit=getattr(self, "depth_unit", None),
             )

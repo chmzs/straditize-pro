@@ -122,3 +122,57 @@ def test_plot_type_changes_the_artifact(tmp_path) -> None:
     assert area["size_bytes"] != lines["size_bytes"], (
         "改了列形态但产物字节一样：R 侧根本没吃 plot_type.<列名>"
     )
+
+
+def test_group_update_preserves_explicit_column_plot_type_and_export_r_respects_plot_type_263() -> None:
+    """#263: 改组级不覆盖显式列级 plot_type，且 export.r 必须随 plot_type 变化。"""
+    from straditize_core.session import StraditizeSession
+    from straditize_core.session_parts.xscale import resolve_column_scale
+
+    session = StraditizeSession()
+    session.load_image(sample_key="hoya")
+    session.roi_create(x0=315, x1=1946, y0=511, y1=1311, composition=True)
+    session.columns = [
+        {
+            "id": "col_0",
+            "col_index": 0,
+            "name": "Pinus",
+            "roi_id": "roi_1",
+            "x_group_id": "roi_1_grp1",
+            "start": 320,
+            "end": 420,
+            "plot_type": "area",
+            "x_ticks": [{"pixel": 322.0, "value": 0.0}, {"pixel": 419.0, "value": 100.0}],
+        },
+        {
+            "id": "col_1",
+            "col_index": 1,
+            "name": "Abies",
+            "roi_id": "roi_1",
+            "x_group_id": "roi_1_grp1",
+            "start": 430,
+            "end": 530,
+            "plot_type": "area",
+            "x_ticks": [{"pixel": 432.0, "value": 0.0}, {"pixel": 529.0, "value": 100.0}],
+        },
+    ]
+    session.calibrate_axes(
+        y_marks=[{"px": 520.0, "value": 0.0}, {"px": 1300.0, "value": 100.0}],
+        unit="cm",
+    )
+    session.samples_set(
+        [
+            {"row_px": 600, "depth": 10.0, "source": "manual"},
+            {"row_px": 900, "depth": 50.0, "source": "manual"},
+        ]
+    )
+
+    # 显式设 col_0 为 bar，随后改组级为 symbol：col_0 保持 bar，col_1 跟随 symbol
+    session.column_update(0, {"plot_type": "bar"})
+    session.roi_group_update("roi_1", "roi_1_grp1", {"plot_type": "symbol"})
+    assert resolve_column_scale(session, session.columns[0], 0).plot_type == "bar"
+    assert resolve_column_scale(session, session.columns[1], 1).plot_type == "symbol"
+
+    script = session.export_r()
+    assert "plot.poly = FALSE, plot.bar = TRUE, plot.line = FALSE, plot.symb = FALSE" in script
+    assert "plot.poly = FALSE, plot.bar = FALSE, plot.line = FALSE, plot.symb = TRUE" in script

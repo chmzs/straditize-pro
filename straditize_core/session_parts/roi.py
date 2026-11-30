@@ -545,16 +545,10 @@ class RoiMixin:
             # 手动点选刻度齿的标记记忆：像素与用户输入的读数，随工程包持久化，载入后恢复在画布上。
             "calib_mark",
         )
-        # 组形态一旦写入，组内各列的 `plot_type` 必须清掉。
-        #
-        # `plot_type` 按 ARCHITECTURE §6.4 是**组级参数**（与 `scale_type` 并列）。
-        # 列上那份是分列/载入期从组值抄来的**快照**，不是用户意图；留着它就是两个
-        # 事实源，用户把组切成折线后画布仍按旧快照画面积 —— 用户实测的「改了不生效」。
-        # 语义与下面的 `value_per_px` 分支同源：组级写入即整组重设，列的旧值作废。
-        # 列级**显式覆盖**仍可用（`column.update` 的 `plot_type`），但要用户重新设。
+        # 组形态写入时，只清理未显式设置列级覆盖的列（保留用户显式设置的列级 plot_type）。
         if "plot_type" in updates:
             for col in getattr(self, "columns", []) or []:
-                if col.get("x_group_id") == group_id:
+                if col.get("x_group_id") == group_id and not col.get("_explicit_plot_type"):
                     col.pop("plot_type", None)
                     col.pop("plotType", None)
 

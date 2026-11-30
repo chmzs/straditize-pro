@@ -1070,6 +1070,27 @@ class ExportMixin:
                 out.setdefault(roi_name, {})[name] = float(scale.exaggeration_mult)
         return out
 
+    def _roi_column_plot_types(self) -> dict[str, dict[str, str]]:
+        """ROI 名 → {列名: plot_type}（area / bar / line / symbol）。"""
+        roi_name_by_id = {
+            r.get("id"): r.get("name") for r in (getattr(self, "rois", None) or [])
+        }
+        taxa_names = getattr(self, "taxa_names", None) or []
+        out: dict[str, dict[str, str]] = {}
+        for idx, col in enumerate(getattr(self, "columns", []) or []):
+            c_idx = col.get("col_index", idx)
+            name = (
+                taxa_names[c_idx]
+                if (taxa_names and c_idx < len(taxa_names) and taxa_names[c_idx])
+                else (col.get("name") or col.get("species") or f"col{c_idx + 1:02d}")
+            )
+            roi_name = roi_name_by_id.get(col.get("roi_id"))
+            if not roi_name:
+                continue
+            scale = resolve_column_scale(self, col, c_idx)
+            out.setdefault(roi_name, {})[name] = str(scale.plot_type or "area")
+        return out
+
     def export_multi_tar(
         self,
         output_path: str | None = None,
@@ -1214,6 +1235,7 @@ class ExportMixin:
                         fixed_cols=fixed_cols,
                         units=roi_units,
                         exag_cols=roi_exag,
+                        plot_types=self._roi_column_plot_types().get(roi_name, {}),
                         primary_axis=getattr(self, "primary_axis", None),
                         unit=getattr(self, "depth_unit", None),
                     )
@@ -2647,6 +2669,9 @@ class ExportMixin:
                 exag_cols=self._roi_column_exaggerations().get(
                     self._primary_roi_name(), {}
                 ),
+                plot_types=self._roi_column_plot_types().get(
+                    self._primary_roi_name(), {}
+                ),
                 y_axis=(settings or {}).get("y_axis") if settings else None,
                 primary_axis=getattr(self, "primary_axis", None),
                 unit=getattr(self, "depth_unit", None),
@@ -2739,6 +2764,9 @@ class ExportMixin:
                 csv_expr="csv_path",
                 require_file=True,
                 exag_cols=self._roi_column_exaggerations().get(
+                    self._primary_roi_name(), {}
+                ),
+                plot_types=self._roi_column_plot_types().get(
                     self._primary_roi_name(), {}
                 ),
                 y_axis=(settings or {}).get("y_axis") if settings else None,

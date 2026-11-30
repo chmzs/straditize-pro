@@ -42,6 +42,7 @@ def strat_plot_script_lines(
     fixed_cols: Sequence[str],
     units: Mapping[str, Any],
     exag_cols: Mapping[str, float] | Sequence[str] | None = None,
+    plot_types: Mapping[str, str] | None = None,
     y_axis: Mapping[str, Any] | None = None,
     primary_axis: str | None = None,
     unit: str | None = None,
@@ -162,6 +163,30 @@ def strat_plot_script_lines(
     )
     lines.append("    names(lbl_expr) <- lbl_raw")
     style_args = ", col.poly = 'darkgreen', srt.xlabel = 45, cex.xlabel = 0.7"
+    pt_map = {str(k): str(v).lower() for k, v in (plot_types or {}).items() if v}
+    has_custom_plot_type = any(pt_map.get(c, "area") != "area" for c in (pct + fixed))
+
+    def _plot_type_args(pt: str) -> str:
+        if not has_custom_plot_type:
+            return "plot.poly = TRUE, plot.line = TRUE"
+        p_poly = "TRUE" if pt == "area" else "FALSE"
+        p_bar = "TRUE" if pt in ("area", "bar") else "FALSE"
+        p_line = "TRUE" if pt in ("area", "line") else "FALSE"
+        p_symb = "TRUE" if pt == "symbol" else "FALSE"
+        return f"plot.poly = {p_poly}, plot.bar = {p_bar}, plot.line = {p_line}, plot.symb = {p_symb}"
+
+    def _split_runs(cols: Sequence[str]) -> list[tuple[str, list[str]]]:
+        if not has_custom_plot_type:
+            return [("area", list(cols))]
+        runs: list[tuple[str, list[str]]] = []
+        for col in cols:
+            pt = pt_map.get(col, "area")
+            if runs and runs[-1][0] == pt:
+                runs[-1][1].append(col)
+            else:
+                runs.append((pt, [col]))
+        return runs
+
     if fixed:
         # 百分比列与绝对值列不能共用 0–100 基准：rioja::strat.plot 的
         # `scale.percent` 是整张表一个开关，所以分成两次调用，第二次 `add = TRUE`。
@@ -172,22 +197,69 @@ def strat_plot_script_lines(
             f"    fixed_cols <- intersect({r_string_vector(fixed)}, names({df_var}))"
         )
         lines.append("    if (length(pct_cols) > 0) {")
-        pct_ex = _exag_str(pct, "pct_cols")
-        lines.append(
-            f"      strat.plot({df_var}[, pct_cols, drop = FALSE], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = TRUE, plot.poly = TRUE, plot.line = TRUE, x.names = lbl_expr[pct_cols]{style_args}{pct_ex}{y_axis_args}, title = '{roi_name}')"
-        )
+        for r_idx, (pt, r_cols) in enumerate(_split_runs(pct)):
+            pt_args = _plot_type_args(pt)
+            if not has_custom_plot_type:
+                pct_ex = _exag_str(pct, "pct_cols")
+                lines.append(
+                    f"      strat.plot({df_var}[, pct_cols, drop = FALSE], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = TRUE, {pt_args}, x.names = lbl_expr[pct_cols]{style_args}{pct_ex}{y_axis_args}, title = '{roi_name}')"
+                )
+            else:
+                sub_var = f"pct_s{r_idx}"
+                lines.append(
+                    f"      {sub_var} <- intersect({r_string_vector(r_cols)}, pct_cols)"
+                )
+                lines.append(f"      if (length({sub_var}) > 0) {{")
+                pct_ex = _exag_str(r_cols, sub_var)
+                add_arg = ", add = TRUE" if r_idx > 0 else ""
+                title_arg = f", title = '{roi_name}'" if r_idx == 0 else ""
+                lines.append(
+                    f"        strat.plot({df_var}[, {sub_var}, drop = FALSE], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = TRUE, {pt_args}, x.names = lbl_expr[{sub_var}]{style_args}{pct_ex}{y_axis_args}{title_arg}{add_arg})"
+                )
+                lines.append("      }")
         lines.append("    }")
         lines.append("    if (length(fixed_cols) > 0) {")
-        fixed_ex = _exag_str(fixed, "fixed_cols")
-        lines.append(
-            f"      strat.plot({df_var}[, fixed_cols, drop = FALSE], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = FALSE, plot.poly = TRUE, plot.line = TRUE, x.names = lbl_expr[fixed_cols]{style_args}{fixed_ex}{y_axis_args}, add = length(pct_cols) > 0)"
-        )
+        for r_idx, (pt, r_cols) in enumerate(_split_runs(fixed)):
+            pt_args = _plot_type_args(pt)
+            if not has_custom_plot_type:
+                fixed_ex = _exag_str(fixed, "fixed_cols")
+                lines.append(
+                    f"      strat.plot({df_var}[, fixed_cols, drop = FALSE], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = FALSE, {pt_args}, x.names = lbl_expr[fixed_cols]{style_args}{fixed_ex}{y_axis_args}, add = length(pct_cols) > 0)"
+                )
+            else:
+                sub_var = f"fixed_s{r_idx}"
+                lines.append(
+                    f"      {sub_var} <- intersect({r_string_vector(r_cols)}, fixed_cols)"
+                )
+                lines.append(f"      if (length({sub_var}) > 0) {{")
+                fixed_ex = _exag_str(r_cols, sub_var)
+                add_expr = "TRUE" if r_idx > 0 else "length(pct_cols) > 0"
+                lines.append(
+                    f"        strat.plot({df_var}[, {sub_var}, drop = FALSE], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = FALSE, {pt_args}, x.names = lbl_expr[{sub_var}]{style_args}{fixed_ex}{y_axis_args}, add = {add_expr})"
+                )
+                lines.append("      }")
         lines.append("    }")
     else:
-        all_ex = _exag_str(pct, f"names({df_var})[-1]")
-        lines.append(
-            f"    strat.plot({df_var}[-1], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = TRUE, plot.poly = TRUE, plot.line = TRUE, x.names = lbl_expr{style_args}{all_ex}{y_axis_args}, title = '{roi_name}')"
-        )
+        for r_idx, (pt, r_cols) in enumerate(_split_runs(pct)):
+            pt_args = _plot_type_args(pt)
+            if not has_custom_plot_type:
+                all_ex = _exag_str(pct, f"names({df_var})[-1]")
+                lines.append(
+                    f"    strat.plot({df_var}[-1], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = TRUE, {pt_args}, x.names = lbl_expr{style_args}{all_ex}{y_axis_args}, title = '{roi_name}')"
+                )
+            else:
+                sub_var = f"all_s{r_idx}"
+                lines.append(
+                    f"    {sub_var} <- intersect({r_string_vector(r_cols)}, names({df_var})[-1])"
+                )
+                lines.append(f"    if (length({sub_var}) > 0) {{")
+                all_ex = _exag_str(r_cols, sub_var)
+                add_arg = ", add = TRUE" if r_idx > 0 else ""
+                title_arg = f", title = '{roi_name}'" if r_idx == 0 else ""
+                lines.append(
+                    f"      strat.plot({df_var}[, {sub_var}, drop = FALSE], yvar = {df_var}[[1]], y.rev = {rev_str}, scale.percent = TRUE, {pt_args}, x.names = lbl_expr[{sub_var}]{style_args}{all_ex}{y_axis_args}{title_arg}{add_arg})"
+                )
+                lines.append("    }")
     lines.append("  }")
     lines.append("}\n")
     return lines
