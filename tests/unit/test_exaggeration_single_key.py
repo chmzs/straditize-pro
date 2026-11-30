@@ -179,11 +179,9 @@ def test_project_load_normalises_a_legacy_pack() -> None:
         if g.get("id") == column.get("x_group_id")
     )
     assert [k for k in ALIASES if k in group] == []
-    # 2026-11-17 起放大倍数的真源是**组**：载入迁移把列上的 7× 搬到组上、并清空列级
-    # （`project._migrate_column_exaggeration_to_group`）。这里判"搬完只有一处有值"。
-    assert group["exaggeration_mult"] == 7.0, group.get("exaggeration_mult")
-    assert column.get("exaggeration_mult") is None, (
-        "列级副本必须清空，否则组被清空后它会静默复活"
+    # #261 + §2.1：载入期只归一历史键名，不再把列级倍率提升到组上。
+    assert column.get("exaggeration_mult") == 7.0, column.get("exaggeration_mult")
+    assert group.get("exaggeration_mult") is None, (
+        "不得把列级倍率搬到组上，否则同组其它列会被静默除以倍率"
     )
-    # 后果层：读数仍按 ÷7 —— 搬家的目的是"行为不变、只剩一个真源"，不是改数。
     assert resolve_column_scale(fresh, column).exaggeration_mult == 7.0

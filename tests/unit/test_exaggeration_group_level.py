@@ -292,72 +292,55 @@ def _load(payload: dict[str, Any]) -> StraditizeSession:
     return session
 
 
-def test_load_migrates_column_mult_to_group() -> None:
-    """老包：列=5、组=null → 载入后组=5、列=null（搬完只剩一个真源）。"""
-    session = _load(_payload([5.0]))
+def test_load_preserves_column_mult_without_promoting_to_group() -> None:
+    """#261 + §2.1：载入不再把列级倍率搬到组上，组级与列级各自保持原值。"""
+    session = _load(_payload([5.0, None]))
     group = session.rois[0]["x_groups"][0]
-    assert group["exaggeration_mult"] == 5.0
-    assert session.columns[0].get("exaggeration_mult") is None, (
-        "列级倍率必须被清空，否则组被清空后它会静默复活"
-    )
-    # 行为不变：读数仍按 ÷5
+    assert group.get("exaggeration_mult") is None
+    assert session.columns[0].get("exaggeration_mult") == 5.0
+    assert session.columns[1].get("exaggeration_mult") is None
     assert resolve_column_scale(session, session.columns[0]).exaggeration_mult == 5.0
+    assert resolve_column_scale(session, session.columns[1]).exaggeration_mult is None
 
 
 def test_load_keeps_group_value_when_group_already_has_one() -> None:
-    """组上已有倍率 → 不搬（组是真源；列级值原样留着，不生效）。"""
+    """组上已有倍率 → 组是真源；列级值原样留着，不生效。"""
     session = _load(_payload([3.0], group_mult=5.0))
     assert session.rois[0]["x_groups"][0]["exaggeration_mult"] == 5.0
     assert session.columns[0]["exaggeration_mult"] == 3.0
     assert resolve_column_scale(session, session.columns[0]).exaggeration_mult == 5.0
 
 
-def test_load_conflict_takes_mode_and_keeps_other_with_warning(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """同组两列 5 与 3 → 组取 5，另一列保留 3，并记一条 warning（不许静默）。"""
-    caplog.set_level(logging.WARNING, logger="straditize_rpc")
-    session = _load(_payload([5.0, 3.0]))
-
-    group = session.rois[0]["x_groups"][0]
-    assert group["exaggeration_mult"] == 5.0
-    assert session.columns[0].get("exaggeration_mult") is None, "被采纳的那列要清空"
-    assert session.columns[1]["exaggeration_mult"] == 3.0, (
-        "未采纳的列级值必须保留（不静默丢弃）"
+def test_project_save_load_roundtrip_preserves_exaggeration_and_export_csv() -> None:
+    """#261 判据：存盘→重置→读回后，同组另一列不被除以倍率，export.csv 逐行逐列相等。"""
+    plate = "straditize_core/assets/tutorials/hoya-del-castillo.png"
+    session = StraditizeSession()
+    session._init_cleanup()
+    session.load_image(image_path=plate)
+    session.calibrate_axes(
+        y_marks=[{"pixel": 511.0, "val": 0.0}, {"pixel": 1311.0, "val": 150.0}],
+        unit="cm",
     )
+    session.detect_columns(data_xlim=[315, 1946], data_ylim=[511, 1311])
+    session.columns = session.columns[:2]
+    session.column_update(0, {"exaggeration_mult": 5.0})
+    for idx, col in enumerate(session.columns):
+        sx = float(col.get("startX", col.get("start", 315.0)))
+        session.calibrate_column_xticks(
+            idx, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+        )
+        session.digitize(idx)
 
-    warnings = [
-        r
-        for r in caplog.records
-        if r.levelno == logging.WARNING and GRP_ID in r.getMessage()
-    ]
-    assert warnings, "冲突必须留下 warning，否则用户永远不知道自己的 3 不生效"
-    assert "3" in warnings[0].getMessage()
+    csv_before = session.export_csv()
+    saved = session.project_save(format="json")["data"]
 
+    fresh = StraditizeSession()
+    fresh._init_cleanup()
+    fresh.load_image(image_path=plate)
+    fresh.project_load(saved)
 
-def test_load_clears_column_copy_when_group_already_matches() -> None:
-    """老包没有 x_group_id → `_restore_columns` 自动建组时把列值抄到组上。
-
-    抄完两处相等，迁移要把列上那份副本清掉：同一个数的两个副本就是两个事实源，
-    一旦组被清空，列上的旧值会静默复活。
-    """
-    payload = _payload([5.0])
-    payload["rois"][0]["x_groups"] = []  # 逼 `_restore_columns` 自动建组
-    payload["rois"][0].pop("default_group_id", None)
-    payload["columns"][0].pop("x_group_id", None)
-
-    session = _load(payload)
-    gid = session.columns[0]["x_group_id"]
-    group = next(g for g in session.rois[0]["x_groups"] if g["id"] == gid)
-    assert group["exaggeration_mult"] == 5.0
-    assert session.columns[0].get("exaggeration_mult") is None
-    assert resolve_column_scale(session, session.columns[0]).exaggeration_mult == 5.0
-
-
-def test_load_does_not_migrate_across_groups() -> None:
-    """不同组各搬各的：迁移按组去重，不把 A 组的倍率写到 B 组。"""
-    session = _load(_payload([5.0, 4.0], same_group=False))
-    groups = session.rois[0]["x_groups"]
-    assert groups[0]["exaggeration_mult"] == 5.0
-    assert groups[1]["exaggeration_mult"] == 4.0
-    assert all(c.get("exaggeration_mult") is None for c in session.columns)
+    assert fresh.columns[0].get("exaggeration_mult") == 5.0
+    assert fresh.columns[1].get("exaggeration_mult") is None
+    fresh.digitize(0)
+    fresh.digitize(1)
+    assert fresh.export_csv() == csv_before
