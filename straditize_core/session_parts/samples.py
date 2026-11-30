@@ -174,6 +174,9 @@ class SamplesMixin:
                 "source": s_source,
                 **_sample_diagnostics(s),
             }
+            raw_hid = str(s.get("horizon_id") or "").strip()
+            if raw_hid:
+                sample_dict["horizon_id"] = raw_hid
             if s.get("locked"):
                 sample_dict["locked"] = True
             if "age_est" in s and s["age_est"] is not None:
@@ -194,9 +197,30 @@ class SamplesMixin:
         # Sort by row_px ascending
         valid_samples.sort(key=lambda item: item["row_px"])
 
-        # 规范化赋予 4 位定长共识层位 ID (H0001, H0002, ...)
-        for idx, item in enumerate(valid_samples):
-            item["horizon_id"] = f"H{idx + 1:04d}"
+        # 保留唯一且非空的传入 horizon_id；缺失或冲突的行才补 4 位定长 ID (H0001, ...)
+        hid_counts: dict[str, int] = {}
+        for item in valid_samples:
+            hid = str(item.get("horizon_id") or "").strip()
+            if hid:
+                hid_counts[hid] = hid_counts.get(hid, 0) + 1
+        preserved_ids: set[str] = set()
+        for item in valid_samples:
+            hid = str(item.get("horizon_id") or "").strip()
+            if hid and hid_counts.get(hid, 0) == 1:
+                item["horizon_id"] = hid
+                preserved_ids.add(hid)
+            else:
+                item.pop("horizon_id", None)
+        next_num = 1
+        for item in valid_samples:
+            if "horizon_id" in item:
+                continue
+            while f"H{next_num:04d}" in preserved_ids:
+                next_num += 1
+            cand = f"H{next_num:04d}"
+            item["horizon_id"] = cand
+            preserved_ids.add(cand)
+            next_num += 1
 
         # **先记录，再修改，并把 samples 纳入快照**（B-06b / task-12）。
         #

@@ -40,3 +40,36 @@ def test_sync_skips_none_rows_and_reports_them() -> None:
     assert result.get("skipped_rows") == [2, 3], result.get("skipped_rows")
     warning = str(result.get("warning") or "")
     assert "2" in warning and "3" in warning, warning
+
+
+def test_sync_preserves_unique_horizon_ids() -> None:
+    """#260 问题 1：传入的唯一非空 horizon_id 落库必须原样保留，不得被重编成 H0001..。"""
+    session = StraditizeSession()
+    mapped = {
+        "depths": [10.0, 20.0, 30.0],
+        "age_est": [1000.0, 2000.0, 3000.0],
+        "age_lower": [900.0, 1800.0, 2700.0],
+        "age_upper": [1100.0, 2200.0, 3300.0],
+        "horizon_id": ["H1", "H2", "H3"],
+    }
+    session.sync_to_samples(mapped)
+    assert [s["horizon_id"] for s in session.samples] == ["H1", "H2", "H3"]
+
+
+def test_sync_rejects_mismatched_interval_array_lengths() -> None:
+    """#260 问题 2：区间数组长度与 depths 不一致时抛 INVALID_PARAMS 并指明缺失下标。"""
+    import pytest
+    from straditize_core.protocol import INVALID_PARAMS, JsonRpcError
+
+    session = StraditizeSession()
+    mapped = {
+        "depths": [10.0, 20.0, 30.0],
+        "age_est": [1.0, 2.0, 3.0],
+        "age_lower": [0.5, 1.5],
+        "age_upper": [1.5, 2.5],
+    }
+    with pytest.raises(JsonRpcError) as excinfo:
+        session.sync_to_samples(mapped)
+    assert excinfo.value.code == INVALID_PARAMS
+    assert excinfo.value.data["missing_indices"] == [2]
+    assert "2" in str(excinfo.value.message)

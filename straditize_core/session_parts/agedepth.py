@@ -861,6 +861,26 @@ class AgeDepthSessionMixin:
                 or mapped_samples.get("age_max")
                 or None
             )
+            n_depths = len(m_depths)
+            for fname, arr in (
+                ("age_est", m_ages),
+                ("age_lower", m_lower),
+                ("age_upper", m_upper),
+                ("horizon_id", m_hids if m_hids else None),
+            ):
+                if arr is not None and len(arr) != n_depths:
+                    missing = list(range(len(arr), n_depths))
+                    raise JsonRpcError(
+                        INVALID_PARAMS,
+                        f"mapped_samples.{fname} 长度 ({len(arr)}) 与 depths 长度 ({n_depths}) 不一致，"
+                        f"缺少索引：{missing}。",
+                        {
+                            "field": fname,
+                            "expected": n_depths,
+                            "actual": len(arr),
+                            "missing_indices": missing,
+                        },
+                    )
             # 缺 depth 或 age 的行不能凭空补：如实跳过并回报行号（1-based），
             # 让用户知道"哪几行没被回写"，而不是整批失败或静默少写。
             skipped_rows: list[int] = []
