@@ -487,7 +487,9 @@ class ExportMixin:
         """
         model = getattr(self, "age_depth_model", None)
         samples = list(getattr(self, "samples", None) or [])
-        if model is None and not any(s.get("age") is not None for s in samples):
+        if model is None and not any(
+            (s.get("age_est") is not None or s.get("age") is not None) for s in samples
+        ):
             return None
 
         if samples:
@@ -577,7 +579,10 @@ class ExportMixin:
                 except Exception:
                     sed_rate = [None] * len(sample_depths)
             else:
-                age_est = [s.get("age") for s in samples]
+                age_est = [
+                    s.get("age_est") if s.get("age_est") is not None else s.get("age")
+                    for s in samples
+                ]
                 age_lower = [s.get("age_lower", s.get("age_min")) for s in samples]
                 age_upper = [s.get("age_upper", s.get("age_max")) for s in samples]
                 sed_rate = [s.get("sed_rate") for s in samples]

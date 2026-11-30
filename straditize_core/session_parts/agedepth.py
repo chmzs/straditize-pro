@@ -850,7 +850,8 @@ class AgeDepthSessionMixin:
         if mapped_samples and "depths" in mapped_samples and "age_est" in mapped_samples:
             m_depths = [_as_float(d) for d in mapped_samples["depths"]]
             m_ages = [_as_float(a) for a in mapped_samples["age_est"]]
-            m_hids = mapped_samples.get("horizon_id") or []
+            raw_hids = mapped_samples.get("horizon_id") or []
+            m_hids = [str(h).strip() if h is not None else "" for h in raw_hids]
             m_lower = _skip_list(
                 mapped_samples.get("age_lower")
                 or mapped_samples.get("age_min")
@@ -866,7 +867,7 @@ class AgeDepthSessionMixin:
                 ("age_est", m_ages),
                 ("age_lower", m_lower),
                 ("age_upper", m_upper),
-                ("horizon_id", m_hids if m_hids else None),
+                ("horizon_id", raw_hids if raw_hids else None),
             ):
                 if arr is not None and len(arr) != n_depths:
                     missing = list(range(len(arr), n_depths))
@@ -885,39 +886,91 @@ class AgeDepthSessionMixin:
             # 让用户知道"哪几行没被回写"，而不是整批失败或静默少写。
             skipped_rows: list[int] = []
             axis = getattr(self, "primary_axis", "depth") or "depth"
-            new_samples = []
-            for i, md in enumerate(m_depths):
-                age_i = m_ages[i] if i < len(m_ages) else None
-                if md is None or age_i is None:
-                    skipped_rows.append(i + 1)
-                    continue
+            has_explicit_hids = bool(m_hids) and any(bool(h) for h in m_hids)
+
+            def _build_new_sample(idx: int, md: float, age_i: float, hid: str) -> dict[str, Any]:
                 y_val = age_i if axis == "age" else md
                 calc_px = self._row_px_for_depth(y_val)
-                # 尝试与已有 samples 匹配对应行像素（若存在深度/年代极近的旧层位）
                 if calc_px is None and self.samples:
                     if axis == "age":
-                        matched = min(self.samples, key=lambda s: abs(float(s.get("age_est") or s.get("depth", 0)) - age_i))
+                        matched = min(
+                            self.samples,
+                            key=lambda s: abs(float(s.get("age_est") or s.get("depth", 0)) - age_i),
+                        )
                         calc_px = float(matched.get("row_px", 0))
                     else:
-                        matched = min(self.samples, key=lambda s: abs(float(s.get("depth", 0)) - md))
+                        matched = min(
+                            self.samples,
+                            key=lambda s: abs(float(s.get("depth", 0)) - md),
+                        )
                         if abs(float(matched.get("depth", 0)) - md) < 1.0:
                             calc_px = float(matched.get("row_px", 0))
-                existing_hid = self.samples[i].get("horizon_id") if self.samples and i < len(self.samples) else None
-                hid = m_hids[i] if i < len(m_hids) else (existing_hid or f"H{i + 1:04d}")
                 s_dict: dict[str, Any] = {
-                    "horizon_id": hid,
+                    "horizon_id": hid or f"H{idx + 1:04d}",
                     "row_px": int(round(calc_px)) if calc_px is not None else 0,
                     "depth": y_val if axis == "age" else md,
                     "depth_est": md if axis == "age" else None,
                     "source": "manual",
                     "age_est": age_i,
                 }
-                if m_lower and i < len(m_lower) and m_lower[i] is not None:
-                    s_dict["age_lower"] = m_lower[i]
-                if m_upper and i < len(m_upper) and m_upper[i] is not None:
-                    s_dict["age_upper"] = m_upper[i]
-                new_samples.append(s_dict)
-            result = self.samples_set(new_samples, source="manual")
+                if m_lower and idx < len(m_lower) and m_lower[idx] is not None:
+                    s_dict["age_lower"] = m_lower[idx]
+                if m_upper and idx < len(m_upper) and m_upper[idx] is not None:
+                    s_dict["age_upper"] = m_upper[idx]
+                return s_dict
+
+            written_count = 0
+            if has_explicit_hids:
+                merged: list[dict[str, Any]] = [dict(s) for s in (self.samples or [])]
+                hid_to_pos = {
+                    str(s.get("horizon_id") or "").strip(): pos
+                    for pos, s in enumerate(merged)
+                    if str(s.get("horizon_id") or "").strip()
+                }
+                for i, md in enumerate(m_depths):
+                    age_i = m_ages[i] if i < len(m_ages) else None
+                    if md is None or age_i is None:
+                        skipped_rows.append(i + 1)
+                        continue
+                    hid = m_hids[i]
+                    if hid and hid in hid_to_pos:
+                        target = merged[hid_to_pos[hid]]
+                        target["age_est"] = age_i
+                        if axis == "age":
+                            target["depth"] = age_i
+                            target["depth_est"] = md
+                        elif target.get("depth") is None:
+                            target["depth"] = md
+                        if m_lower and i < len(m_lower) and m_lower[i] is not None:
+                            target["age_lower"] = m_lower[i]
+                        if m_upper and i < len(m_upper) and m_upper[i] is not None:
+                            target["age_upper"] = m_upper[i]
+                    else:
+                        new_item = _build_new_sample(i, md, age_i, hid)
+                        if new_item.get("horizon_id"):
+                            hid_to_pos[str(new_item["horizon_id"])] = len(merged)
+                        merged.append(new_item)
+                    written_count += 1
+                result = self.samples_set(merged, source="manual")
+                join_mode = "horizon_id"
+                join_note = None
+            else:
+                new_samples = []
+                for i, md in enumerate(m_depths):
+                    age_i = m_ages[i] if i < len(m_ages) else None
+                    if md is None or age_i is None:
+                        skipped_rows.append(i + 1)
+                        continue
+                    new_samples.append(_build_new_sample(i, md, age_i, f"H{i + 1:04d}"))
+                    written_count += 1
+                result = self.samples_set(new_samples, source="manual")
+                join_mode = "index_new_batch"
+                join_note = "未传入 horizon_id，已按数组下标整批新建层位并顺序编号。"
+
+            if isinstance(result, dict):
+                result["join_mode"] = join_mode
+                if join_note:
+                    result["join_note"] = join_note
             if skipped_rows:
                 if not isinstance(result, dict):
                     result = {"result": result}
@@ -927,7 +980,7 @@ class AgeDepthSessionMixin:
                     + "、".join(str(r) for r in skipped_rows[:20])
                     + ("…" if len(skipped_rows) > 20 else "")
                     + "）；其余 "
-                    + str(len(new_samples))
+                    + str(written_count)
                     + " 个已回写。"
                 )
             return result
