@@ -2010,6 +2010,10 @@ class CoreMixin:
         target_idx = self._resolve_col_index(col_index)
         if 0 <= target_idx < len(self.columns):
             col = self.columns[target_idx]
+            old_start = col.get("startX", col.get("start"))
+            old_end = col.get("endX", col.get("end"))
+            old_stroke = col.get("axis_stroke_px")
+            geometry_changed = False
             for k, v in updates.items():
                 if k in ("name", "species"):
                     col["name"] = v
@@ -2026,9 +2030,13 @@ class CoreMixin:
                 elif k == "startX":
                     col["start"] = v
                     col["startX"] = v
+                    if v != old_start:
+                        geometry_changed = True
                 elif k == "endX":
                     col["end"] = v
                     col["endX"] = v
+                    if v != old_end:
+                        geometry_changed = True
                 elif k in ("plot_type", "plotType"):
                     col["plot_type"] = v
                 elif k == "reader_type":
@@ -2066,8 +2074,43 @@ class CoreMixin:
                                 f"轴线粗必须在 0–20px 之间，收到 {stroke}。",
                             )
                         col["axis_stroke_px"] = stroke
+                    if col.get("axis_stroke_px") != old_stroke:
+                        geometry_changed = True
                 else:
                     col[k] = v
+
+            if geometry_changed and getattr(self, "image", None) is not None:
+                # #258：列左缘 / 右缘 / 轴粗移动后 0 点或取样窗口已变，作废既有读数以便下次取数按新边界重算。
+                points = getattr(self, "column_points", None)
+                anchors = getattr(self, "control_points", None)
+                had_data = (
+                    (isinstance(points, dict) and target_idx in points)
+                    or (isinstance(anchors, dict) and target_idx in anchors)
+                )
+                if had_data:
+                    if isinstance(points, dict):
+                        points.pop(target_idx, None)
+                    if isinstance(anchors, dict):
+                        anchors.pop(target_idx, None)
+                    for attr in ("_anchor_patch_baseline_ctrls", "_anchor_patch_baseline_x"):
+                        store = getattr(self, attr, None)
+                        if isinstance(store, dict):
+                            store.pop(target_idx, None)
+                    invalidated = set(getattr(self, "_points_invalidated", None) or set())
+                    invalidated.add(target_idx)
+                    self._points_invalidated = invalidated
+                # 剔除因 0 点右移而落到新 0 点左侧的旧手工点
+                manual_fn = getattr(self, "_manual_store", None)
+                zero_fn = getattr(self, "_zero_point_x", None)
+                if callable(manual_fn) and callable(zero_fn):
+                    new_zero = zero_fn(target_idx)
+                    m_col = manual_fn().get(target_idx)
+                    if new_zero is not None and isinstance(m_col, dict):
+                        for m_row in [
+                            r for r, rec in list(m_col.items())
+                            if float(rec.get("x", new_zero)) < float(new_zero) - 1e-9
+                        ]:
+                            m_col.pop(m_row, None)
             return {"success": True, "column": col}
         raise JsonRpcError(INVALID_PARAMS, f"Column index out of bounds: {target_idx}")
 

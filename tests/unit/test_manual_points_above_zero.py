@@ -102,3 +102,24 @@ def test_set_control_points_accepts_exactly_zero(tmp_path):
         ],
     )
     assert session.control_points[0][Y0] == float(ZERO_X)
+
+
+def test_column_update_startx_invalidates_points_and_prunes_left_of_zero(tmp_path):
+    """#258：移动 startX 使 0 点右移后，旧读数作废并在导出时按新边界重算，落到新 0 点左侧的手工点被剔除。"""
+    session = _session(tmp_path)
+    session.update_control_point(0, ROW, float(ZERO_X))
+    assert ROW in session._manual_store()[0]
+    assert 0 in session.column_points
+
+    # 把 startX 右移 10px（新 0 点 = ZERO_X + 10）
+    new_start = float(session.columns[0]["startX"]) + 10.0
+    session.column_update(0, {"startX": new_start})
+
+    assert 0 not in session.column_points, "旧读数必须作废以便按新边界重算"
+    assert 0 in getattr(session, "_points_invalidated", set())
+    assert ROW not in session._manual_store()[0], "落到新 0 点左侧的手工点必须被剔除"
+
+    # 触发重建（_ensure_export_column_points）后新点全部 >= 新 0 点
+    session._ensure_export_column_points()
+    new_zero = session._zero_point_x(0)
+    assert all(float(p["x"]) >= float(new_zero) - 1e-9 for p in session.column_points[0])
