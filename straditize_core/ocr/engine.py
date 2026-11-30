@@ -38,6 +38,106 @@ def get_models_dir() -> Path:
 MODELS_DIR = get_models_dir()
 
 
+def merge_multiline_detections(
+    raw_items: list[dict[str, Any]],
+    dictionary: PollenDictionary | None = None,
+) -> list[dict[str, Any]]:
+    """Merges stacked horizontal text lines belonging to the same label in rotated space.
+
+    Each item in ``raw_items`` must have ``text`` (str) and ``rot_box``
+    ``(x0, y0, x1, y1)`` in the rectified (horizontal-reading) coordinate space.
+    In a 45-degree slanted label row, adjacent columns step diagonally so both
+    ``x0`` and ``y0`` advance together (``|x0 - px0| > line_h``), whereas
+    wrapped lines of the same label share the same left baseline
+    (``|x0 - px0| <= 0.6 * line_h``) while stacking vertically
+    (``-0.3 * line_h <= v_gap <= 1.5 * line_h``).
+    When ``dictionary`` is provided, two lines that both independently match
+    known taxa are never merged.
+    """
+    if len(raw_items) <= 1:
+        return [
+            {**item, "multiline": bool(item.get("multiline", False))}
+            for item in raw_items
+        ]
+
+    # Sort top-to-bottom, then left-to-right so consecutive lines in a label
+    # are discovered in natural reading order.
+    ordered = sorted(raw_items, key=lambda d: (d["rot_box"][1], d["rot_box"][0]))
+    groups: list[list[dict[str, Any]]] = []
+
+    def _is_known_taxon(text: str) -> bool:
+        if dictionary is None:
+            return False
+        return dictionary.match_text(text).get("status") in ("auto", "confirm")
+
+    for item in ordered:
+        x0, y0, x1, y1 = item["rot_box"]
+        w = max(1.0, float(x1 - x0))
+        h = max(1.0, float(y1 - y0))
+
+        matched_group: list[dict[str, Any]] | None = None
+        for grp in groups:
+            # Compare against the bottom-most line currently in the group
+            prev = grp[-1]
+            px0, py0, px1, py1 = prev["rot_box"]
+            pw = max(1.0, float(px1 - px0))
+            ph = max(1.0, float(py1 - py0))
+            line_h = 0.5 * (h + ph)
+            v_gap = float(y0 - py1)
+            overlap_x = float(min(x1, px1) - max(x0, px0))
+            min_w = min(w, pw)
+            left_shift = abs(float(x0) - float(px0))
+
+            if (
+                left_shift <= 0.6 * line_h
+                and -0.3 * line_h <= v_gap <= 1.5 * line_h
+                and overlap_x >= 0.3 * min_w
+            ):
+                if _is_known_taxon(prev["text"]):
+                    if _is_known_taxon(item["text"]):
+                        continue
+                    prev_txt = prev["text"].strip()
+                    nxt_txt = item["text"].strip()
+                    cand = f"{prev_txt}{nxt_txt}" if prev_txt.endswith("-") else f"{prev_txt} {nxt_txt}"
+                    if not _is_known_taxon(cand):
+                        continue
+                matched_group = grp
+                break
+
+        if matched_group is not None:
+            matched_group.append(item)
+        else:
+            groups.append([item])
+
+    merged: list[dict[str, Any]] = []
+    for grp in groups:
+        grp_sorted = sorted(grp, key=lambda d: d["rot_box"][1])
+        text = grp_sorted[0]["text"].strip()
+        for part in grp_sorted[1:]:
+            nxt = part["text"].strip()
+            if not nxt:
+                continue
+            if text.endswith("-"):
+                text = f"{text}{nxt}"
+            else:
+                text = f"{text} {nxt}"
+
+        mx0 = min(d["rot_box"][0] for d in grp_sorted)
+        my0 = min(d["rot_box"][1] for d in grp_sorted)
+        mx1 = max(d["rot_box"][2] for d in grp_sorted)
+        my1 = max(d["rot_box"][3] for d in grp_sorted)
+        merged.append(
+            {
+                "text": text,
+                "rot_box": (mx0, my0, mx1, my1),
+                "multiline": len(grp_sorted) > 1,
+            }
+        )
+
+    merged.sort(key=lambda d: d["rot_box"][0])
+    return merged
+
+
 def snap_labels_to_columns(
     labels: list[dict[str, Any]],
     columns: list[dict[str, Any]],
@@ -391,26 +491,36 @@ class OcrTaxaRecognitionEngine:
                     if not trans or len(trans.strip()) <= 1:
                         continue
 
-                    box_rot = [
-                        (float(x0), float(y0)),
-                        (float(x1), float(y0)),
-                        (float(x1), float(y1)),
-                        (float(x0), float(y1)),
-                    ]
-                    orig_bbox = map_box_to_original(
-                        box_rot, meta, global_offset=global_offset
-                    )
-
                     detections.append(
                         {
                             "text": trans,
-                            "bbox_orig": orig_bbox,
-                            "rot_span": (x0, x1),
+                            "rot_box": (float(x0), float(y0), float(x1), float(y1)),
                         }
                     )
 
             if len(detections) > 0:
-                return detections
+                merged = merge_multiline_detections(detections, dictionary=self.dictionary)
+                result = []
+                for item in merged:
+                    mx0, my0, mx1, my1 = item["rot_box"]
+                    box_rot = [
+                        (float(mx0), float(my0)),
+                        (float(mx1), float(my0)),
+                        (float(mx1), float(my1)),
+                        (float(mx0), float(my1)),
+                    ]
+                    orig_bbox = map_box_to_original(
+                        box_rot, meta, global_offset=global_offset
+                    )
+                    result.append(
+                        {
+                            "text": item["text"],
+                            "bbox_orig": orig_bbox,
+                            "rot_span": (int(mx0), int(mx1)),
+                            "multiline": item["multiline"],
+                        }
+                    )
+                return result
 
         # Fallback: Projection-based heuristic segmentation
         detections = []

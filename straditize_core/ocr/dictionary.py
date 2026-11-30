@@ -1304,15 +1304,25 @@ class PollenDictionary:
             rest_ratio = difflib.SequenceMatcher(None, q_rest, c_rest).ratio()
             return rest_ratio >= 0.80
 
-        # 4. Otherwise require a shared leading stem.
+        # 4. Otherwise require a shared leading stem, unless it's a single-char
+        #    leading-letter OCR confusion (e.g. 'luniperus' -> 'Juniperus',
+        #    'Ouercus ilex-type' -> 'Quercus ilex-type') on a 6+ char name.
+        lev = cls._levenshtein(query_low, candidate_low)
         if cls._common_prefix_len(query_low, candidate_low) < 2:
-            return False
+            if len(query_low) < 6 or len(candidate_low) < 6:
+                return False
+            if cls._common_prefix_len(query_low[1:], candidate_low[1:]) < 3:
+                return False
+            if lev <= 1 and ratio >= 0.85:
+                return True
+            q_alpha = re.sub(r"[^a-z0-9]", "", query_low)
+            c_alpha = re.sub(r"[^a-z0-9]", "", candidate_low)
+            return len(query_low) >= 10 and cls._levenshtein(q_alpha, c_alpha) <= 1 and ratio >= 0.85
 
         # 4b. Single-token names only share a stem at best, so an edit-distance
         #     bound is what actually separates a typo from a *different* genus.
         #     With ~230 diatom genera loaded, a prefix test alone conflates
         #     e.g. 'Navicula' / 'Navicymbula' or 'Gomphonema' / 'Gomphoneis'.
-        lev = cls._levenshtein(query_low, candidate_low)
         if lev <= 2:
             return True
         # Long names tolerate a heavier slip, but only at high similarity.

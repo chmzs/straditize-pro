@@ -621,6 +621,66 @@ class TestOcrTaxaRecognitionSuite(unittest.TestCase):
         self.assertEqual(col0["name"], "Pinus")
         self.assertEqual(col0["species"], "Pinus")
 
+    def test_09_leading_char_ocr_confusion(self):
+        """Leading-character OCR confusions (J->l, Q->O) on 6+ char taxa resolve without breaking cross-class guard."""
+        res_jun = self.dict.match_text("luniperus")
+        self.assertEqual(res_jun["suggested_name"], "Juniperus")
+        self.assertEqual(res_jun["status"], "auto")
+
+        res_que_hyph = self.dict.match_text("Ouercus ilex-type")
+        self.assertEqual(res_que_hyph["suggested_name"], "Quercus ilex-type")
+        self.assertEqual(res_que_hyph["status"], "auto")
+
+        res_que_space = self.dict.match_text("Ouercus ilex type")
+        self.assertEqual(res_que_space["suggested_name"], "Quercus ilex-type")
+        self.assertIn(res_que_space["status"], ("auto", "confirm"))
+
+    def test_10_merge_multiline_detections(self):
+        """Vertically stacked lines of one slanted label merge in reading order (#7)."""
+        from straditize_core.ocr.engine import merge_multiline_detections
+
+        raw = [
+            {"text": "type", "rot_box": (1083.0, 1210.0, 1175.0, 1247.0)},
+            {"text": "Ouercus ilex-", "rot_box": (1089.0, 1156.0, 1374.0, 1186.0)},
+            {"text": "Chenopodiaceae", "rot_box": (1221.0, 1340.0, 1587.0, 1372.0)},
+        ]
+        merged = merge_multiline_detections(raw)
+        self.assertEqual(len(merged), 2)
+        self.assertEqual(merged[0]["text"], "Ouercus ilex-type")
+        self.assertTrue(merged[0]["multiline"])
+        self.assertEqual(merged[0]["rot_box"], (1083.0, 1156.0, 1374.0, 1247.0))
+        self.assertEqual(merged[1]["text"], "Chenopodiaceae")
+        self.assertFalse(merged[1]["multiline"])
+
+        # Non-hyphenated two-line label joins with a space
+        raw_space = [
+            {"text": "Quercus ilex", "rot_box": (100.0, 100.0, 300.0, 130.0)},
+            {"text": "type", "rot_box": (102.0, 145.0, 180.0, 175.0)},
+        ]
+        merged_space = merge_multiline_detections(raw_space)
+        self.assertEqual(len(merged_space), 1)
+        self.assertEqual(merged_space[0]["text"], "Quercus ilex type")
+
+    def test_11_beginner_tutorial_multiline_quercus_ilex_type(self):
+        """End-to-end OCR on beginner-tutorial.png merges 'Quercus ilex-type' and fixes 'Juniperus' (#7)."""
+        from pathlib import Path
+
+        img_path = (
+            Path(__file__).resolve().parents[2]
+            / "straditize_core"
+            / "assets"
+            / "tutorials"
+            / "beginner-tutorial.png"
+        )
+        img = Image.open(img_path)
+        w, h = img.size
+        eng = OcrTaxaRecognitionEngine()
+        res = eng.recognize_label_row(img, [0, 0, w, int(h * 0.25)], angle_deg=45.0)
+        suggested = [lbl["suggested_name"] for lbl in res["labels"]]
+        self.assertIn("Quercus ilex-type", suggested)
+        self.assertIn("Juniperus", suggested)
+        self.assertNotIn("type", suggested)
+
 
 if __name__ == "__main__":
     unittest.main()
