@@ -22,15 +22,15 @@
    ],
    "columns_count": 17,
    "csv_content_equals_csv": true,
-   "csv_digest": "e5af2f6be098783d",
+   "csv_digest": "e4b48b850eebb092",
    "csv_head": [
     "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-    "50.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
-    "100.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
+    "50.0,0.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
+    "100.0,0.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
    ],
    "data_head": [
     {
-     "col01": null,
+     "col01": 0.0,
      "col02": null,
      "col03": null,
      "col04": null,
@@ -49,7 +49,7 @@
      "depth": 50.0
     },
     {
-     "col01": null,
+     "col01": 0.0,
      "col02": null,
      "col03": null,
      "col04": null,
@@ -152,98 +152,9 @@
   }
  },
  "csv_calibrated_with_samples": {
-  "ok": {
-   "columns": [
-    "depth",
-    "col01",
-    "col02",
-    "col03",
-    "col04",
-    "col05",
-    "col06",
-    "col07",
-    "col08",
-    "col09",
-    "col10",
-    "col11",
-    "col12",
-    "col13",
-    "col14",
-    "col15",
-    "col16"
-   ],
-   "columns_count": 17,
-   "csv_content_equals_csv": true,
-   "csv_digest": "6043835c5b31a03b",
-   "csv_head": [
-    "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-    "50.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
-    "150.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
-   ],
-   "data_head": [
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 50.0
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 150.0
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 250.0
-    }
-   ],
-   "file_path": null,
-   "format": "csv",
-   "path_matches_file_path": true,
-   "rows_count": 3,
-   "strict": false
+  "raised": {
+   "code": -32003,
+   "message": "导出需要列刻度：3 列都没有 X 轴标度，请先完成步骤 6 的刻度齿标定，再回到这里导出。 Export requires column X-scale calibration (step 6): none of the 3 columns has its tick endpoints yet."
   }
  },
  "csv_uncalibrated": {
@@ -253,193 +164,15 @@
   }
  },
  "csv_with_age_model": {
-  "ok": {
-   "columns": [
-    "depth",
-    "col01",
-    "col02",
-    "col03",
-    "col04",
-    "col05",
-    "col06",
-    "col07",
-    "col08",
-    "col09",
-    "col10",
-    "col11",
-    "col12",
-    "col13",
-    "col14",
-    "col15",
-    "col16"
-   ],
-   "columns_count": 17,
-   "csv_content_equals_csv": true,
-   "csv_digest": "010ed70b381dd6de",
-   "csv_head": [
-    "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-    "16.5,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
-    "17.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
-   ],
-   "data_head": [
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 16.5
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 17.0
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 17.5
-    }
-   ],
-   "file_path": null,
-   "format": "csv",
-   "path_matches_file_path": true,
-   "rows_count": 636,
-   "strict": false
+  "raised": {
+   "code": -32003,
+   "message": "导出需要列刻度：3 列都没有 X 轴标度，请先完成步骤 6 的刻度齿标定，再回到这里导出。 Export requires column X-scale calibration (step 6): none of the 3 columns has its tick endpoints yet."
   }
  },
  "csv_with_file": {
-  "ok": {
-   "columns": [
-    "depth",
-    "col01",
-    "col02",
-    "col03",
-    "col04",
-    "col05",
-    "col06",
-    "col07",
-    "col08",
-    "col09",
-    "col10",
-    "col11",
-    "col12",
-    "col13",
-    "col14",
-    "col15",
-    "col16"
-   ],
-   "columns_count": 17,
-   "csv_content_equals_csv": true,
-   "csv_digest": "6043835c5b31a03b",
-   "csv_head": [
-    "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-    "50.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
-    "150.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
-   ],
-   "data_head": [
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 50.0
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 150.0
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 250.0
-    }
-   ],
-   "file_path": "data.csv",
-   "format": "csv",
-   "path_matches_file_path": true,
-   "rows_count": 3,
-   "strict": false
+  "raised": {
+   "code": -32003,
+   "message": "导出需要列刻度：3 列都没有 X 轴标度，请先完成步骤 6 的刻度齿标定，再回到这里导出。 Export requires column X-scale calibration (step 6): none of the 3 columns has its tick endpoints yet."
   }
  },
  "errors": {
@@ -452,8 +185,8 @@
    "message": "没有任何可取数的列：既没有手工控制点，也没有可数字化的图像。系统不会用等距采样的替代数据充数。"
   },
   "parquet_needs_path": {
-   "code": -32001,
-   "message": "Parquet export requires 'output_path' parameter."
+   "code": -32003,
+   "message": "导出需要列刻度：3 列都没有 X 轴标度，请先完成步骤 6 的刻度齿标定，再回到这里导出。 Export requires column X-scale calibration (step 6): none of the 3 columns has its tick endpoints yet."
   },
   "strict_uncalibrated": {
    "code": -32003,
@@ -461,98 +194,9 @@
   }
  },
  "rows_from_column_points": {
-  "ok": {
-   "columns": [
-    "depth",
-    "col01",
-    "col02",
-    "col03",
-    "col04",
-    "col05",
-    "col06",
-    "col07",
-    "col08",
-    "col09",
-    "col10",
-    "col11",
-    "col12",
-    "col13",
-    "col14",
-    "col15",
-    "col16"
-   ],
-   "columns_count": 17,
-   "csv_content_equals_csv": true,
-   "csv_digest": "010ed70b381dd6de",
-   "csv_head": [
-    "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-    "16.5,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
-    "17.0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
-   ],
-   "data_head": [
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 16.5
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 17.0
-    },
-    {
-     "col01": null,
-     "col02": null,
-     "col03": null,
-     "col04": null,
-     "col05": null,
-     "col06": null,
-     "col07": null,
-     "col08": null,
-     "col09": null,
-     "col10": null,
-     "col11": null,
-     "col12": null,
-     "col13": null,
-     "col14": null,
-     "col15": null,
-     "col16": null,
-     "depth": 17.5
-    }
-   ],
-   "file_path": null,
-   "format": "csv",
-   "path_matches_file_path": true,
-   "rows_count": 636,
-   "strict": false
+  "raised": {
+   "code": -32003,
+   "message": "导出需要列刻度：3 列都没有 X 轴标度，请先完成步骤 6 的刻度齿标定，再回到这里导出。 Export requires column X-scale calibration (step 6): none of the 3 columns has its tick endpoints yet."
   }
  }
 }

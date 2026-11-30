@@ -107,6 +107,12 @@ class TestLoadImageClearsSamples:
             y_marks=[{"pixel": 200.0, "val": 3.7}, {"pixel": 1600.0, "val": 61.3}],
             unit="cm",
         )
+        if session.columns:
+            c0 = session.columns[0]
+            sx = float(c0.get("startX", c0.get("start", 0.0)))
+            session.calibrate_column_xticks(
+                0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+            )
         csv_text = session.export_csv()
 
         rows = [line for line in csv_text.splitlines() if line.strip()]

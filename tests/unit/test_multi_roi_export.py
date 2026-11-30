@@ -203,6 +203,11 @@ def test_l3_three_rois_reporting():
     session.detect_columns(roi_id=r1["id"])
     session.detect_columns(roi_id=r2["id"])
     session.detect_columns(roi_id=r3["id"])
+    # #255: 至少一列需标定 X 刻度才能通过导出门禁
+    if session.columns:
+        c0 = session.columns[0]
+        sx = float(c0.get("startX", c0.get("start", 315.0)))
+        session.calibrate_column_xticks(0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}])
 
     # 1. XLSX Sheets
     dfs = session.get_roi_dataframes()
@@ -265,6 +270,10 @@ def _seed_column_points(session) -> None:
         ]
         for position, col in enumerate(session.columns or [])
     }
+    for col in session.columns or []:
+        if not col.get("x_ticks"):
+            sx = float(col.get("startX", col.get("start", 0.0)))
+            col["x_ticks"] = [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
 
 
 def test_unnamed_roi_csv_files_use_data_roi_sequence():

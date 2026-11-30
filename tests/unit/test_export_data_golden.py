@@ -127,6 +127,11 @@ def _collect(tmp_dir: Path) -> dict:
         0: {300: 120.0, 400: 140.0},
         1: {300: 160.0, 400: 180.0},
     }
+    c0 = control_only.columns[0]
+    c0["x_ticks"] = [
+        {"px": float(c0["start"]), "value": 0.0},
+        {"px": float(c0["end"]), "value": 100.0},
+    ]
     out["control_points_only"] = _case(lambda: control_only.export_data("csv"))
 
     # 关键一条：列**已标定**时才会走 px_to_value。前面几条例的列都没标度，

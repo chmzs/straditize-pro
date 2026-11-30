@@ -780,8 +780,12 @@ class ExportMixin:
         列名读的下游脚本一个过渡口。首列名本身来自 `_y_col_label`（唯一来源）。
         """
         # 导出前统一门禁：任何导出通道（CSV / XLSX / LiPD / TAR / R）都必须先补齐
-        # 逐行点并在无可取数列时抛出 -32001，不允许静默交付空表。
+        # 逐行点并在无可取数列时抛出 -32001，全列未标定 X 刻度时抛出 -32003。
         self._ensure_export_column_points()
+
+        if not getattr(self, "column_points", None):
+            raise JsonRpcError(STATE_ERROR, "No digitized data available to export.")
+        self._assert_export_column_scale()
         controls = getattr(self, "control_points", None) or {}
         points = getattr(self, "column_points", None)
         if points is None:
@@ -2088,6 +2092,8 @@ class ExportMixin:
                 # 两者的补救动作在不同步骤（3 vs 6），靠模糊的 includes('标定') 判不出来。
                 {"reason": "depth_calibration"},
             )
+
+        self._assert_export_column_scale()
 
         # 取数收敛：不再自己拼行集与列名，直接用主 ROI 的那一张表（同一入口）。
         # `_export_rows_and_depths` / `_export_value_columns` 保留给单 ROI 的既有调用与

@@ -45,6 +45,12 @@ def _session() -> StraditizeSession:
     session.detect_columns(data_xlim=[330, 1330], data_ylim=[233, 869])
     for column in session.columns[:3]:
         session.digitize(column["col_index"])
+    if session.columns:
+        c0 = session.columns[0]
+        sx = float(c0.get("startX", c0.get("start", 330.0)))
+        session.calibrate_column_xticks(
+            0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+        )
     session.is_calibrated = True
     session.y_scale = {"slope": 0.5, "intercept": -100.0}
     return session

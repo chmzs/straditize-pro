@@ -108,16 +108,22 @@ def test_uncalibrated_column_stays_uncalibrated_and_exports_nothing() -> None:
 
 
 def test_uncalibrated_column_exports_as_empty_once_the_y_axis_is_calibrated() -> None:
-    """续上一条：只补 Y 轴标定（不补列标定）后，未标定列在表里必须是空列。
+    """续上一条：只补 Y 轴标定（且至少 1 列已标定过门禁）后，未标定列在表里必须是空列。
 
     「拒绝导出」只能证明门槛存在，证明不了列级造数缺陷是否还在。这里把深度标定
-    用真实 RPC 做掉，让导出真的产出矩阵，再逐格检查该列：占位刻度（0→100）若被
-    当成本真标度，这一行会出现 68.4211 之类的数——那正是本文件要防的伪造读数。
+    用真实 RPC 做掉，并只标定最后 1 列过 #255 门禁，再逐格检查第 1 列：占位刻度
+    （0→100）若被当成真标度，这一行会出现 68.4211 之类的数——那正是本文件要防的伪造读数。
     """
     session = _load_with(_with_group(_base_payload(), None))
     session.calibrate_axes(
         y_marks=[{"pixel": 233.0, "val": 0.0}, {"pixel": 869.0, "val": 100.0}],
         unit="cm",
+    )
+    last_idx = len(session.columns) - 1
+    c_last = session.columns[last_idx]
+    sx = float(c_last.get("startX", c_last.get("start", 0.0)))
+    session.calibrate_column_xticks(
+        last_idx, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
     )
 
     scale = resolve_column_scale(session, session.columns[0], 0)
@@ -126,7 +132,7 @@ def test_uncalibrated_column_exports_as_empty_once_the_y_axis_is_calibrated() ->
     rows = session.export_data("csv")["csv"].splitlines()
     assert rows[0].startswith("depth,")
     # 缺测在 CSV 里写成字面量 NA（na_rep="NA"）：空单元格在下游既可能是缺失也可能是 0。
-    assert set(rows[1].split(",")[1:]) == {"NA"}, (
+    assert set(rows[1].split(",")[1:-1]) == {"NA"}, (
         f"未标定列整列必须是 NA（缺测），实得：{rows[1]}"
     )
 

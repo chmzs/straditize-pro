@@ -67,6 +67,12 @@ def test_grid_horizons_are_exactly_equally_spaced() -> None:
 
 def test_grid_rowset_becomes_the_exported_rows() -> None:
     session = _session()
+    if session.columns:
+        c0 = session.columns[0]
+        sx = float(c0.get("startX", c0.get("start", 330.0)))
+        session.calibrate_column_xticks(
+            0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+        )
     session.samples_from_depth_grid(step=2.0)
     expected = len(session.samples)
 

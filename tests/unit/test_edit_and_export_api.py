@@ -248,6 +248,12 @@ class TestExportReadinessAndOutputs(unittest.TestCase):
             y_marks=[{"pixel": 511.0, "val": 0.0}, {"pixel": 1311.0, "val": 150.0}],
             unit="cm",
         )
+        if self.session.columns:
+            c0 = self.session.columns[0]
+            sx = float(c0.get("startX", c0.get("start", 315.0)))
+            self.session.calibrate_column_xticks(
+                0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+            )
         csv_text = self.session.export_csv()
         header = csv_text.splitlines()[0].split(",")
         self.assertEqual(header[0], "depth", "CSV 首列必须是深度")

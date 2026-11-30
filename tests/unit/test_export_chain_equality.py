@@ -117,11 +117,17 @@ def test_four_formats_and_grid_agree_on_the_same_cell(tmp_path) -> None:
 
 def test_uncalibrated_column_is_null_in_every_export(tmp_path) -> None:
     session = _session(calibrated=False)
+    # #255: 至少需 1 列已标定才能通过导出门禁，col01 标定而 col02 保持未标定
+    col0 = session.columns[0]
+    col0["x_ticks"] = [
+        {"px": float(col0["start"]), "value": 0.0},
+        {"px": float(col0["end"]), "value": 100.0},
+    ]
 
-    csv_value, depth = _csv_cell(session, 5)
-    tar_value, _ = _tar_cell(session, 5)
-    xlsx_value, _ = _xlsx_cell(session, 5, tmp_path=tmp_path)
-    grid_value, _ = _grid_cell(session, float(depth))
+    csv_value, depth = _csv_cell(session, 5, name="col02")
+    tar_value, _ = _tar_cell(session, 5, name="col02")
+    xlsx_value, _ = _xlsx_cell(session, 5, name="col02", tmp_path=tmp_path)
+    grid_value, _ = _grid_cell(session, float(depth), name="col02")
 
     assert csv_value is None or pd.isna(csv_value)
     assert tar_value is None or pd.isna(tar_value)

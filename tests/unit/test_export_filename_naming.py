@@ -222,6 +222,7 @@ def calibrated_session() -> StraditizeSession:
             "start": 0.0,
             "end": 100.0,
             "roi_id": "roi_1",
+            "x_ticks": [{"px": 0.0, "value": 0.0}, {"px": 100.0, "value": 100.0}],
         },
         {
             "id": "col_1",

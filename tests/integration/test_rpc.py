@@ -323,6 +323,23 @@ class TestStraditizeRpcProtocol(unittest.TestCase):
         self.assertEqual(resp6["result"]["status"], "calibrated")
         self.assertIn("y_scale", resp6["result"])
         self.assertIn("slope", resp6["result"]["y_scale"])
+        resp6_x = self.call_rpc(
+            {
+                "jsonrpc": "2.0",
+                "method": "column.update",
+                "params": {
+                    "col_index": 0,
+                    "updates": {
+                        "x_ticks": [
+                            {"px": float(columns[0]["start"]), "value": 0.0},
+                            {"px": float(columns[0]["end"]), "value": 100.0},
+                        ],
+                    },
+                },
+                "id": "step-6-x",
+            }
+        )
+        self.assertIn("result", resp6_x)
 
         # Step 7: core.exportData
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -1182,6 +1199,12 @@ class TestSectionFiveJsonRpcMethods(unittest.TestCase):
             int(col.get("col_index", position)): [{"row": 600, "x": 350.0}]
             for position, col in enumerate(self.session.columns or [])
         }
+        c0 = self.session.columns[0]
+        sx = float(c0.get("startX", c0.get("start", 315.0)))
+        self.session.calibrate_column_xticks(
+            int(c0.get("col_index", 0)),
+            [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}],
+        )
         r_script = self.rpc_call("export.r")
         self.assertIn("rioja", r_script)
         self.assertIn("strat.plot", r_script)
@@ -1209,6 +1232,12 @@ class TestSectionFiveJsonRpcMethods(unittest.TestCase):
             y_marks=[{"pixel": 511.0, "val": 0.0}, {"pixel": 1311.0, "val": 150.0}],
             unit="cm",
         )
+        if self.session.columns:
+            c0 = self.session.columns[0]
+            sx = float(c0.get("startX", c0.get("start", 315.0)))
+            self.session.calibrate_column_xticks(
+                0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+            )
 
         with (
             tempfile.NamedTemporaryFile(suffix=".tar", delete=False) as tf_tar,

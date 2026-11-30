@@ -327,6 +327,12 @@ class TestMetadataAndLiPDSuite(unittest.TestCase):
             y_marks=[{"pixel": 511.0, "val": 0.0}, {"pixel": 1311.0, "val": 150.0}],
             unit="cm",
         )
+        if session.columns:
+            c0 = session.columns[0]
+            sx = float(c0.get("startX", c0.get("start", 315.0)))
+            session.calibrate_column_xticks(
+                0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+            )
         session.apply_depth_grid(start_depth=0, end_depth=150, step=10)
 
         # 1. Set paper metadata

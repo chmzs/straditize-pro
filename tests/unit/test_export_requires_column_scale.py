@@ -153,3 +153,36 @@ def test_one_calibrated_column_exports_real_values_and_blanks_the_rest(
     values = [float(row[1]) for row in rows]
     assert any(v > 0 for v in values), "已标定列的读数不能是全 0 占位"
     assert len(set(values)) > 1, f"已标定列的读数应随层位变化，实际只有 {set(values)}"
+
+
+def test_five_export_channels_reject_zero_calibrated_columns() -> None:
+    """#255：有取数点但 0 列标定 X 刻度时，五个导出通道必须全部抛 -32003 (column_scale)。"""
+    session = StraditizeSession()
+    session.load_image(IMAGE)
+    session.calibrate_axes(y_marks=_Y_MARKS, unit="cm")
+    session.column_add({"name": "A", "startX": 320, "endX": 419})
+    session.digitize(0)
+
+    readiness = session.get_export_readiness()
+    assert readiness["calibrated_count"] == 0
+
+    channels = [
+        ("export_csv", lambda: session.export_csv()),
+        ("export_multi_xlsx", lambda: session.export_multi_xlsx(include_meta_sheets=False)),
+        ("export_multi_tar", lambda: session.export_multi_tar()),
+        ("export_multi_lipd", lambda: session.export_multi_lipd()),
+        ("export_r", lambda: session.export_r()),
+    ]
+    for name, fn in channels:
+        with pytest.raises(JsonRpcError) as excinfo:
+            fn()
+        assert excinfo.value.code == CALIBRATION_ERROR, f"{name} must raise CALIBRATION_ERROR"
+        assert excinfo.value.data["reason"] == "column_scale", f"{name} reason={excinfo.value.data}"
+
+    # 正对照：标定第 0 列后五通道全部放行
+    session.calibrate_column_xticks(0, _FIRST_COLUMN_TICKS)
+    assert session.export_csv().strip()
+    assert session.export_multi_xlsx(include_meta_sheets=False)["success"] is True
+    assert session.export_multi_tar()["success"] is True
+    assert session.export_multi_lipd()["success"] is True
+    assert session.export_r().strip()

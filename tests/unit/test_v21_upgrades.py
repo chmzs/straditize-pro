@@ -110,6 +110,7 @@ def test_module2_bacon_u1000_export(tmp_path, monkeypatch):
             "endX": 380,
             "col_index": 0,
             "roi_id": "roi_1",
+            "x_ticks": [{"px": 320, "value": 0.0}, {"px": 380, "value": 100.0}],
         }
     ]
     session.column_points = {

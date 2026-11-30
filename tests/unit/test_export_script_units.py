@@ -43,6 +43,12 @@ def _session() -> StraditizeSession:
     session._init_cleanup()
     session.load_image(image_path=PLATE)
     session.detect_columns(data_xlim=[330, 1330], data_ylim=[233, 869])
+    if session.columns:
+        c0 = session.columns[0]
+        sx = float(c0.get("startX", c0.get("start", 330.0)))
+        session.calibrate_column_xticks(
+            0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+        )
     return session
 
 
