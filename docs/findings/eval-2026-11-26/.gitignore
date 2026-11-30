@@ -1,0 +1,13 @@
+# 本轮评测的产物与截图不入库（合计约 149MB；库要简练）
+out/
+out2/
+out3/
+assets/
+*.png
+*.csv
+*.tar
+*.xlsx
+*.lpd
+
+# 探针的运行时快照（每次跑都会变，不入库）
+probes/*-latest.json

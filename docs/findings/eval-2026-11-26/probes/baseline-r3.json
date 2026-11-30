@@ -1,0 +1,50 @@
+[
+  {
+    "issue": "#143",
+    "probe": "undo_replays_data",
+    "verdict": "FIXED",
+    "detail": "19→20→撤销 19（已回放）"
+  },
+  {
+    "issue": "#157",
+    "probe": "qa_matches_export",
+    "verdict": "REPRO",
+    "detail": "QA 报超标 6 行 / 导出实算 540 行（共 541 行）；同深度差 中位 13.23pp 最大 16.78pp"
+  },
+  {
+    "issue": "#176",
+    "probe": "load_entry_consistency",
+    "verdict": "FIXED",
+    "detail": "路径入口 p50=37.0 / base64 入口 p50=37.0；差 0.00pp（违规行 6 vs 6）"
+  },
+  {
+    "issue": "#177",
+    "probe": "mask_reset_on_load",
+    "verdict": "FIXED",
+    "detail": "跨图 3 次载入后 redigitizeAll 正常返回"
+  },
+  {
+    "issue": "#184",
+    "probe": "channel_order_dependence",
+    "verdict": "FIXED",
+    "detail": "XLSX（sheet=pollen）9197 个百分比格中 0 格为 0（0.0%），共 541 行"
+  },
+  {
+    "issue": "#158/#185",
+    "probe": "archive_keyerror",
+    "verdict": "REPRO",
+    "detail": "export.tar 抛 后端算法执行异常: \"None of [Index(['depth', 'iter_1', 'iter_2', 'iter_3', 'iter_4', 'iter_5', 'iter_6',\\n       'iter_"
+  },
+  {
+    "issue": "#141",
+    "probe": "export_determinism",
+    "verdict": "REPRO",
+    "detail": "包内 data.csv vs 重跑：6882/10820 格不同（63.6%），最大绝对差 1.2987；CR 字节 0"
+  },
+  {
+    "issue": "#189",
+    "probe": "lipd_readable",
+    "verdict": "REPRO",
+    "detail": "zip OK（2 项，testzip=None）；liPD.json=True；BagIt=False；样例项=['Unnamed_Site_Author_2026.jsonld', 'pollen.csv']（LiPD 规范要求 BagIt + liPD.json）"
+  }
+]
