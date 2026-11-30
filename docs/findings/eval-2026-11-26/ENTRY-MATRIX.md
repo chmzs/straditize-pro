@@ -33,7 +33,9 @@
 | 区间长度校验（模型侧） | `updateModel` 报 `-32602 age_lower count (2) does not match depths (3)` | `hunt-r14.py` D |
 | 样本区间落库/清空/幂等 | 传入区间原样落库；不传时旧值清空；连调两次逐字段相等 | `hunt-r8.py` |
 | 灰度边缘半格 | +0.5px 未重复加（s1 `|abs|max=0.0264` ≈ 0.08px） | `drive_synth.py` |
-| 工程包 `data.csv` | 与 `export.csv` 同行集（29=29），`plot_strat.R` 读的正是它 | 手测（本节附注：`data_csv_placeholder=True` 的触发阈值**未查清**，列观察项） |
+| 工程包 `data.csv` | 与 `export.csv` 同行集（29=29），`plot_strat.R` 读的正是它 | 手测（附注：`data_csv_placeholder=True` 的触发阈值**未查清**，列观察项） |
+| `export.exportXlsx` 结构 | sheet = `[meta_info, R1, readme]`；数据表 `R1` 列集与 `export.csv` 一致、5 行逐格相等；sheet 名不暴露内部 `roi_*` id | `hunt-r15.py`（PASS） |
+| LiPD 包结构 | 5 条目：`bagit.txt`（BagIt 0.97）+ `manifest-md5.txt` + `tagmanifest-md5.txt` + `data/R1.csv` + `data/*.jsonld`（JSON-LD 元数据） | 手测（**字段完整性未逐项核对**，列待验） |
 
 ## 三、待验（有怀疑但没实测，**不要当结论用**）
 
@@ -41,7 +43,7 @@
 | :--- | :--- |
 | `core.extractGridValues` / `core.applyDepthGrid` 的产量与边界 | 造 3 行样本 + 网格，比对"按间隔生成"与"按网格提取"结果是否一致 |
 | `export.exportXlsx` 的 sheet 结构（多表/空表/列集） | 解 xlsx，比对 sheet 名与列集 == `export.csv` |
-| LiPD 合规（BagIt / 字段名） | 解 zip 看 `bagit.txt`、`metadata.yaml` 字段完整性 |
+| LiPD 元数据**字段**完整性（JSON-LD 里 datasetName / geo / pub / 变量定义是否齐） | 解 `data/*.jsonld`，与 LiPD 1.3/2.0 规范逐字段比对 |
 | `data_csv_placeholder` 的触发条件 | 扫 samples 数量 × 列点数量矩阵，找 True 的边界 |
 
 ## 四、给修 bug 的人：三条操作建议
