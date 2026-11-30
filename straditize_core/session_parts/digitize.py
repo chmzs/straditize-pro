@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from typing import Any
 
 import numpy as np
@@ -455,6 +456,10 @@ class DigitizeSessionMixin:
         ctrl_cols = getattr(self, "control_point_columns", None)
         if isinstance(ctrl_cols, set):
             ctrl_cols.discard(col_index)
+        for attr in ("_anchor_patch_baseline_ctrls", "_anchor_patch_baseline_x"):
+            store = getattr(self, attr, None)
+            if isinstance(store, dict):
+                store.pop(col_index, None)
 
         return {
             "col_index": col_index,
@@ -1558,12 +1563,35 @@ class DigitizeSessionMixin:
             }
 
         self._record_history("Sync control points")
+        # #254：首次局部编辑前保存该列的原始锚点与原始数字化 x，以便锚点改回原值时
+        # 能逐行复原原始墨迹曲线，而不是对着原锚点重新线性插值。
+        base_ctrls_store = getattr(self, "_anchor_patch_baseline_ctrls", None)
+        if not isinstance(base_ctrls_store, dict):
+            base_ctrls_store = {}
+            self._anchor_patch_baseline_ctrls = base_ctrls_store
+        base_x_store = getattr(self, "_anchor_patch_baseline_x", None)
+        if not isinstance(base_x_store, dict):
+            base_x_store = {}
+            self._anchor_patch_baseline_x = base_x_store
+        if c_idx not in base_x_store:
+            base_ctrls_store[c_idx] = dict(old_ctrls)
+            base_x_store[c_idx] = {
+                int(p["row"]): float(p["x"])
+                for p in (self.column_points.get(c_idx) or [])
+                if p.get("row") is not None and p.get("x") is not None
+            }
+        base_ctrls = base_ctrls_store[c_idx]
+        base_x_col = base_x_store[c_idx]
+        base_rows = sorted(base_ctrls)
+        base_row_pos = {r: idx for idx, r in enumerate(base_rows)}
+
         self.control_points[c_idx] = ctrls
         self._manual_store()[c_idx] = manual
 
         # 只重写改动锚点的邻域；窗口外逐值保留原墨迹曲线。
-        anchor_rows = np.array(sorted(ctrls), dtype=float)
-        anchor_xs = np.array([float(ctrls[int(r)]) for r in sorted(ctrls)], dtype=float)
+        sorted_anchor_rows = sorted(ctrls)
+        anchor_rows = np.array(sorted_anchor_rows, dtype=float)
+        anchor_xs = np.array([float(ctrls[int(r)]) for r in sorted_anchor_rows], dtype=float)
         original = {
             int(p["row"]): p
             for p in (self.column_points.get(c_idx) or [])
@@ -1581,11 +1609,32 @@ class DigitizeSessionMixin:
         # 给一个没有实测点的行编数（见 `_read_column_profile`）。
         patch_high = min(last_row, max(original)) if original else last_row
         patched_rows = _merge_row_windows(changed_rows, patch_low, patch_high)
+
+        def _segment_matches_baseline(row_int: int) -> bool:
+            if row_int not in base_x_col or not sorted_anchor_rows:
+                return False
+            pos = bisect_right(sorted_anchor_rows, row_int)
+            if pos > 0 and sorted_anchor_rows[pos - 1] == row_int:
+                return base_ctrls.get(row_int) == ctrls[row_int]
+            if pos == 0 or pos >= len(sorted_anchor_rows):
+                return False
+            r_lo = sorted_anchor_rows[pos - 1]
+            r_hi = sorted_anchor_rows[pos]
+            if base_ctrls.get(r_lo) != ctrls[r_lo] or base_ctrls.get(r_hi) != ctrls[r_hi]:
+                return False
+            idx_lo = base_row_pos.get(r_lo)
+            idx_hi = base_row_pos.get(r_hi)
+            return idx_lo is not None and idx_hi is not None and idx_hi == idx_lo + 1
+
         for start, end in patched_rows:
             rows = np.arange(start, end + 1)
             xs = np.interp(rows, anchor_rows, anchor_xs)
             for row_val, x_val in zip(rows, xs):
-                patched_x[int(row_val)] = float(x_val)
+                row_int = int(row_val)
+                if _segment_matches_baseline(row_int):
+                    patched_x[row_int] = base_x_col[row_int]
+                else:
+                    patched_x[row_int] = float(x_val)
 
         rebuilt = []
         for row in sorted(patched_x):

@@ -270,3 +270,32 @@ def test_empty_anchor_list_is_rejected(tmp_path) -> None:
     session = _session(tmp_path)
     with pytest.raises(JsonRpcError):
         session.set_control_points(0, [])
+
+
+def test_reverting_anchor_restores_original_digitized_curve(tmp_path) -> None:
+    """#254：把锚点改回原坐标后，窗口内读数必须逐行复原为原始数字化曲线（两轮幂等）。"""
+    session = _session(tmp_path)
+    anchors = _coarse_anchors(session)
+    session.control_points[0] = dict(anchors)
+    before = _dense(session)
+
+    edit_row = 120
+    moved = dict(anchors)
+    moved[edit_row] += 20.0
+
+    for _ in range(2):
+        session.set_control_points(0, _payload(moved))
+        during = _dense(session)
+        assert during[edit_row] == moved[edit_row]
+
+        session.set_control_points(0, _payload(anchors))
+        restored = _dense(session)
+        mismatches = [
+            row
+            for row in before
+            if abs(restored.get(row, -1.0) - before[row]) > 1e-9
+        ]
+        assert mismatches == [], (
+            f"改回原锚点后仍有 {len(mismatches)} 行未复原：{mismatches[:5]}"
+        )
+        assert sorted(restored) == sorted(before)
