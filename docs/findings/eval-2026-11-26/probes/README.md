@@ -68,6 +68,15 @@ pixi run python docs/findings/eval-2026-11-26/probes/regression.py \
    实测代价：改 `calibrateAxes` 的 Y 端点时我用 `depth` 当对照 key，而 `depth` 正是随标定变化的量
    → 对照组与被测变量同构，得到 147 行"变化"的无效结果。正确做法是改用行号或 `horizon_id` 作 key。
 
+6. **先证明"操作真的生效"，再判"数据是否跟随"**。任何"改了什么 → 看数据变没变"的探针，
+   必须先检查被调方法的返回值里"改动量"非零（`removed_pixels` / `stats` / `applied_count` / 行数差），
+   否则你测的可能是"操作根本没执行"。
+   实测代价（三次）：`algorithm.applyLineRemoval` 用了错参数名（应 `selected_ids`/`strokes`，我传 `lines`），
+   返回 `stats` 全是 0，我一度写成"读数不跟随"；`algorithm.degrid` 的采样行没覆盖被清的行；
+   `ocr.parseTaxaText` 按 `entries[].name` 取值而实际键是 `zh_name`/`latin_name`，得到全 null。
+7. **采样必须覆盖被测对象**：判"清理/删除/改标度后读数是否跟随"时，采样行要**包含**被影响的那几行
+   （`degrid` 影响 214/215/507/508，就得把这些行放进 `samples.set`），否则"0 变化"只是没测到。
+
 另：多方法对账型探针（如 `hunt-r6.py` 的 23 个写方法 × 纪元矩阵）每个 case 都要**重建完整状态**
 （`prepare()`），否则前一个 case 的副作用会串到后一个。
 
