@@ -681,6 +681,63 @@ class TestOcrTaxaRecognitionSuite(unittest.TestCase):
         self.assertIn("Juniperus", suggested)
         self.assertNotIn("type", suggested)
 
+    def test_12_parse_taxa_text_comma_dedup_and_numbering_265(self):
+        """#265: comma-separated Latin lists split cleanly, duplicates deduplicate, numbering strips."""
+        comma_res = PollenDictionary.parse_taxa_text("  Pinus , Betula ,  ")
+        self.assertEqual(
+            [(e["zh_name"], e["latin_name"]) for e in comma_res],
+            [("Pinus", "Pinus"), ("Betula", "Betula")],
+        )
+
+        dedup_res = PollenDictionary.parse_taxa_text("Pinus\nPinus\nBetula")
+        self.assertEqual(len(dedup_res), 2)
+
+        numbered_res = PollenDictionary.parse_taxa_text("1. Pinus\n2、Betula\n(3) Quercus")
+        self.assertEqual(
+            [e["latin_name"] for e in numbered_res],
+            ["Pinus", "Betula", "Quercus"],
+        )
+
+    def test_13_apply_labels_unique_and_skipped_265(self):
+        """#265: ocr_apply_labels enforces ROI-scoped uniqueness and reports skipped unknown col_ids."""
+        from straditize_core.protocol import INVALID_PARAMS, JsonRpcError
+
+        session = StraditizeSession()
+        session.columns = [
+            {"id": "taxa_0", "col_index": 0, "roi_id": "roi_1", "name": "A1", "species": "A1"},
+            {"id": "taxa_1", "col_index": 1, "roi_id": "roi_1", "name": "A2", "species": "A2"},
+            {"id": "taxa_2", "col_index": 2, "roi_id": "roi_1", "name": "A3", "species": "A3"},
+        ]
+
+        with self.assertRaises(JsonRpcError) as dup_ctx:
+            session.ocr_apply_labels(
+                [
+                    {"associated_column_id": "taxa_0", "suggested_name": "SameTaxon"},
+                    {"associated_column_id": "taxa_1", "suggested_name": "SameTaxon"},
+                ]
+            )
+        self.assertEqual(dup_ctx.exception.code, -32002)
+        self.assertEqual(session.columns[0]["name"], "A1")
+
+        partial_res = session.ocr_apply_labels(
+            [
+                {"associated_column_id": "does_not_exist", "suggested_name": "Ghost"},
+                {"associated_column_id": "taxa_0", "suggested_name": "Pinus"},
+            ]
+        )
+        self.assertTrue(partial_res["success"])
+        self.assertEqual(partial_res["applied_count"], 1)
+        self.assertEqual(
+            partial_res["skipped"],
+            [{"col_id": "does_not_exist", "reason": "unknown_column_id"}],
+        )
+
+        with self.assertRaises(JsonRpcError) as all_skip_ctx:
+            session.ocr_apply_labels(
+                [{"associated_column_id": "does_not_exist", "suggested_name": "Ghost"}]
+            )
+        self.assertEqual(all_skip_ctx.exception.code, INVALID_PARAMS)
+
 
 if __name__ == "__main__":
     unittest.main()

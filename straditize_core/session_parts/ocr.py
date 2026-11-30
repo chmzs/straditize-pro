@@ -211,15 +211,29 @@ class OcrSessionMixin:
         self, confirmed_labels: list[dict[str, Any]]
     ) -> dict[str, Any]:
         """Applies user-reviewed taxon names directly into column definitions."""
-        applied_count = 0
+        from ..protocol import INVALID_PARAMS, JsonRpcError
+        from ..rpc_methods.naming import validate_column_unique_name
+
         columns = getattr(self, "columns", [])
         taxa_names = getattr(self, "taxa_names", [])
+        sim_columns = [dict(c) for c in columns]
+        planned: list[tuple[int, str, str]] = []
+        skipped: list[dict[str, str]] = []
+
         for item in confirmed_labels:
             col_id = item.get("associated_column_id")
-            name_to_apply = item.get("suggested_name") or item.get("ocr_text")
-            if not col_id or not name_to_apply:
+            raw_name = item.get("suggested_name") or item.get("ocr_text")
+            clean_name = str(raw_name).strip() if raw_name is not None else ""
+            if not col_id or not clean_name:
+                skipped.append(
+                    {
+                        "col_id": str(col_id or ""),
+                        "reason": "missing_column_id_or_name",
+                    }
+                )
                 continue
 
+            matched_idx: int | None = None
             for idx, col in enumerate(columns):
                 c_idx = col.get("col_index", idx)
                 cid = col.get("id") or f"taxa_{c_idx}"
@@ -228,26 +242,49 @@ class OcrSessionMixin:
                     or f"taxa_{c_idx}" == col_id
                     or f"col_{c_idx}" == col_id
                 ):
-                    col["name"] = name_to_apply
-                    col["species"] = name_to_apply
-                    col["id"] = col_id
-                    while len(taxa_names) < len(columns):
-                        pad_i = len(taxa_names)
-                        c_pad = columns[pad_i]
-                        taxa_names.append(
-                            c_pad.get("name")
-                            or c_pad.get("species")
-                            or f"col{pad_i + 1:02d}"
-                        )
-                    if 0 <= c_idx < len(taxa_names):
-                        taxa_names[c_idx] = name_to_apply
-                    applied_count += 1
+                    matched_idx = idx
                     break
+
+            if matched_idx is None:
+                skipped.append(
+                    {"col_id": str(col_id), "reason": "unknown_column_id"}
+                )
+                continue
+
+            validate_column_unique_name(sim_columns, matched_idx, clean_name)
+            sim_columns[matched_idx]["name"] = clean_name
+            sim_columns[matched_idx]["species"] = clean_name
+            planned.append((matched_idx, str(col_id), clean_name))
+
+        if confirmed_labels and not planned:
+            raise JsonRpcError(
+                INVALID_PARAMS,
+                f"未匹配到任何有效属种列（跳过 {len(skipped)} 条）。",
+                {"skipped": skipped},
+            )
+
+        for idx, col_id, clean_name in planned:
+            col = columns[idx]
+            c_idx = col.get("col_index", idx)
+            col["name"] = clean_name
+            col["species"] = clean_name
+            col["id"] = col_id
+            while len(taxa_names) < len(columns):
+                pad_i = len(taxa_names)
+                c_pad = columns[pad_i]
+                taxa_names.append(
+                    c_pad.get("name")
+                    or c_pad.get("species")
+                    or f"col{pad_i + 1:02d}"
+                )
+            if 0 <= c_idx < len(taxa_names):
+                taxa_names[c_idx] = clean_name
 
         return {
             "success": True,
-            "applied_count": applied_count,
+            "applied_count": len(planned),
             "columns_count": len(columns),
+            "skipped": skipped,
         }
 
 

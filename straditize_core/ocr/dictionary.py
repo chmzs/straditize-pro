@@ -1139,56 +1139,67 @@ class PollenDictionary:
             taxa.append(name)
         return taxa
 
+    @staticmethod
+    def _strip_leading_numbering(segment: str) -> str:
+        """Strips leading list numbering (e.g. '1. ', '2、', '(1) ') or plate keys."""
+        cleaned = re.sub(r"^(?:\(\s*\d+\s*\)|\d+\s*[.)、])\s*", "", segment.strip())
+        return PollenDictionary.strip_plate_key(cleaned).strip()
+
     @classmethod
     def parse_taxa_text(cls, text: str) -> list[dict[str, str]]:
         """Parses user-pasted vocabulary text into structured entries.
 
         Handles three shapes, auto-detected:
         1. 图版说明 / figure caption  -> 'a) Genus species; b) ...'
-        2. 中文名,拉丁名[,分组]        -> comma / full-width comma / tab separated
-        3. 单列名称                    -> one taxon per line
+        2. 中文名,拉丁名[,分组]        -> bilingual pair (CJK zh_name + Latin name)
+        3. 单列或逗号分隔名称          -> one or more taxon names per line
         """
         out: list[dict[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+
+        def _append_unique(zh: str, latin: str, group: str = "用户自定义 (User Custom)") -> None:
+            clean_zh = cls._strip_leading_numbering(zh)
+            clean_latin = cls._strip_leading_numbering(latin)
+            if not clean_zh or not clean_latin:
+                return
+            key = (clean_zh.lower(), clean_latin.lower())
+            if key in seen:
+                return
+            seen.add(key)
+            out.append({"zh_name": clean_zh, "latin_name": clean_latin, "group": group})
 
         caption_taxa = cls.extract_caption_taxa(text)
         if caption_taxa:
             for name in caption_taxa:
-                out.append(
-                    {
-                        "zh_name": name,
-                        "latin_name": name,
-                        "group": "用户自定义 (User Custom)",
-                    }
-                )
+                _append_unique(name, name)
             return out
 
+        cjk_re = re.compile(r"[\u4e00-\u9fff]")
         for raw_line in text.splitlines():
             line = raw_line.strip()
             if not line or line.startswith("#"):
                 continue
             for segment in re.split(r"[;；]+", line):
-                segment = cls.strip_plate_key(segment)
+                segment = cls._strip_leading_numbering(segment)
                 if not segment:
                     continue
-                parts = [p.strip() for p in re.split(r"[,，\t]+", segment) if p.strip()]
-                if len(parts) >= 2:
-                    out.append(
-                        {
-                            "zh_name": parts[0],
-                            "latin_name": parts[1],
-                            "group": parts[2]
-                            if len(parts) >= 3
-                            else "用户自定义 (User Custom)",
-                        }
-                    )
-                elif len(parts) == 1:
-                    out.append(
-                        {
-                            "zh_name": parts[0],
-                            "latin_name": parts[0],
-                            "group": "用户自定义 (User Custom)",
-                        }
-                    )
+                parts = [
+                    cls._strip_leading_numbering(p)
+                    for p in re.split(r"[,，\t]+", segment)
+                ]
+                parts = [p for p in parts if p]
+                if not parts:
+                    continue
+                if (
+                    len(parts) >= 2
+                    and cjk_re.search(parts[0])
+                    and not cjk_re.search(parts[1])
+                ):
+                    group = parts[2] if len(parts) >= 3 else "用户自定义 (User Custom)"
+                    _append_unique(parts[0], parts[1], group=group)
+                else:
+                    for part in parts:
+                        _append_unique(part, part)
         return out
 
     def load_custom_txt(self, path: str) -> int:
