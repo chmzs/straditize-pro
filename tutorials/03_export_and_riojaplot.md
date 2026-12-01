@@ -18,7 +18,7 @@
 ### Straditize Pro 的解决方案：
 - **等深横向截交**：在已标定的深度剖面上按指定步长（如 2 cm）生成水平截线，与各属种的插值多边形求交；
 - **真实 0.00 填充**：如果某一深度未见该属种，矩阵严格填充为 `0.00`；
-- **首列强制命名为 `depth`**：无论是导出 CSV 还是 Parquet，首列统一且无条件为 `depth`（或 `Depth_cm`），无缝兼容各类分析包。
+- **首列强制命名为 `depth`**：无论是导出 CSV 还是 Parquet，首列统一且无条件为 `depth`（主轴为年代时为 `age`），可直接读入 `rioja` 或 `vegan` 等 R 包。
 
 ---
 
@@ -51,7 +51,7 @@
 ```r
 # ==============================================================================
 # Straditize Pro - Geological Stratigraphic Pollen Diagram Plotting Script
-# Generated automatically by Straditize v2.0 (straditize pro)
+# Generated automatically by Straditize Pro (v2.3)
 # ==============================================================================
 
 if (!requireNamespace("rioja", quietly = TRUE)) {

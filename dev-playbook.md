@@ -63,7 +63,7 @@ pixi run dev                       # == pixi run python support/dev_up.py；后�
 - **真因**：桌面模式有单实例锁 `%TEMP%\straditize_desktop.lock`。锁指向的实例仍活着时，
   新进程**直接 return**（只开一个浏览器标签），`--port` 完全不生效。
 - **正确做法**：`support/dev_doctor.py` 会报这条 WARN 并给出活端口；
-  确认要并行第二份时用 `support/dev_up.py --mode serve`（`serve` 子命令不走单实例分支）。
+  确认要并行第二份时用 `support/dev_up.py --no-lock`（透传 `--no-lock` 给 `rpc_server`，跳过单实例锁）。
 - 锁残留（指向已死端口）会自愈：`check_single_instance` 会删掉它。
 
 ### 3-4 `timeout 60 npx …` 退出码 126、零输出
