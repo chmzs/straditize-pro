@@ -32,10 +32,8 @@ straditize_core/  (Python 3.12 + NumPy/SciPy/scikit-image, 无 GUI 依赖)
    ├── calibration.py    两点式标定 (Linear / Log)
    ├── age_depth.py      年代-深度识别、提取与不确定性
    ├── ocr/              OCR 与科属词典
+   ├── assets/tutorials/ 内置范例图（迁自原版，PyQt5 原版已归档至 legacy 分支）
    └── image.py          去网格 · 二值化 · Radon 倾斜检测
-
-straditize/  (上游第三方 PyQt5 原版, 本项目不维护)
-   └── 仅作为内置范例的图片资源被引用
 ```
 
 **关键点：后端同时托管前端**，因此浏览器**始终同源**，不需要任何跨源例外。
@@ -742,12 +740,12 @@ digitize 用 ink & ~grid_line_mask & roi_mask
    - **绝对物理剥离**年代模型预测列（`age_est`, `age_lower`, `age_upper`, `sed_rate` 等），禁止任何将模型衍生列硬编码平铺追加至 `data.csv` 污染花粉属种矩阵的行为。
 2. **年代-深度关系表（`age_depth.csv`）独立出流**：
    - 统一文件名 `age_depth.csv`（禁止连字符 `age-depth.csv`），标准化列结构为：`horizon_id,depth,age,age_lower,age_upper,sed_rate`；
-   - 在工程归档包（`.tar`）、出图整包（`.zip`）与多 ROI 导出包中与 `data.csv` 并行打包，并在 `manifest.json` 与 `README.txt` 中完整记录元数据；
+   - 在工程归档包（`.tar`）、出图整包（`.zip`）与ROI 导出包中与 `data.csv` 并行打包，并在 `manifest.json` 与 `README.txt` 中完整记录元数据；
    - 用户与科研人员通过 `horizon_id` 将主表与年代表执行 1:1 关系型自然 Join。
-3. **蒙特卡洛集合矩阵（`ensemble.csv`）独立分流**：
+3. **蒙特卡洛集合矩阵（`age_ensemble.csv`）独立分流**：
    - 标准化列结构为：`horizon_id,depth,ens_0001,ens_0002,...`；
-   - 在 `.tar` 工程归档与导出包中以 `ensemble.csv` 独立成员存储，**严禁将 `ensemble_tables` 写入 `.tar` 内的 `straditize.json`**，防止工程 JSON 体积膨胀；
-   - `project_load` 载入 `.tar` 时自动从 `ensemble.csv`（兼容旧名 `age_ensemble.csv`）恢复 `ensemble_tables`，并自动从 `control_points` 回填 `column_points`，确保加载工程后无需手动点击重新提取即可直接计算网格与通量。
+   - 在 `.tar` 工程归档与导出包中以 `age_ensemble.csv` 独立成员存储，**严禁将 `ensemble_tables` 写入 `.tar` 内的 `straditize.json`**，防止工程 JSON 体积膨胀；
+   - `project_load` 载入 `.tar` 时自动从 `age_ensemble.csv`恢复 `ensemble_tables`，并自动从 `control_points` 回填 `column_points`，确保加载工程后无需手动点击重新提取即可直接计算网格与通量。
 
 ### 11.5 地层出图与 R 脚本包联动规范（Rioja & R Script Pipeline）
 
