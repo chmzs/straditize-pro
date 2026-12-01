@@ -41,6 +41,7 @@ export class AgeDepthModal {
   private tableComp: AgeDepthDatingTable | null = null;
   private controller: AgeDepthController | null = null;
   private disposers: Array<() => void> = [];
+  private rangeManualOverride: boolean = false;
 
   constructor(
     container: HTMLElement,
@@ -231,6 +232,7 @@ export class AgeDepthModal {
         const emptyZone = modal.querySelector('#ad-empty-drop-zone') as HTMLElement | null;
         if (emptyZone) emptyZone.style.display = 'none';
 
+        this.rangeManualOverride = false;
         const lbl = modal.querySelector('#ad-current-source-label');
         if (lbl) lbl.textContent = label;
         const replaceBtn = modal.querySelector('#ad-btn-replace-image') as HTMLElement | null;
@@ -275,6 +277,7 @@ export class AgeDepthModal {
         if (loadingZone) loadingZone.style.display = 'none';
         const emptyZone = modal.querySelector('#ad-empty-drop-zone') as HTMLElement | null;
         if (emptyZone) emptyZone.style.display = 'none';
+        this.rangeManualOverride = false;
         const lbl = modal.querySelector('#ad-current-source-label');
         if (lbl) lbl.textContent = '已载入工程年代图';
         const replaceBtn = modal.querySelector('#ad-btn-replace-image') as HTMLElement | null;
@@ -685,7 +688,6 @@ export class AgeDepthModal {
     modal.querySelector('#ad-btn-calib-reset')?.addEventListener('click', () => this.canvasComp?.resetCalibration());
     modal.querySelector('#ad-chk-age-log')?.addEventListener('change', () => this.canvasComp?.updateCalibReadout());
     modal.querySelector('#ad-chk-depth-log')?.addEventListener('change', () => this.canvasComp?.updateCalibReadout());
-    let rangeManualOverride = false;
     const syncRangeFromDepthCalib = () => {
       const inpDT = modal.querySelector('#ad-inp-depth-top') as HTMLInputElement | null;
       const inpDB = modal.querySelector('#ad-inp-depth-bottom') as HTMLInputElement | null;
@@ -696,17 +698,17 @@ export class AgeDepthModal {
       const d2 = Number(inpDB.value);
       if (!Number.isFinite(d1) || !Number.isFinite(d2) || inpDT.value.trim() === '' || inpDB.value.trim() === '') return;
       const bothEmpty = inpRMin.value.trim() === '' && inpRMax.value.trim() === '';
-      if (!rangeManualOverride || bothEmpty) {
+      if (!this.rangeManualOverride || bothEmpty) {
         inpRMin.value = String(Math.min(d1, d2));
         inpRMax.value = String(Math.max(d1, d2));
-        rangeManualOverride = false;
+        this.rangeManualOverride = false;
       }
     };
     (['ad-inp-range-min', 'ad-inp-range-max'] as const).forEach((id) =>
       modal.querySelector(`#${id}`)?.addEventListener('input', () => {
         const inpRMin = modal.querySelector('#ad-inp-range-min') as HTMLInputElement | null;
         const inpRMax = modal.querySelector('#ad-inp-range-max') as HTMLInputElement | null;
-        rangeManualOverride = Boolean(inpRMin?.value.trim() || inpRMax?.value.trim());
+        this.rangeManualOverride = Boolean(inpRMin?.value.trim() || inpRMax?.value.trim());
       })
     );
     (['ad-inp-age-left', 'ad-inp-age-right', 'ad-inp-depth-top', 'ad-inp-depth-bottom'] as const).forEach(
@@ -737,6 +739,7 @@ export class AgeDepthModal {
     const fileInput = modal.querySelector('#ad-file-input') as HTMLInputElement | null;
     modal.querySelector('#ad-btn-center-browse')?.addEventListener('click', () => fileInput?.click());
     modal.querySelector('#ad-btn-replace-image')?.addEventListener('click', () => {
+      this.rangeManualOverride = false;
       const emptyZone = modal.querySelector('#ad-empty-drop-zone') as HTMLElement | null;
       if (emptyZone) emptyZone.style.display = 'flex';
       const canvasEl = modal.querySelector('#ad-inspection-canvas') as HTMLElement | null;
