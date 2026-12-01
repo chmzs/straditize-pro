@@ -230,7 +230,7 @@ class TestMetadataAndLiPDSuite(unittest.TestCase):
         wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes))
         self.assertIn("meta_info", wb.sheetnames)
         self.assertIn("pollen", wb.sheetnames)
-        self.assertIn("age-depth", wb.sheetnames)
+        self.assertIn("age_depth", wb.sheetnames)
         # ensemble sheet 的名字 = 表自己的 name（不再写死 "ensemble_table"）。
         # 断言"契约"而不是某个字面量，产品再改默认表名也不会假红。
         self.assertIn(ensemble_tables[0]["name"], wb.sheetnames)

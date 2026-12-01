@@ -162,7 +162,7 @@ def test_export_tar_and_bundle_zip_with_ensemble_table() -> None:
     assert tar_res.get("success") is True
     tar_bytes = base64.b64decode(tar_res["tar_base64"])
     with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r") as tf:
-        assert "data/ensemble.csv" in tf.getnames()
+        assert "data/age_ensemble.csv" in tf.getnames()
         tar_data_cols = list(pd.read_csv(tf.extractfile("data.csv")).columns)
         assert tar_data_cols == csv_cols
 
@@ -177,6 +177,6 @@ def test_export_tar_and_bundle_zip_with_ensemble_table() -> None:
     assert zip_res.get("success") is True
     zip_bytes = base64.b64decode(zip_res["base64"])
     with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
-        assert "ensemble.csv" in zf.namelist()
+        assert "age_ensemble.csv" in zf.namelist()
         zip_data_cols = list(pd.read_csv(io.BytesIO(zf.read("data.csv"))).columns)
         assert zip_data_cols == csv_cols

@@ -347,7 +347,7 @@ def test_tar_decouples_ensemble_and_restores_column_points_on_load(tmp_path: Pat
     with tarfile.open(pack, "r") as tf:
         names = set(tf.getnames())
         assert "age_depth.csv" in names
-        assert "ensemble.csv" in names
+        assert "age_ensemble.csv" in names
         straditize_json = json.loads(tf.extractfile("straditize.json").read().decode("utf-8"))
         assert "ensemble_tables" not in straditize_json
 
@@ -358,7 +358,7 @@ def test_tar_decouples_ensemble_and_restores_column_points_on_load(tmp_path: Pat
         assert ad_lines[0] == "horizon_id,depth,age,age_lower,age_upper,sed_rate"
         assert ad_lines[1].startswith("H0001,10.0,500.0")
 
-        ens_raw = tf.extractfile("ensemble.csv").read()
+        ens_raw = tf.extractfile("age_ensemble.csv").read()
         assert not ens_raw.startswith(b"\xef\xbb\xbf")
         assert b"\r\n" not in ens_raw
         ens_lines = ens_raw.decode("utf-8").splitlines()

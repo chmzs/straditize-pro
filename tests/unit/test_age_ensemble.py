@@ -177,7 +177,7 @@ class TestAgeEnsemble(unittest.TestCase):
         self.assertEqual(ens["name"], "MyEnsemble")
         self.assertEqual(len(ens["columns"]), 51)
         self.assertEqual(ens["columns"][0], "depth")
-        self.assertEqual(ens["columns"][1], "iter_1")
+        self.assertEqual(ens["columns"][1], "ens_0001")
         self.assertEqual(len(ens["data"]), len(depths))
         self.assertEqual(len(ens["data"][0]), 51)
 

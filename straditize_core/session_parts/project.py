@@ -669,7 +669,7 @@ class ProjectSessionMixin:
                         data_rows.append(parsed_row)
                     parsed["ensemble_tables"] = [
                         {
-                            "name": "AgeModel_Ensemble_1000",
+                            "name": "age_ensemble",
                             "columns": clean_header,
                             "data": data_rows,
                         }
@@ -1915,7 +1915,7 @@ class ProjectSessionMixin:
                 tf.addfile(ti_adc, io.BytesIO(age_depth_csv))
 
             if ensemble_csv:
-                ti_aec = tarfile.TarInfo(name="ensemble.csv")
+                ti_aec = tarfile.TarInfo(name="age_ensemble.csv")
                 ti_aec.size = len(ensemble_csv)
                 ti_aec.mtime = int(time.time())
                 tf.addfile(ti_aec, io.BytesIO(ensemble_csv))
@@ -1942,7 +1942,7 @@ class ProjectSessionMixin:
                 b"straditize.json    - Full vector model\n"
                 b"data.csv           - Calibrated matrix (horizon_id when samples exist, then depth/age; unobserved = NA)\n"
                 b"age_depth.csv      - Age-depth model table (horizon_id, depth, age, age_lower, age_upper, sed_rate)\n"
-                b"ensemble.csv       - Monte Carlo ensemble matrix (horizon_id, depth, ens_0001..)\n"
+                b"age_ensemble.csv   - Monte Carlo ensemble matrix (horizon_id, depth, ens_0001..)\n"
                 b"plot_strat.R       - rioja::strat.plot script (per-column units: % -> scale.percent, others -> own range)\n"
                 b"README.txt         - Documentation\n\n" + CSV_MISSING_NOTICE
             )

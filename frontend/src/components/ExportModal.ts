@@ -274,7 +274,7 @@ export class ExportModal {
                     </label>
                     <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
                       <input type="checkbox" id="chk-export-agedepth" checked />
-                      <span class="wpd-tree-label" style="font-weight: 500;">深度-年代表 (age-depth)</span>
+                      <span class="wpd-tree-label" style="font-weight: 500;">深度-年代表 (age_depth)</span>
                     </label>
                     <label id="lbl-export-ensemble" style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
                       <input type="checkbox" id="chk-export-ensemble" />
@@ -1618,7 +1618,7 @@ export class ExportModal {
       subEnsemble.style.display = chkEnsemble.checked ? 'block' : 'none';
     });
 
-    // 导出多 Sheet XLSX (包含 meta_info, pollen, age-depth, ensemble)
+    // 导出多 Sheet XLSX (包含 meta_info, pollen, age_depth, age_ensemble)
     modal.querySelector('#btn-wpd-download-xlsx')?.addEventListener('click', async () => {
       const chkAgeDepth = (modal.querySelector('#chk-export-agedepth') as HTMLInputElement)?.checked ?? true;
       const chkReadme = (modal.querySelector('#chk-export-readme') as HTMLInputElement)?.checked ?? true;

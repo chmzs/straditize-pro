@@ -1415,9 +1415,9 @@ class AgeDepthModel:
         # Chronological ordering holds by construction; assert it rather than repair it.
         reversal_rate = float((np.diff(sample_matrix, axis=0) < 0).mean())
 
-        columns = ["depth"] + [f"iter_{k}" for k in range(1, int(n_ensembles) + 1)]
+        columns = ["depth"] + [f"ens_{k:04d}" for k in range(1, int(n_ensembles) + 1)]
         rows = [
-            [round(float(d), 2)] + [round(float(v), 2) for v in sample_matrix[i]]
+            [round(float(d), 4)] + [round(float(v), 2) for v in sample_matrix[i]]
             for i, d in enumerate(d_arr)
         ]
 

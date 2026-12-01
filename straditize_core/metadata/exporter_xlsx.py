@@ -438,10 +438,10 @@ def _write_data_sheets(
         pollen_df.to_excel(writer, sheet_name="pollen", index=False)
 
     # ====================================================================
-    # 3. age-depth Sheet (Optional)
+    # 3. age_depth Sheet (Optional)
     # ====================================================================
     if include_meta_sheets and age_depth_df is not None and not age_depth_df.empty:
-        age_depth_df.to_excel(writer, sheet_name="age-depth", index=False)
+        age_depth_df.to_excel(writer, sheet_name="age_depth", index=False)
 
     # ====================================================================
     # 4. ensemble tables (Section 9, Optional)
@@ -449,7 +449,11 @@ def _write_data_sheets(
     if include_meta_sheets and ensemble_tables:
         if len(ensemble_tables) == 1:
             t0 = ensemble_tables[0]
-            sheet_label = str(t0.get("name") or "Age_Uncertainty_U1000")[:31]
+            raw_name = t0.get("name")
+            if raw_name in (None, "", "AgeModel_Ensemble_1000", "Age_Uncertainty_U1000", "Age_Ensemble_1000"):
+                sheet_label = "age_ensemble"
+            else:
+                sheet_label = str(raw_name)[:31]
             df_ens = pd.DataFrame(t0.get("data", []), columns=t0.get("columns"))
             df_ens.to_excel(writer, sheet_name=sheet_label, index=False)
         else:
@@ -490,7 +494,7 @@ def _write_doc_sheets(
             },
             {
                 "Item": "Pollen Matrix Standard",
-                "Description": "Depths in 1st column. In-window gaps = 0.00 (true zero); never-digitized / uncalibrated columns are left EMPTY = no data, not zero.",
+                "Description": "horizon_id in 1st column (when samples exist), depth/age in 2nd column. In-window gaps = 0.00 (true zero); never-digitized / uncalibrated columns are left EMPTY = no data, not zero.",
             },
             {
                 "Item": "LiPD Compatibility",

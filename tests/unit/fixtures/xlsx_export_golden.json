@@ -15,7 +15,7 @@
      "220"
     ]
    ],
-   "age-depth": [
+   "age_depth": [
     [
      "depth_cm",
      "age_cal_bp"
@@ -311,7 +311,7 @@
     ],
     [
      "Pollen Matrix Standard",
-     "Depths in 1st column. In-window gaps = 0.00 (true zero); never-digitized / uncalibrated columns are left EMPTY = no data, not zero."
+     "horizon_id in 1st column (when samples exist), depth/age in 2nd column. In-window gaps = 0.00 (true zero); never-digitized / uncalibrated columns are left EMPTY = no data, not zero."
     ],
     [
      "LiPD Compatibility",
@@ -327,7 +327,7 @@
    "meta_info",
    "pollen",
    "charcoal",
-   "age-depth",
+   "age_depth",
    "Age_Uncertainty",
    "qc_notes",
    "readme"
@@ -362,7 +362,7 @@
      "B": 12.0
     }
    },
-   "age-depth": {
+   "age_depth": {
     "grid": true,
     "header": [
      [

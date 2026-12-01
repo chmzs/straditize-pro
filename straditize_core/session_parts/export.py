@@ -1171,7 +1171,7 @@ class ExportMixin:
             # 每组量纲（用户编辑的源头，见步骤 6「单位」输入）
             "group_units": group_units,
             "age_depth_csv": "data/age_depth.csv" if age_depth_df is not None else None,
-            "ensemble_csv": "data/ensemble.csv" if ensemble_df is not None else None,
+            "age_ensemble_csv": "data/age_ensemble.csv" if ensemble_df is not None else None,
         }
 
         tar_bio = io.BytesIO()
@@ -1272,7 +1272,7 @@ class ExportMixin:
 
             if ensemble_df is not None:
                 ens_bytes = serialize_export_frame(ensemble_df).encode("utf-8")
-                ti_ens = tarfile.TarInfo(name="data/ensemble.csv")
+                ti_ens = tarfile.TarInfo(name="data/age_ensemble.csv")
                 ti_ens.size = len(ens_bytes)
                 ti_ens.mtime = int(time.time())
                 tf.addfile(ti_ens, io.BytesIO(ens_bytes))
@@ -1400,30 +1400,16 @@ class ExportMixin:
                         }
                     )
                 elif getattr(self, "primary_axis", None) == "depth":
-                    pred = age_depth_model.predict_age(depths)
-                    ad_data = {
-                        "depth": depths,
-                        "age_est": pred.get("age_est", []),
-                        "age_lower": pred.get("age_lower", pred.get("age_min", [])),
-                        "age_upper": pred.get("age_upper", pred.get("age_max", [])),
-                    }
-                    if getattr(self, "samples", None) and len(self.samples) == len(depths):
-                        ad_data = {
-                            "horizon_id": [
-                                s.get("horizon_id", f"H{idx + 1:04d}")
-                                for idx, s in enumerate(self.samples)
-                            ],
-                            **ad_data,
-                        }
-                    age_depth_df = pd.DataFrame(ad_data)
+                    age_depth_df = self.get_age_depth_dataframe()
                 if getattr(age_depth_model, "has_envelope", False) and not any(
-                    t.get("name") == "Age_Uncertainty_U1000" for t in ensemble_tables
+                    t.get("name") in ("age_ensemble", "Age_Uncertainty_U1000", "AgeModel_Ensemble_1000", "Age_Ensemble_1000")
+                    for t in ensemble_tables
                 ):
                     try:
                         ens = age_depth_model.generate_age_ensemble(
                             sample_depths=depths,
                             n_ensembles=1000,
-                            name="Age_Uncertainty_U1000",
+                            name="age_ensemble",
                         )
                         if ens and ens.get("data"):
                             ensemble_tables = list(ensemble_tables) + [ens]
@@ -1437,6 +1423,34 @@ class ExportMixin:
             ]
         elif ensemble_tables:
             selected_ensembles = ensemble_tables
+
+        samples = list(getattr(self, "samples", None) or [])
+        if selected_ensembles and samples:
+            horizon_ids = [
+                s.get("horizon_id") or f"H{idx + 1:04d}"
+                for idx, s in enumerate(samples)
+            ]
+            enriched_ensembles: list[dict[str, Any]] = []
+            for t in selected_ensembles:
+                cols = list(t.get("columns") or [])
+                rows = list(t.get("data") or [])
+                if "horizon_id" not in cols and len(rows) == len(horizon_ids):
+                    if rows and isinstance(rows[0], dict):
+                        new_rows = [
+                            {"horizon_id": hid, **r}
+                            for hid, r in zip(horizon_ids, rows)
+                        ]
+                    else:
+                        new_rows = [
+                            [hid] + list(r)
+                            for hid, r in zip(horizon_ids, rows)
+                        ]
+                    enriched_ensembles.append(
+                        {**t, "columns": ["horizon_id", *cols], "data": new_rows}
+                    )
+                else:
+                    enriched_ensembles.append(t)
+            selected_ensembles = enriched_ensembles
 
         xlsx_bytes = export_scientific_xlsx(
             meta_info=paper_meta,
@@ -2823,7 +2837,7 @@ class ExportMixin:
         if age_depth_df is not None:
             readme_lines.append("  age_depth.csv  年代-深度关系与沉积速率（来自模型预测或层位标注）")
         if ensemble_df is not None:
-            readme_lines.append("  ensemble.csv   蒙特卡洛年代集成矩阵（1000 组独立轨迹）")
+            readme_lines.append("  age_ensemble.csv 蒙特卡洛年代集成矩阵（1000 组独立轨迹）")
         readme_lines.extend(
             [
                 "  plot_strat.R   rioja::strat.plot 出图脚本（与本目录的 data.csv 配套）",
@@ -2873,7 +2887,7 @@ class ExportMixin:
             if age_depth_df is not None:
                 bundle.writestr("age_depth.csv", serialize_export_frame(age_depth_df).encode("utf-8"))
             if ensemble_df is not None:
-                bundle.writestr("ensemble.csv", serialize_export_frame(ensemble_df).encode("utf-8"))
+                bundle.writestr("age_ensemble.csv", serialize_export_frame(ensemble_df).encode("utf-8"))
             bundle.writestr("plot_strat.R", "\n".join(script_lines).encode("utf-8"))
             bundle.writestr("README.txt", "\n".join(readme_lines).encode("utf-8"))
             with tempfile.TemporaryDirectory(prefix="straditize-bundle-") as tmp_dir:
