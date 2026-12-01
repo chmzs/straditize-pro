@@ -1,6 +1,7 @@
 import { RpcClient } from './RpcClient';
 import { setGroupCalibMark } from '../components/canvas/groupCalibMarks';
 import { compensationNote, addCompensation } from '../core/compensationNote';
+import { runBatchDigitize } from '../core/batchDigitize';
 import { showConfirmDialog } from '../ui/confirm';
 import { undoStack, refreshUndoButtons, pushSamplesUndo } from '../core/undoRuntime';
 import {
@@ -530,23 +531,60 @@ export function createInspectorCallbacks(
       callbacks.setHudNotice(`已将全部 ${removed.length} 条干扰线撤回为待确认。`);
     },
     onRedigitizeAllColumns: async (resetManual: boolean = false) => {
-      try {
-        const res = await rpcClient.redigitizeAllColumns(resetManual);
-        if (res && res.success) {
-          const freshData = await rpcClient.getDiagramData();
-          for (const freshCol of freshData.columns || []) {
-            const col = canvasComponent.data.columns.find((c) => c.id === freshCol.id);
-            if (col) {
-              col.controlPoints = freshCol.controlPoints || [];
-              if (freshCol.curvePoints && freshCol.curvePoints.length > 0) {
-                col.curvePoints = freshCol.curvePoints;
+      if (resetManual) {
+        try {
+          const res = await rpcClient.redigitizeAllColumns(true);
+          if (res && res.success) {
+            const freshData = await rpcClient.getDiagramData();
+            for (const freshCol of freshData.columns || []) {
+              const col = canvasComponent.data.columns.find((c) => c.id === freshCol.id);
+              if (col) {
+                col.controlPoints = freshCol.controlPoints || [];
+                if (freshCol.curvePoints && freshCol.curvePoints.length > 0) {
+                  col.curvePoints = freshCol.curvePoints;
+                }
               }
             }
+            canvasComponent.requestRender();
+            getSidebar()?.updateData(canvasComponent.data);
+            getInspector()?.updateData(canvasComponent.data);
+            callbacks.setHudNotice(`已重设全部 ${res.columns_count} 列的轮廓线与拐点。`, 4000);
           }
-          canvasComponent.requestRender();
-          getSidebar()?.updateData(canvasComponent.data);
-          getInspector()?.updateData(canvasComponent.data);
-          callbacks.setHudNotice(`已重设全部 ${res.columns_count} 列的轮廓线与拐点。`, 4000);
+        } catch (err) {
+          callbacks.reportBackendFailure('重设所有列轮廓与拐点', err);
+        }
+        return;
+      }
+      const cols = [...canvasComponent.data.columns];
+      if (cols.length === 0) return;
+      try {
+        const summary = await runBatchDigitize({
+          columns: cols,
+          digitizeOne: (tid) => rpcClient.digitizeColumnWithStats(tid),
+          onProgress: (done, total, name) => {
+            callbacks.setHudNotice(`正在数字化第 ${done}/${total} 列：${name}`, 2500);
+          },
+          onColumnDone: () => {
+            canvasComponent.requestRender();
+          },
+        });
+        canvasComponent.requestRender();
+        getSidebar()?.updateData(canvasComponent.data);
+        getInspector()?.updateData(canvasComponent.data);
+        const note = compensationNote({
+          brokenRows: summary.brokenRows,
+          ambiguousRows: summary.ambiguousRows,
+        });
+        if (summary.aborted) {
+          callbacks.setHudNotice(
+            `已中止批量数字化：已完成 ${summary.completed}/${summary.total} 列（已完成的列已保留）。`,
+            5000
+          );
+        } else {
+          callbacks.setHudNotice(
+            `已重设全部 ${summary.completed} 列的轮廓线与拐点。` + note,
+            note ? 6000 : 4000
+          );
         }
       } catch (err) {
         callbacks.reportBackendFailure('重设所有列轮廓与拐点', err);
