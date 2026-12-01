@@ -180,14 +180,30 @@ export class AgeDepthModal {
         try {
           const res = await this.rpcClient.call<any, any>('core.extractGridValues', { depths });
           if (res?.records && Array.isArray(res.records)) {
+            let validCount = 0;
             const vals = res.records.map((r: any) => {
               const v = r[colName];
-              return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+              if (typeof v === 'number' && Number.isFinite(v)) {
+                validCount++;
+                return v;
+              }
+              return 0;
             });
+            if (validCount === 0) {
+              this.tableComp?.setVariableError(
+                colName,
+                '该列尚未完成数字化或 X 刻度标定，无有效数值'
+              );
+              return;
+            }
             this.tableComp?.setVariableValues(colName, depths, vals);
+          } else {
+            this.tableComp?.setVariableError(colName, '后端未返回有效网格数据');
           }
         } catch (err: any) {
-          console.warn('[AgeDepth] Failed to fetch column values for flux:', err);
+          const msg = err?.message || String(err);
+          this.tableComp?.setVariableError(colName, msg);
+          notifyError(`提取 ${colName} 通量数据失败：${msg}`);
         }
       },
     });

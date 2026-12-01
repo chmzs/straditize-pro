@@ -2527,47 +2527,42 @@ class ExportMixin:
                     CALIBRATION_ERROR, "Invalid y_scale slope (cannot be zero)."
                 )
 
-        for d in clean_depths:
-            row_vals = []
+        d_arr = np.asarray(clean_depths, dtype=float)
+        if is_calib:
+            target_pixel_rows = (d_arr - iy) / sy
+        else:
+            target_pixel_rows = d_arr
+
+        # 按列向量化插值与换算（避免 depths × columns 双重循环重复构建/排序 NumPy 数组）
+        col_series: list[list[float | None]] = []
+        n_rows = len(clean_depths)
+        for c_idx, taxon in zip(col_indices, taxa_labels):
+            pts = self.column_points[c_idx]
+            if not pts:
+                # 这一列一个点都没有（控制点合成列里没有控制点的列）：网格上整列
+                # 无读数 → NA。np.interp 对空 points 会抛，也不该拿 0 充数。
+                col_series.append([None] * n_rows)
+                continue
+            p_rows = np.array([p["row"] for p in pts], dtype=float)
+            p_x = np.array([p["x"] for p in pts], dtype=float)
+            sort_idx = np.argsort(p_rows)
+            # 网格采样保持**线性插值 + 端点 clamp**（既有语义，e2e `verify_straditize_pro`
+            # 明确断言「已标定列必须给数」）。这不是本轮的改动点：把它改成「范围外 None」
+            # 会让网格出现空洞，属独立的产品判断，已登记 §9。
+            interp_xs = np.interp(target_pixel_rows, p_rows[sort_idx], p_x[sort_idx])
+            col_def = columns[c_idx] if c_idx < len(columns) else {}
+            scale = resolve_column_scale(self, col_def, c_idx)
+            # 未标定列不出数：与 CSV / TAR / XLSX 同一个入口、同一套策略。
+            col_series.append(read_column_values(scale, interp_xs.tolist(), col_name=taxon))
+
+        for i, d in enumerate(clean_depths):
+            row_vals = [col_series[j][i] for j in range(len(col_indices))]
             # `round(-1e-5, 4)` 得到 `-0.0`，写进 CSV 就是字面量 `-0.0`。
             # 下游 R/Excel/pandas 会把它读成**负深度**（严格校验的读入器直接报错），
             # 而它实际就是 0。加 0.0 把 `-0.0` 规整成 `0.0`。
             row_dict: dict[str, Any] = {"depth": round(d, 4) + 0.0}
-
-            if is_calib:
-                target_pixel_row = (d - iy) / sy
-            else:
-                target_pixel_row = d
-
-            for c_idx, taxon in zip(col_indices, taxa_labels):
-                pts = self.column_points[c_idx]
-                if not pts:
-                    # 这一列一个点都没有（控制点合成列里没有控制点的列）：网格上整列
-                    # 无读数 → NA。np.interp 对空 points 会抛，也不该拿 0 充数。
-                    row_vals.append(None)
-                    row_dict[taxon] = None
-                    continue
-                p_rows = np.array([p["row"] for p in pts], dtype=float)
-                p_x = np.array([p["x"] for p in pts], dtype=float)
-
-                sort_idx = np.argsort(p_rows)
-                # 网格采样保持**线性插值 + 端点 clamp**（既有语义，e2e `verify_straditize_pro`
-                # 明确断言「已标定列必须给数」）。这不是本轮的改动点：把它改成「范围外 None」
-                # 会让网格出现空洞，属独立的产品判断，已登记 §9。
-                interp_x = float(
-                    np.interp(target_pixel_row, p_rows[sort_idx], p_x[sort_idx])
-                )
-
-                col_def = columns[c_idx] if c_idx < len(columns) else {}
-                scale = resolve_column_scale(self, col_def, c_idx)
-                # 未标定列不出数：与 CSV / TAR / XLSX 同一个入口、同一套策略。
-                # `px_to_value` 在 legacy/default 分支会用列宽归一估一个百分比——那是程序
-                # 默认值不是读数；四路出口必须都按同一条判据给 None。
-                val = read_column_values(scale, [interp_x], col_name=taxon)[0]
-
-                row_vals.append(val)
-                row_dict[taxon] = val
-
+            for j, taxon in enumerate(taxa_labels):
+                row_dict[taxon] = row_vals[j]
             matrix.append(row_vals)
             records.append(row_dict)
 

@@ -61,6 +61,7 @@ export class AgeDepthDatingTable {
   private availableColumns: Array<{ id: string; name: string; unit?: string }> = [];
   private selectedVariableCol: string = '';
   private columnValuesCache: Map<string, { depths: number[]; values: number[] }> = new Map();
+  private columnValuesError: Map<string, string> = new Map();
 
   constructor(container: HTMLElement, callbacks: AgeDepthDatingTableCallbacks = {}) {
     this.container = container;
@@ -77,7 +78,14 @@ export class AgeDepthDatingTable {
   }
 
   public setVariableValues(colName: string, depths: number[], values: number[]): void {
+    this.columnValuesError.delete(colName);
     this.columnValuesCache.set(colName, { depths, values });
+    this.renderSedRateProfile();
+  }
+
+  public setVariableError(colName: string, message: string): void {
+    this.columnValuesCache.delete(colName);
+    this.columnValuesError.set(colName, message);
     this.renderSedRateProfile();
   }
 
@@ -553,7 +561,10 @@ export class AgeDepthDatingTable {
     if (summaryEl) {
       const axisName = isAge ? `年代 Age (${aUnit})` : `深度 Depth (${dUnit})`;
       if (isFlux) {
-        if (!varCache) {
+        const varErr = this.columnValuesError.get(varName);
+        if (varErr) {
+          summaryEl.textContent = `无法计算通量 (${varName}): ${varErr}`;
+        } else if (!varCache) {
           summaryEl.textContent = `正在提取 ${varName} 数值以计算通量... ｜ 坐标轴: ${axisName}`;
         } else {
           summaryEl.textContent = `平均通量: ${roundNum(avgVal, 4)} ${fluxUnit} ｜ 范围: ${roundNum(minVal, 4)} ~ ${roundNum(maxVal, 4)} ｜ 变量: ${varName}`;
