@@ -491,7 +491,7 @@ digitize 用 ink & ~grid_line_mask & roi_mask
   - **geometry**（承载工具）：整条横/竖线，可增删改、可复用；
   - **笔迹**（修补工具）：只处理 geometry 漏标/误标的**局部像元**，不画线。
   笔迹以折线 `{id, mode: 'erase'|'restore', radius, points}` 落库而非位图，
-  随 `straditize.json` 的顶层 `line_strokes` 持久化（`straditize.getDiagramData` 平铺下发）。
+  随 `stradpro.json` 的顶层 `line_strokes` 持久化（`straditize.getDiagramData` 平铺下发）。
   写成折线而非位图是为了**可重放**：改 ROI、改几何后掩膜会变，笔迹按新尺寸重新栅格化。
   提交方式是**全量覆盖**：前端把当前全部笔迹交给 `algorithm.applyLineRemoval` 的 `strokes`，
   后端不做增量合并——增量语义在多入口（画布涂抹 / 侧栏清空 / 撤销）下必然分叉。
@@ -594,7 +594,7 @@ digitize 用 ink & ~grid_line_mask & roi_mask
     配套两处：导出面板 `btn-wpd-refresh` 手动刷新 + 打开期间由 `onDataChange` 触发
     `refreshOpenExportModal()`，否则面板开着看不到新数。
 22. **项目名称全流程单一事实源与标准化导出命名规范**：
-    - **全链路贯穿**：顶栏（Toolbar）与导出面板（ExportModal）的项目名称输入框双向同步内存与 `project.setName` RPC；工程包内部 `straditize.json` 持久化 `project_name`；导入工程自动解析前缀恢复工程名，杜绝退化为 `original.png` 等泛称。
+    - **全链路贯穿**：顶栏（Toolbar）与导出面板（ExportModal）的项目名称输入框双向同步内存与 `project.setName` RPC；工程包内部 `stradpro.json` 持久化 `project_name`；导入工程自动解析前缀恢复工程名，杜绝退化为 `original.png` 等泛称。
     - **标准化文件命名公式**：
       $$\mathbf{\{project\_name\}\_stradpro\_\{suffix\}\_\{YYYYMMDD\_HHmm\}.\{ext\}}$$
     - **类型后缀与扩展名规格表**：
@@ -629,7 +629,7 @@ digitize 用 ink & ~grid_line_mask & roi_mask
     - 全表无夸大列时不画外线，彻底清剿“全表无差别兜底画 5x”的场景 B 双轨逻辑，保障出图简洁、严谨、不飞跨邻列。
 30. **层位 ID 统一为 4 位前缀补零格式 `H0001`**：
     - 全系统共识层位与样品主键一律采用 `f"H{idx + 1:04d}"`（如 `H0001`, `H0002`...）；
-    - 消除纯文本排序歧义（确保字典序恒等于数值深度序），作为 `data.csv`（有 `samples` 时首列）、`age_depth.csv` 与 `ensemble.csv` 之间的**唯一物理连接键（Join Key）**；
+    - 消除纯文本排序歧义（确保字典序恒等于数值深度序），作为 `data.csv`（有 `samples` 时首列）、`age_depth.csv` 与 `age_ensemble.csv` 之间的**唯一物理连接键（Join Key）**；
     - R 绘图脚本（`plot_strat.R`、`strat_plot.py`、`plotting.py`）默认识别并剔除首列 `horizon_id`，确保 `rioja::strat.plot` 仅接收物理 Y 轴与属种列；
     - 老工程载入自动补齐，向后兼容不丢数据，严禁无前缀散列或变宽编号。
 31. **全仓量纲严格对齐：深度统一为 `cm`、年代统一为 `cal yrBP`**：
@@ -639,10 +639,10 @@ digitize 用 ink & ~grid_line_mask & roi_mask
 32. **年代置信边界统一命名为 `age_lower` / `age_upper`**：
     - 消除带有老/新与大/小二义性的 `age_min` / `age_max`，数据层与 UI 层同步推进重构为 `age_lower` / `age_upper`（及对应像素坐标 `x_lower` / `x_upper`）；
     - 贝叶斯年代图谱红线为**后验均值（Mean）**而非中位数（Median），严格对齐 rbacon 引擎规范（`mn.col="red"`）。
-33. **主数据与年代衍生数据分离，集合矩阵禁止嵌入工程 `.tar` 的 `straditize.json`**：
+33. **主数据与年代衍生数据分离，集合矩阵禁止嵌入工程 `.tar` 的 `stradpro.json`**：
     - 主图提取数据（`data.csv`）在存在样品层位时首列为 `horizon_id`，其后为物理 Y 轴（`depth` 或 `age`）与属种列，绝不掺杂 `age_est` / `age_lower` / `age_upper` / `sed_rate` 等年代模型衍生列；
     - 年代-深度关系表放入 `age_depth.csv`（`horizon_id,depth,age,age_lower,age_upper,sed_rate`）；
-    - 蒙特卡洛集合矩阵（`ensemble.csv`，列为 `horizon_id,depth,ens_0001,...`）作为独立 CSV 成员存入 `.tar` 工程包，**严禁平铺嵌入 `.tar` 内的 `straditize.json`**；加载 `.tar` 时从 `ensemble.csv` 自动回填 `ensemble_tables`，并从 `control_points` 自动恢复 `column_points`，确保载入即用。
+    - 蒙特卡洛集合矩阵（`age_ensemble.csv`，列为 `horizon_id,depth,ens_0001,...`）作为独立 CSV 成员存入 `.tar` 工程包，**严禁平铺嵌入 `.tar` 内的 `stradpro.json`**；加载 `.tar` 时从 `age_ensemble.csv` 自动回填 `ensemble_tables`，并从 `control_points` 自动恢复 `column_points`，确保载入即用。
 34. **出图属种严格防污染与 R 脚本形参 `ylabel` 洁净性**：
     - 本地出图（`plot.render`）与导出 R 脚本（`plot_strat.R`）严格过滤 `horizon_id`、`age_lower`、`age_upper`、`depth_est` 等非属种列，禁止年代与层位主键混入花粉属种；
     - `rioja::strat.plot` 接口形参必须使用 `ylabel`（杜绝 `ylab` 导致多形参模糊匹配报错）；未显式自定义标签时由 rioja 自然读取首列名（`depth` 或 `age`），禁止在脚本内生成硬编码字面量。
@@ -699,7 +699,7 @@ digitize 用 ink & ~grid_line_mask & roi_mask
 2. **设计理由**：
    - **排序确定性**：彻底避免变长命名（如 `H1`, `H10`, `H2`）在纯文本环境、操作系统目录、Excel、Pandas 及 R `data.frame` 中的字典序混乱；4 位编码确保字典序与沉积深度物理顺序恒定一致；
    - **高分辨率容纳度**：单孔支持高达 9999 个样品，完全覆盖厘米级甚至毫米级树轮/纹泥级超高分辨率科研钻孔；
-   - **跨表共识纽带**：`horizon_id` 充当主图提取表（`data.csv`）、年代模型表（`age_depth.csv`）与蒙特卡洛集合矩阵（`ensemble.csv`）之间的**唯一物理连接键（Join Key）**。
+   - **跨表共识纽带**：`horizon_id` 充当主图提取表（`data.csv`）、年代模型表（`age_depth.csv`）与蒙特卡洛集合矩阵（`age_ensemble.csv`）之间的**唯一物理连接键（Join Key）**。
 3. **兼容与持久化**：
    - Step 7 采样层位排序后即刻分配 `horizon_id`；
    - 载入缺失 `horizon_id` 的老工程文件时，在反序列化阶段自动根据深度排序回补 4 位定长主键，杜绝运行时空指针。
@@ -744,7 +744,7 @@ digitize 用 ink & ~grid_line_mask & roi_mask
    - 用户与科研人员通过 `horizon_id` 将主表与年代表执行 1:1 关系型自然 Join。
 3. **蒙特卡洛集合矩阵（`age_ensemble.csv`）独立分流**：
    - 标准化列结构为：`horizon_id,depth,ens_0001,ens_0002,...`；
-   - 在 `.tar` 工程归档与导出包中以 `age_ensemble.csv` 独立成员存储，**严禁将 `ensemble_tables` 写入 `.tar` 内的 `straditize.json`**，防止工程 JSON 体积膨胀；
+   - 在 `.tar` 工程归档与导出包中以 `age_ensemble.csv` 独立成员存储，**严禁将 `ensemble_tables` 写入 `.tar` 内的 `stradpro.json`**，防止工程 JSON 体积膨胀；
    - `project_load` 载入 `.tar` 时自动从 `age_ensemble.csv`恢复 `ensemble_tables`，并自动从 `control_points` 回填 `column_points`，确保加载工程后无需手动点击重新提取即可直接计算网格与通量。
 
 ### 11.5 地层出图与 R 脚本包联动规范（Rioja & R Script Pipeline）
