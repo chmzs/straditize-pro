@@ -725,11 +725,11 @@ export class AgeDepthCanvas {
       });
     }
 
-    // 2. 置信区间下界 (kind: 'lower')
+    // 2. 置信区间下界 (kind: 'lower')：按 RDP 几何拐点采样
     const lowerXs = px.x_lower || px.x_min;
+    const envMaxSpan = Math.max(50, Math.floor(px.y.length / 6));
     if (lowerXs && lowerXs.length === px.y.length) {
-      const minStep = Math.max(1, Math.floor(px.y.length / 12));
-      for (let i = 0; i < px.y.length; i += minStep) {
+      for (const i of this.rdpVerticalIndices(px.y, lowerXs, 0.85, envMaxSpan)) {
         this.controlPoints.push({
           id: `cp_lower_${i}`,
           x: lowerXs[i],
@@ -737,35 +737,16 @@ export class AgeDepthCanvas {
           kind: 'lower',
         });
       }
-      if ((px.y.length - 1) % minStep !== 0) {
-        const lastIdx = px.y.length - 1;
-        this.controlPoints.push({
-          id: `cp_lower_${lastIdx}`,
-          x: lowerXs[lastIdx],
-          y: px.y[lastIdx],
-          kind: 'lower',
-        });
-      }
     }
 
-    // 3. 置信区间上界 (kind: 'upper')
+    // 3. 置信区间上界 (kind: 'upper')：按 RDP 几何拐点采样
     const upperXs = px.x_upper || px.x_max;
     if (upperXs && upperXs.length === px.y.length) {
-      const maxStep = Math.max(1, Math.floor(px.y.length / 12));
-      for (let i = 0; i < px.y.length; i += maxStep) {
+      for (const i of this.rdpVerticalIndices(px.y, upperXs, 0.85, envMaxSpan)) {
         this.controlPoints.push({
           id: `cp_upper_${i}`,
           x: upperXs[i],
           y: px.y[i],
-          kind: 'upper',
-        });
-      }
-      if ((px.y.length - 1) % maxStep !== 0) {
-        const lastIdx = px.y.length - 1;
-        this.controlPoints.push({
-          id: `cp_upper_${lastIdx}`,
-          x: upperXs[lastIdx],
-          y: px.y[lastIdx],
           kind: 'upper',
         });
       }

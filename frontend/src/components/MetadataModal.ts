@@ -445,7 +445,7 @@ export class MetadataModal {
                 </div>
                 <div class="form-group" style="margin: 0;">
                   <label style="font-size: 10.5px; color: var(--text-muted);">数字化日期 (Digitization Date):</label>
-                  <input type="text" id="meta-tech-digitization-date" value="${this.metadata.technical.digitization_date || ''}" placeholder="如 2026-09-29" style="width: 100%; font-size: 11px;" />
+                  <input type="text" id="meta-tech-digitization-date" value="${this.metadata.technical.digitization_date || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`}" placeholder="如 2026-09-29" style="width: 100%; font-size: 11px;" />
                 </div>
               </div>
               <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
