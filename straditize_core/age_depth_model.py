@@ -2083,6 +2083,7 @@ def run_local_bacon(
         dr_std = float(d_std) if d_std is not None else 0.0
 
         r_code = f"""
+grDevices::pdf(NULL)
 suppressPackageStartupMessages(library(rbacon))
 coredir <- "{str(cores_dir).replace(chr(92), "/")}"
 core_name <- "{core_name}"
@@ -2143,7 +2144,12 @@ tryCatch({{
         try:
             cmd = [rscript_path, str(r_script_path)]
             proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=30.0, check=False
+                cmd,
+                cwd=tmp_dir,
+                capture_output=True,
+                text=True,
+                timeout=30.0,
+                check=False,
             )
             if out_tsv_path.is_file():
                 depths, ages, age_lower, age_upper = [], [], [], []
