@@ -162,4 +162,4 @@ class TestRealBenchmark:
         assert abs(sug["xMin"] - 112) <= 3, f"左界 {sug['xMin']}，真值 112"
         assert sug["xMax"] >= 1055 - 3, f"右界 {sug['xMax']} 裁掉了数据（真值 1055）"
         assert abs(sug["yMin"] - 93) <= 3, f"上沿 {sug['yMin']}，真值 93"
-        assert abs(sug["yMax"] - 568) <= 3, f"下沿 {sug['yMax']}，真值 568"
+        assert abs(sug["yMax"] - 564) <= 3, f"下沿 {sug['yMax']}，真值 564"

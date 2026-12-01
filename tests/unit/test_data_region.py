@@ -20,12 +20,12 @@ from straditize_core.session import StraditizeSession
 
 FIGURES = Path(__file__).resolve().parent.parent / "data/figures/riojaplot"
 
-# (文件名, 数据区上沿, 下沿) —— 真值来自填充色分段，与轴线检测互验
+# (文件名, 数据区上沿, 下沿) —— 真值来自填充色分段，不含底端 2px X 轴基线（566–567）
 BENCHMARKS = [
-    ("pollen_area_riojaplot.png", 93, 568),
-    ("pollen_bars_riojaplot.png", 82, 568),
-    ("pollen_curves_riojaplot.png", 82, 568),
-    ("diatom_area_riojaplot.png", 78, 568),
+    ("pollen_area_riojaplot.png", 93, 564),
+    ("pollen_bars_riojaplot.png", 82, 564),
+    ("pollen_curves_riojaplot.png", 82, 564),
+    ("diatom_area_riojaplot.png", 78, 564),
 ]
 
 
@@ -49,8 +49,36 @@ def test_vertical_span_matches_axis_spine(
 
 
 def test_beginner_roi_unchanged() -> None:
-    """内置范例的自动数据区不得因本次改动漂移（零回归）。"""
+    """内置范例的自动数据区稳定落在曲线数据段（不含上下外框横线）。"""
     session = StraditizeSession()
     roi = session.load_image(sample_key="beginner")["suggested_roi"]
     assert (round(roi["xMin"]), round(roi["xMax"])) == (258, 1803)
-    assert (round(roi["yMin"]), round(roi["yMax"])) == (375, 1666)
+    assert (round(roi["yMin"]), round(roi["yMax"])) == (404, 1648)
+
+
+def test_axis_spine_excludes_outer_frame_and_resists_short_branches_6() -> None:
+    """#6: 顶底外框横线被留白隔开时不得圈入；短枝状图列不得拉低参考长度导致退化。"""
+    import numpy as np
+    from PIL import Image
+
+    w, h = 400, 300
+    arr = np.full((h, w), 255, dtype=np.uint8)
+    # 顶底外框横线（距数据区各有 8px 留白，模拟 Zhou2024 / Han2026）
+    arr[25:28, 40:360] = 0
+    arr[272:275, 40:360] = 0
+    # 5 条主面板竖直轴线 + 右侧 5px 填充（数据区 y=[36, 264)）
+    for x in (60, 120, 180, 240, 300):
+        arr[36:264, x : x + 6] = 0
+    # 左侧/右侧若干较短竖线（100px < 0.45*300=135px，模拟枝状图/分带线）
+    for x in range(320, 360, 4):
+        arr[100:200, x] = 0
+
+    session = StraditizeSession()
+    session._image = Image.fromarray(arr, mode="L")
+    session.image = session._image
+    session.width, session.height = w, h
+
+    roi = session.suggest_data_region()
+    assert roi["method"] == "axis_spine"
+    assert roi["yMin"] == 36.0
+    assert roi["yMax"] == 264.0

@@ -242,7 +242,26 @@ class QaMixin:
             c_name = col.get("name") or col.get("species") or f"col{c_idx + 1:02d}"
 
             scale = resolve_column_scale(self, col, c_idx)
-            declared_max = scale.declared_max
+            right_raw = col.get("endX", col.get("end"))
+            if scale.source == "group_slope":
+                # group_slope 的 val1 存的是每 1px 斜率（见 xscale._scale_from_group_slope），
+                # 不能拿它当列上限（否则 0.8%/px 会把所有 >0.8% 的列误判为「超刻度」）；
+                # 按列右缘 endX 换算该列满量程上限（含 exaggeration_mult）。
+                if right_raw is not None and float(right_raw) > float(scale.abs_px0):
+                    declared_max = float(
+                        scale.px_to_value(
+                            float(right_raw),
+                            baseline_px=float(scale.abs_px0),
+                            strict=False,
+                            apply_exaggeration=True,
+                            col_name=c_name,
+                            ndigits=None,
+                        )
+                    )
+                else:
+                    declared_max = 0.0
+            else:
+                declared_max = scale.declared_max
 
             # Pixel mapping
             pts = (

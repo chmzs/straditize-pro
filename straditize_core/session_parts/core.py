@@ -543,23 +543,39 @@ class CoreMixin:
             if starts.size:
                 ends = np.flatnonzero(edges == -1)
                 longest[x] = int((ends - starts).max())
-        axis_cols = np.flatnonzero(longest >= max(30, int(0.3 * height)))
+        axis_cols = np.flatnonzero(longest >= max(30, int(0.45 * height)))
+        if axis_cols.size < 3:
+            axis_cols = np.flatnonzero(longest >= max(30, int(0.3 * height)))
         if axis_cols.size < 3:
             return None
-        # 只保留「run 长度接近同组中位数」的列：面板轴线长度都等于数据区高度，
-        # 而页面边框/表格竖线贯穿整图、Y 轴引线只覆盖局部——它们会被这一步筛掉。
+        # 只保留「run 长度接近同组高分位数（p90）」的列：
+        # 面板轴线与全高填充列长度一致，而较短的枝状图/分带线（如 Han2026）会把
+        # median_run 拉低，进而选错 core_cols 导致退化到 ink_density（#6）。
         runs = longest[axis_cols].astype(float)
-        median_run = float(np.median(runs))
-        core_cols = axis_cols[(runs >= 0.9 * median_run) & (runs <= 1.1 * median_run)]
+        ref_run = float(np.percentile(runs, 90))
+        core_cols = axis_cols[(runs >= 0.9 * ref_run) & (runs <= 1.1 * ref_run)]
+        if core_cols.size < 3:
+            median_run = float(np.median(runs))
+            core_cols = axis_cols[
+                (runs >= 0.9 * median_run) & (runs <= 1.1 * median_run)
+            ]
         if core_cols.size < 3:
             return None
-        # 纵向：**这些轴线同时都落墨**的行。标题区里轴线还没开始、轴标签区已经结束，
-        # 所以这一条同时给出数据区的上沿与下沿，不依赖墨迹密度。
+        # 纵向：取 core_cols 共同落墨（row_frac >= 0.65）的**最长连续纵向段**。
+        # 用最长连续段而非 rows.min()/max()，可自动剔除与数据区之间隔着留白的
+        # 顶框外沿与底端 X 轴水平基线（#6：Zhou2024 顶底各少多圈 13/16px，
+        # riojaplot 剔除底端 2px X 轴线）。
         row_frac = mask[:, core_cols].mean(axis=1)
-        rows = np.flatnonzero(row_frac >= 0.8)
-        if rows.size < 0.1 * height:
+        active = row_frac >= 0.65
+        row_edges = np.diff(np.concatenate((pad, active.view(np.int8), pad)))
+        seg_starts = np.flatnonzero(row_edges == 1)
+        seg_ends = np.flatnonzero(row_edges == -1)
+        if not seg_starts.size:
             return None
-        y_min, y_max = int(rows.min()), int(rows.max())
+        best = int(np.argmax(seg_ends - seg_starts))
+        y_min, y_max = int(seg_starts[best]), int(seg_ends[best]) - 1
+        if y_max - y_min + 1 < 0.1 * height:
+            return None
 
         # 横向用数据区内墨迹的包围盒（宁宽不窄：宽了用户能裁，窄了直接丢数据）。
         # 精确的左右界（排除 Age 轴文字区、右侧聚类树/图例）留给分列阶段识别空列，

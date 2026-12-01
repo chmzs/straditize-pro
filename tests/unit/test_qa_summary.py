@@ -349,3 +349,54 @@ def test_qa_ignores_uncalibrated_columns_and_matches_export_csv_272() -> None:
     assert qa_three["shortfall"]["mean"] == round(
         statistics.fmean([max(0.0, 100.0 - s) for s in non_empty]), 1
     )
+
+
+def test_qa_group_slope_declared_max_uses_column_span() -> None:
+    """group_slope 模式下 declared_max 应取列右缘满量程上限，而非 1px 斜率。"""
+    session = StraditizeSession()
+    roi_res = session.roi_create(name="pollen", composition=True)
+    roi_id = roi_res["roi"]["id"]
+    grp_id = "grp_1"
+    session.rois[0]["x_groups"] = [
+        {
+            "id": grp_id,
+            "name": "默认组",
+            "unit": "%",
+            "plot_type": "area",
+            "scale_type": "linear",
+            "axis_stroke_px": 1,
+            "value_per_px": 0.8045977,
+        }
+    ]
+    session.columns = [
+        {
+            "col_index": 0,
+            "name": "Betula",
+            "roi_id": roi_id,
+            "x_group_id": grp_id,
+            "startX": 112.0,
+            "endX": 213.0,
+        },
+        {
+            "col_index": 1,
+            "name": "Ulmus",
+            "roi_id": roi_id,
+            "x_group_id": grp_id,
+            "startX": 332.0,
+            "endX": 345.0,
+        },
+    ]
+    # Betula 0点=113, 宽度100px -> 上限 80.5; 峰值 73.3 (x=204.1) 不超刻度
+    # Ulmus  0点=333, 宽度12px  -> 上限 9.7;  峰值 12.1 (x=348.0, 越出列右缘) 超刻度
+    session.column_points = {
+        0: [{"row": 100, "x": 204.1}],
+        1: [{"row": 100, "x": 348.0}],
+    }
+    session.samples = [{"row_px": 100, "depth": 1.0, "source": "manual"}]
+
+    qa_res = session.qa_summarize(roi_id=roi_id)
+    by_name = {c["name"]: c for c in qa_res["per_column_max"]}
+    assert by_name["Betula"]["declared_max"] == pytest.approx(80.5, abs=0.1)
+    assert by_name["Betula"]["over"] is False
+    assert by_name["Ulmus"]["declared_max"] == pytest.approx(9.7, abs=0.1)
+    assert by_name["Ulmus"]["over"] is True
