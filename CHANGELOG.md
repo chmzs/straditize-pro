@@ -1,5 +1,35 @@
 # 变更记录（CHANGELOG）
 
+## [2.4.0] - 2026-12-02
+
+### 🔧 破坏性变更 (Breaking)
+- **数据三表物理完全解耦与命名统一**：
+  - 主数据矩阵（`data.csv`）与导出预览表始终以 4 位定长 `horizon_id`（`H0001..H9999`）为首列主键、次列为物理 Y 轴（`depth` 或 `age`），彻底剥离年代衍生列（`age_est` / `age_lower` / `age_upper` / `sed_rate`）。
+  - 年代-深度表统一为 `age_depth.csv`（禁止连字符 `age-depth`），列结构固定为 `horizon_id,depth,age,age_lower,age_upper,sed_rate`。
+  - 蒙特卡洛集合矩阵统一为 `age_ensemble.csv`（`.tar` / `.zip`）与 `age_ensemble` sheet（`.xlsx`），列名统一为 `horizon_id,depth,ens_0001,ens_0002,...`，`depth` 保留 4 位小数与主表精确 Join；严禁将 `ensemble_tables` 写入工程 JSON。
+- **工程归档主向量文件更名为 `stradpro.json`**：`.tar` / `.zip` 工程包内的核心向量模型文件由 `straditize.json` 统一更名为 `stradpro.json`，并同步更新前端工程校验、后端读写与全部文档规范。
+
+### ✨ 新增功能 (Added)
+- **年代深度模型 RDP 分段线性拐点与区间继承**：
+  - 中值曲线与 95% 置信包络改用 Ramer-Douglas-Peucker（RDP）提取真实几何拐点并生成可控手柄；
+  - 自动继承主图深度标定区间（支持 `rangeManualOverride` 保护），新增顶栏「更换图像」按钮（支持替换底图并重置区间覆写标记）。
+- **完整 RPC 接口全量索引**：`docs/JSON_RPC_SPECIFICATION.md` 新增 §4B，1:1 对齐 `protocol.ALL_RPC_METHODS` 全部 116 个后端接口。
+
+### ⚡ 体验与优化 (Changed)
+- **通量计算与网格提取向量化**：`extract_grid_values` 改用向量化实现，通量计算异常不再静默吞掉而是显式报错；`digitization_date` 默认值自动设为当天日期。
+- **界面规范统一与过时项清理**：
+  - 浏览器标签页标题移除硬编码版本号（`Straditize Pro - ...`），`exporter_xlsx.py` `readme` sheet 移除硬编码 `v2.0` 与过时首列描述；
+  - 年代深度弹窗移除与三表解耦冲突的「导出速率列（写入花粉数据集）」过时区块，「更换图像」按钮统一为 `ui-btn--secondary ui-btn--xs` 并对齐顶栏垂直居中。
+- **工程文档体系治理**：清理 68 个一次性诊断/归档文档与临时截图，`docs/ARCHITECTURE.md` 移除已归档至 `legacy` 分支的 `straditize/` 目录项并同步 `assets/tutorials/`、统一桌面模式与 `axis_stroke_px` 规则。
+
+### 🐛 问题修复 (Fixed)
+- **修复等距网格提取字段读取错误**：`core.extractGridValues` 前端读取 `res.data`（原误读不存在的 `res.records`）。
+- **修复 `.xlsx` 多表导出漂移**：`export_multi_xlsx` 的 `age_depth` sheet 改用 `get_age_depth_dataframe()` 补齐 `age` 与 `sed_rate`，`age_ensemble` sheet 自动补齐 `horizon_id` 首列。
+- **修复 `.tar` 载入恢复**：`project_load` 载入 `.tar` 时自动从 `age_ensemble.csv` 恢复 `ensemble_tables` 并从 `control_points` 回填 `column_points`。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- **全量门禁 100% 通过**：`pixi run test`（1238 passed, 5 skipped, 80 subtests passed）、`pixi run lint`（ruff + consistency_check + check_rpc_spec_drift + check_tracked_ignored）、`npm --prefix frontend run build`、`npm --prefix frontend test` 及 `pixi run test-contract`（6 passed）全部通过。
+
 ## [2.3.0] - 2026-12-01
 
 ### 🔧 破坏性变更 (Breaking)
