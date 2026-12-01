@@ -138,6 +138,38 @@ def build_age_depth_frame(
 class AgeDepthSessionMixin:
     """Age-depth model diagram loading, calibration, extraction, and Bacon modeling."""
 
+    def age_depth_model_summary(self) -> dict[str, Any]:
+        """Return lightweight presence & range summary of the active age-depth model (#266)."""
+        model = getattr(self, "age_depth_model", None)
+        if model is None:
+            return {
+                "present": False,
+                "n_points": 0,
+                "depth_range": None,
+                "age_range": None,
+            }
+        depths = getattr(model, "depths", None)
+        ages = getattr(model, "ages", None)
+        n_points = int(len(depths)) if depths is not None else 0
+        depth_range = (
+            [float(min(depths)), float(max(depths))]
+            if depths is not None and len(depths) > 0
+            else None
+        )
+        age_range = (
+            [float(min(ages)), float(max(ages))]
+            if ages is not None and len(ages) > 0
+            else None
+        )
+        return {
+            "present": True,
+            "n_points": n_points,
+            "depth_range": depth_range,
+            "age_range": age_range,
+            "depth_unit": str(getattr(model, "depth_unit", "cm")),
+            "age_unit": str(getattr(model, "age_unit", "cal yrBP")),
+        }
+
     def _attach_horizon_ids(self, mapped_samples: dict[str, Any] | None) -> None:
         """Attach standardized 4-digit horizon_id (H0001, H0002, ...) to mapped_samples."""
         if not mapped_samples or not mapped_samples.get("depths"):

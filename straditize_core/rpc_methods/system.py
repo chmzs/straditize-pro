@@ -120,6 +120,7 @@ def register(dispatcher: Any, session: Any) -> None:
             "taxa": session.taxa_names,
             "has_depth_grid": len(session.depth_grid) > 0,
             "depth_grid_count": len(session.depth_grid),
+            "age_depth_model": session.age_depth_model_summary(),
         }
 
     dispatcher.register_method("core.getStatus", get_status)

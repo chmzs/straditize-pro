@@ -1020,6 +1020,7 @@ class ExportMixin:
             "rowset": self._rowset_report(
                 dataset_key or None, self._rowset_rows_estimate(dataset_key or None)
             ),
+            "age_depth_model": self.age_depth_model_summary(),
         }
 
     def _roi_column_units(self) -> dict[str, dict[str, str]]:

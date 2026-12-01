@@ -444,13 +444,13 @@ STRADITIZE_ZERO_PORT=22960 pixi run python support/serve_zero_backend.py
 并发/时序类缺陷、导出归档内容正确性。共同点是：要么缺一条可证伪的观测，
 要么已被既有回归用例覆盖，硬塞进来只会制造无法归因的红灯。
 
-### 10.5 PR 只跑「最近失败 seed 清单」
+### 10.5 手动探索与「最近失败 seed 清单」
 
-全量随机探索不适合每次 PR 都跑（慢且噪声大）。CI / PR 只重放**已知会失败的 seed**：
+全量随机探索不适合每次 PR 都跑（慢且噪声大）。本目录定位为**手动探索 lane（未接入 `ci.yml`）**，重放只跑**已知会失败的 seed**：
 
 - 清单文件：`frontend/e2e/discovery/known-failures.json`，初始为空数组 `[]`。
 - 探索器每次运行结束会**自动维护**它：失败的 seed 加入、通过的 seed 移除。
-- PR 侧命令：`npm --prefix frontend run discovery:replay`（等价于只跑清单里的 seed）。
+- 手动重放命令：`npm --prefix frontend run discovery:replay`（等价于只跑清单里的 seed）。
 - 清单为空 ⇒ 直接退出，不启动浏览器。
 - 修好某个 seed 后，重放通过会把该 seed 自动移出清单——**清单必须能自己变短**，
   否则它会退化成一份没人清理的忽略列表。

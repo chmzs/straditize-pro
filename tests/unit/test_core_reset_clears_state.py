@@ -93,3 +93,40 @@ def test_reset_clears_depth_calibration_and_axis_semantics() -> None:
     assert session.depth_calib is None
     assert session.depth_unit == "cm", "轴标签要回到默认，不能把上一张图的 ka 留着"
     assert session.primary_axis == "depth", "轴语义必须回默认，否则新图会被当年龄轴解读"
+
+
+def test_get_status_and_readiness_expose_age_depth_model_266() -> None:
+    """#266: core.getStatus 与 export.getReadiness 应暴露 age_depth_model 存在性与范围。"""
+    import numpy as np
+
+    from straditize_core.age_depth import AgeDepthModel
+
+    session, methods = _fresh_with_reset()
+    empty_status = methods["core.getStatus"]()
+    assert empty_status["age_depth_model"] == {
+        "present": False,
+        "n_points": 0,
+        "depth_range": None,
+        "age_range": None,
+    }
+    assert session.get_export_readiness()["age_depth_model"]["present"] is False
+
+    session.age_depth_model = AgeDepthModel(
+        depths=np.array([10.0, 30.0, 50.0]),
+        ages=np.array([1000.0, 3000.0, 5000.0]),
+        depth_unit="cm",
+        age_unit="cal yrBP",
+    )
+    loaded_status = methods["core.getStatus"]()
+    assert loaded_status["age_depth_model"] == {
+        "present": True,
+        "n_points": 3,
+        "depth_range": [10.0, 50.0],
+        "age_range": [1000.0, 5000.0],
+        "depth_unit": "cm",
+        "age_unit": "cal yrBP",
+    }
+    assert session.get_export_readiness()["age_depth_model"]["present"] is True
+
+    methods["core.reset"]()
+    assert methods["core.getStatus"]()["age_depth_model"]["present"] is False
