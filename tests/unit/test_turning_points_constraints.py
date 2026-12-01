@@ -302,3 +302,19 @@ def test_baseline_ripple_prominence_floor_suppression():
     else:
         # 在 epsilon=2.0 垂直误差容差下，2.0px 抖动在直线 [0, 39] 误差范围内，无需作为控制点
         assert 15.0 not in rows_new
+
+
+def test_prune_axis_pileups_scales_linearly_277():
+    """#277：2000 个高密度锯齿点的去堆叠必须在亚秒级完成，且重构 P95 误差 <= 2.0px。"""
+    import time
+
+    n = 2000
+    rows = np.arange(n, dtype=float)
+    # 模拟周期性锯齿与贴轴平段（高密度 pileup）
+    vals = np.where((np.arange(n) % 6) < 2, 1.0, 15.0)
+    t0 = time.perf_counter()
+    out_r, out_v = prune_axis_pileups(rows, vals)
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 1.0, f"prune_axis_pileups 耗时过高: {elapsed:.3f}s"
+    err = np.abs(np.interp(rows, out_r, out_v) - vals)
+    assert float(np.percentile(err, 95)) <= 2.0 + 1e-9

@@ -187,18 +187,18 @@ def count_axis_pileups(
     """
     rows = np.asarray(rows, dtype=float)
     values = np.asarray(values, dtype=float)
-    keep = list(keep)
-    last = len(rows) - 1
-    total = 0
-    for left, right in pairwise(keep):
-        if rows[right] - rows[left] >= min_gap:
-            continue
-        if abs(values[right] - values[left]) > min_value_gap + 1e-6:
-            continue
-        if exclude_endpoint_pairs and (left in (0, last) or right in (0, last)):
-            continue
-        total += 1
-    return total
+    keep_arr = np.asarray(list(keep), dtype=int)
+    if len(keep_arr) < 2:
+        return 0
+    left = keep_arr[:-1]
+    right = keep_arr[1:]
+    mask = (rows[right] - rows[left] < min_gap) & (
+        np.abs(values[right] - values[left]) <= min_value_gap + 1e-6
+    )
+    if exclude_endpoint_pairs:
+        last = len(rows) - 1
+        mask &= (left != 0) & (left != last) & (right != 0) & (right != last)
+    return int(np.count_nonzero(mask))
 
 
 def rdp_vertical(
@@ -362,84 +362,156 @@ def prune_axis_pileups(
         mandatory = np.zeros(n_total, dtype=bool)
     mandatory = np.asarray(mandatory, dtype=bool)
 
-    keep = list(range(n_total))
-    cap = max(float(max_drop_error), float(_error_stats(rows, values, keep)[1]) + 1e-6)
+    cap = float(max_drop_error)
+    tol_lim = float(tolerance) + 1e-9
+    cap_lim = cap + 1e-9
+    val_lim = float(min_value_gap) + 1e-6
+
+    # 双向链表 + 局部误差缓存（#277）：每次删除/合并只重算受影响区间 [lo, hi] 内的插值误差，
+    # 避免每步 O(N) 重扫全表与全列 np.interp，将复杂度从 O(N²) 降至 O(N)。
+    prev_idx = list(range(-1, n_total - 1))
+    next_idx = list(range(1, n_total)) + [-1]
+    alive = [True] * n_total
+    cur_err = np.zeros(n_total, dtype=float)
+    over_tol_count = 0
     tried: set[tuple[int, int]] = set()
-    mandatory_idx = np.where(mandatory)[0]
+    n_keep = n_total
 
-    def _acceptable(trial: list[int], before: int, lo: int, hi: int) -> bool:
-        """判据只看**受影响的区间** [lo, hi]，不看全列。
+    def _is_pileup(a: int, b: int) -> bool:
+        return (rows[b] - rows[a] < min_gap) and (abs(values[b] - values[a]) <= val_lim)
 
-        只看全局会把判据锁死：全列任意处恰好等于上限的一个点，都会让所有
-        无关位置的删除被拒（实测就是这一步把去堆叠卡在 13 处不动）。区间内
-        要求：局部 max <= max_drop_error、区间内强制极值误差 <= tolerance、
-        并且全列 P95 仍 <= tolerance。
-        """
-        if len(trial) < 2:
-            return False
-        if count_axis_pileups(rows, values, trial, min_gap, min_value_gap) > before:
-            return False
-        err = _abs_error(rows, values, trial)
-        if float(err[lo : hi + 1].max()) > cap + 1e-9:
-            return False
-        inside = [i for i in mandatory_idx if lo <= i <= hi]
-        if inside and float(err[inside].max()) > tolerance + 1e-9:
-            return False
-        p95, _ = _error_stats(rows, values, trial)
-        return p95 <= tolerance + 1e-9
+    def _seg_err(ctrl_nodes: list[int]) -> np.ndarray:
+        lo, hi = ctrl_nodes[0], ctrl_nodes[-1]
+        c_rows = rows[ctrl_nodes]
+        c_vals = values[ctrl_nodes]
+        return np.abs(np.interp(rows[lo : hi + 1], c_rows, c_vals) - values[lo : hi + 1])
 
+    def _p95_ok(lo: int, hi: int, seg_err: np.ndarray) -> bool:
+        seg_over = int(np.count_nonzero(seg_err > tol_lim))
+        if seg_over == 0 and over_tol_count == 0:
+            return True
+        old_seg_over = int(np.count_nonzero(cur_err[lo : hi + 1] > tol_lim))
+        new_over = over_tol_count - old_seg_over + seg_over
+        # 当且仅当超过容差的点数严格少于总数的 5%（含线性插值分位余量）时可直接放行，
+        # 否则用局部替换切片精确算一次 P95，与全列 np.percentile(..., 95) 完全一致。
+        if new_over * 20 < n_total - 1:
+            return True
+        saved = cur_err[lo : hi + 1].copy()
+        cur_err[lo : hi + 1] = seg_err
+        p95 = float(np.percentile(cur_err, 95))
+        cur_err[lo : hi + 1] = saved
+        return p95 <= tol_lim
+
+    def _commit_seg(lo: int, hi: int, seg_err: np.ndarray) -> None:
+        nonlocal over_tol_count
+        old_over = int(np.count_nonzero(cur_err[lo : hi + 1] > tol_lim))
+        new_over = int(np.count_nonzero(seg_err > tol_lim))
+        cur_err[lo : hi + 1] = seg_err
+        over_tol_count += new_over - old_over
+
+    cursor = 0
     for _ in range(4 * n_total + 16):
-        pairs = [
-            (left, right)
-            for left, right in pairwise(keep)
-            if rows[right] - rows[left] < min_gap
-            and abs(values[right] - values[left]) <= min_value_gap + 1e-6
-        ]
-        pending = [pair for pair in pairs if pair not in tried]
-        if not pending:
+        while cursor != -1:
+            nxt = next_idx[cursor]
+            if nxt == -1:
+                cursor = -1
+                break
+            if _is_pileup(cursor, nxt) and (cursor, nxt) not in tried:
+                break
+            cursor = nxt
+        if cursor == -1:
             break
-        left, right = pending[0]
-        before = count_axis_pileups(rows, values, keep, min_gap, min_value_gap)
+
+        left, right = cursor, next_idx[cursor]
 
         accepted = False
         for candidate in (right, left):
-            if candidate in (0, n_total - 1):
+            if candidate in (0, n_total - 1) or n_keep <= 2:
                 continue
-            pos = keep.index(candidate)
-            lo = keep[pos - 1] if pos > 0 else keep[pos]
-            hi = keep[pos + 1] if pos + 1 < len(keep) else keep[pos]
-            trial = [i for i in keep if i != candidate]
-            if _acceptable(trial, before, lo, hi):
-                keep = trial
-                accepted = True
-                break
+            lo = prev_idx[candidate]
+            hi = next_idx[candidate]
+            if lo == -1 or hi == -1:
+                continue
+            delta_pileup = (
+                int(_is_pileup(lo, hi))
+                - int(_is_pileup(lo, candidate))
+                - int(_is_pileup(candidate, hi))
+            )
+            if delta_pileup > 0:
+                continue
+            seg_err = _seg_err([lo, hi])
+            if float(seg_err.max()) > cap_lim:
+                continue
+            seg_mand = mandatory[lo : hi + 1]
+            if np.any(seg_mand) and float(seg_err[seg_mand].max()) > tol_lim:
+                continue
+            if not _p95_ok(lo, hi, seg_err):
+                continue
+
+            _commit_seg(lo, hi, seg_err)
+            next_idx[lo] = hi
+            prev_idx[hi] = lo
+            alive[candidate] = False
+            n_keep -= 1
+            cursor = lo
+            accepted = True
+            break
         if accepted:
             continue
 
         if left in (0, n_total - 1) or right in (0, n_total - 1):
             tried.add((left, right))
+            cursor = right
             continue
 
         # 两点并一点：在 [left, right] 内挑局部误差最小的那一行
-        pos = keep.index(left)
-        lo = keep[pos - 1] if pos > 0 else left
-        hi = keep[pos + 2] if pos + 2 < len(keep) else right
-        best_row, best_local = None, np.inf
-        for candidate_row in range(left, right + 1):
-            trial = sorted(
-                set([i for i in keep if i not in (left, right)] + [candidate_row])
-            )
-            err = _abs_error(rows, values, trial)
-            local = float(err[lo : hi + 1].max())
-            if local < best_local:
-                best_local, best_row = local, candidate_row
-        trial = sorted(set([i for i in keep if i not in (left, right)] + [best_row]))
-        if _acceptable(trial, before, lo, hi):
-            keep = trial
+        lo = prev_idx[left]
+        hi = next_idx[right]
+        if lo == -1 or hi == -1:
+            tried.add((left, right))
+            cursor = right
             continue
-        tried.add((left, right))
+        best_row, best_local, best_seg_err = left, np.inf, None
+        for candidate_row in range(left, right + 1):
+            seg_err = _seg_err([lo, candidate_row, hi])
+            local = float(seg_err.max())
+            if local < best_local:
+                best_local, best_row, best_seg_err = local, candidate_row, seg_err
 
-    idx = np.asarray(keep, dtype=int)
+        old_local_pileups = (
+            int(_is_pileup(lo, left))
+            + int(_is_pileup(left, right))
+            + int(_is_pileup(right, hi))
+        )
+        new_local_pileups = (
+            int(_is_pileup(lo, best_row)) + int(_is_pileup(best_row, hi))
+        )
+        if (
+            best_seg_err is not None
+            and new_local_pileups <= old_local_pileups
+            and float(best_seg_err.max()) <= cap_lim
+            and (
+                not np.any(mandatory[lo : hi + 1])
+                or float(best_seg_err[mandatory[lo : hi + 1]].max()) <= tol_lim
+            )
+            and _p95_ok(lo, hi, best_seg_err)
+        ):
+            _commit_seg(lo, hi, best_seg_err)
+            alive[left] = False
+            alive[right] = False
+            alive[best_row] = True
+            next_idx[lo] = best_row
+            prev_idx[best_row] = lo
+            next_idx[best_row] = hi
+            prev_idx[hi] = best_row
+            n_keep -= 1
+            cursor = lo
+            continue
+
+        tried.add((left, right))
+        cursor = right
+
+    idx = np.flatnonzero(alive)
     return rows[idx], values[idx]
 
 
