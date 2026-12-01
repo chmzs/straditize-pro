@@ -1791,6 +1791,7 @@ def generate_bacon_script(
     d_std: float | None = None,
     acc_mean: float | None = None,
     mem_mean: float = 0.7,
+    seed: int = 42,
 ) -> str:
     """Generates an automated rbacon R modeling script supporting complex stratigraphic phenomena.
 
@@ -1818,7 +1819,19 @@ def generate_bacon_script(
         Optional user override for prior accumulation rate (yr/cm). If None, Bacon auto-estimates from dates.
     mem_mean:
         Memory/autocorrelation prior (0.1 to 0.9, default 0.7).
+    seed:
+        Random seed written as ``set.seed(<seed>)`` for reproducible MCMC (default: 42).
     """
+    if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)):
+        try:
+            seed_val = int(seed)
+            if isinstance(seed, bool) or float(seed) != seed_val:
+                raise ValueError("non-integer seed")
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"seed must be an integer, got {seed!r}") from exc
+    else:
+        seed_val = int(seed)
+
     csv_rows = ["id,age,error,depth,thickness"]
     for d in dates:
         csv_rows.append(
@@ -1862,6 +1875,8 @@ write.table(target_depths, file.path(core_dir, "{core_name}_depths.txt"), row.na
     return f"""# ==============================================================================
 # Automated Bayesian Age-Depth Modelling with rbacon (Blaauw & Christen 2011)
 # Core: {core_name}
+# Random seed: {seed_val} (used by set.seed() for reproducible MCMC; record any change)
+# Parameters: thick={thickness}, cc={cc}, acc.mean={acc_mean}, mem.mean={mem_mean}, hiatus.depths={hiatus_depths}
 # ==============================================================================
 
 if (!requireNamespace("rbacon", quietly=TRUE)) {{
@@ -1869,6 +1884,7 @@ if (!requireNamespace("rbacon", quietly=TRUE)) {{
   install.packages("rbacon", repos="https://cloud.r-project.org")
 }}
 library(rbacon)
+set.seed({seed_val})
 
 core_dir <- file.path("Cores", "{core_name}")
 dir.create(core_dir, recursive=TRUE, showWarnings=FALSE)

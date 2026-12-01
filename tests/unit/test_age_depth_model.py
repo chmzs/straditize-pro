@@ -147,9 +147,13 @@ class AgeDepthModelRecognitionTest(unittest.TestCase):
         )
 
         self.assertIn("library(rbacon)", r_code)
+        self.assertIn("set.seed(42)", r_code)
         self.assertIn('Bacon("TestLake"', r_code)
         self.assertIn("TestLake_depths.txt", r_code)
         self.assertIn("C14_1,850,30,25.0,1", r_code)
+
+        custom_code = generate_bacon_script("TestLake", dates, seed=123)
+        self.assertIn("set.seed(123)", custom_code)
 
 
 class TestSedimentationRateEstimate(unittest.TestCase):

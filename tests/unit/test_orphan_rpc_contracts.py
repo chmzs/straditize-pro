@@ -208,7 +208,13 @@ def test_generate_bacon_script_returns_a_runnable_script() -> None:
 
     assert isinstance(result, str) and "Bacon(" in result
     assert "rbacon" in result, "脚本必须自己 load rbacon，否则拿到手跑不起来"
+    assert "set.seed(42)" in result, "脚本必须固定默认随机种子以保证 MCMC 可复现"
     assert "TESTCORE" in result, "岩芯名必须进脚本——多岩芯时靠它区分输出"
+
+    custom = _call_component_and_agedepth(
+        session, "agedepth.generateBaconScript", dates=DATES, core_name="TESTCORE", seed=99
+    )["result"]
+    assert "set.seed(99)" in custom
 
 
 def test_generate_bacon_script_rejects_empty_dates() -> None:

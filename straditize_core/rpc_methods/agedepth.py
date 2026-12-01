@@ -39,6 +39,7 @@ def register(dispatcher: Any, session: Any) -> None:
         d_std: float | None = None,
         acc_mean: float | None = None,
         mem_mean: float = 0.7,
+        seed: int = 42,
     ) -> str:
         """生成可交付的 rbacon 脚本；**至少要一条测年**。
 
@@ -51,18 +52,22 @@ def register(dispatcher: Any, session: Any) -> None:
                 INVALID_PARAMS,
                 "生成 Bacon 脚本至少需要一条测年：没有测年只会得到纯先验年龄模型。",
             )
-        return generate_bacon_script(
-            core_name=core_name,
-            dates=dates,
-            thickness=thickness,
-            cc=cc,
-            hiatus_depths=hiatus_depths,
-            slumps=slumps,
-            d_r=d_r,
-            d_std=d_std,
-            acc_mean=acc_mean,
-            mem_mean=mem_mean,
-        )
+        try:
+            return generate_bacon_script(
+                core_name=core_name,
+                dates=dates,
+                thickness=thickness,
+                cc=cc,
+                hiatus_depths=hiatus_depths,
+                slumps=slumps,
+                d_r=d_r,
+                d_std=d_std,
+                acc_mean=acc_mean,
+                mem_mean=mem_mean,
+                seed=seed,
+            )
+        except ValueError as exc:
+            raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
 
     dispatcher.register_method("agedepth.generateBaconScript", _generate_bacon_script)
     dispatcher.register_method(
