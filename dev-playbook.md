@@ -141,7 +141,7 @@ pixi run dev                       # == pixi run python support/dev_up.py；后�
 
 | 端口 | 用途 | 谁在用 | 备注 |
 | --- | --- | --- | --- |
-| 8765 | 后端（桌面/serve 模式） | `pixi run app` / `dev_up.py` | vite 代理默认目标 |
+| 8765 | 后端（统一桌面模式） | `pixi run app` / `dev_up.py` | vite 代理默认目标 |
 | 5173 | vite dev（前端热更新） | `npm --prefix frontend run dev` | 被占时 vite 自己 +1 |
 | 8799 | e2e 后端默认 | `pixi run test-e2e` | `STRADITIZE_E2E_PORT` 可改；`reuseExistingServer: false` |
 | 22920–22930 | zero lane 后端 | `pixi run test-e2e-zero` | **`STRADITIZE_ZERO_PORT` 越界会在配置期直接抛错** |
