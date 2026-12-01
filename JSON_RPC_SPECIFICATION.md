@@ -315,7 +315,7 @@
   - `col_index` (integer, 必填): 目标列索引。
   - `reader_type` (string, 可选, 默认 `null`): 数值化识别器类型。未传时取**该列自己声明的**
     `reader_type`（`column.update` 可写，工程包里持久化的也是它），列上也没有才按 `"area"`。
-    **规范名四个**：`"area"` / `"line"` / `"bar"` / `"area_exaggerated"`。前三个是**画法名**，
+    **规范名五个**：`"area"` / `"line"` / `"bar"` / `"symbol"` / `"area_exaggerated"`。前四个是**画法名**，
     与 `plot_type`、`digitize_column` 共用同一套命名（`session_parts/digitize.py::PLOT_TYPES`）；
     `"area_exaggerated"` 是**读取策略名**，不是画法：同一列被画了两层时用它（贴轴的填充区
     = 真实值「内线」，其外侧一条独立细线或淡色填充 = 同一条数据放大 N 倍的「外线」）。
@@ -552,7 +552,7 @@
     - `col_index` (int | str, 必填): 目标列全局序号或列 id（如 `"roi_1_col01"`）。
     - `ticks` (array of `{px: float, value: float}`, 必填): 恰好 2 个端点刻度齿。
     - `unit` (string, 可选): 单位（未传保持原值）。
-    - `plot_type` (string, 可选): 图表形态，取值 `"area"` / `"line"` / `"bar"`（与 §4.4 的 `READER_TYPES` 共用同一套**单数**命名）。未传保持原值。
+    - `plot_type` (string, 可选): 图表形态，取值 `"area"` / `"line"` / `"bar"` / `"symbol"`（与 §4.4 的 `READER_TYPES` 共用同一套**单数**命名）。未传保持原值。
       当前实现**不校验**该值：未知字符串会被原样存储，也不参与任何计算分支（数值化分支看 §4.4 的 `reader_type`），
       见 `docs/findings/spec-enum-audit.md` D-4。
     - `scale_type` (string, 可选): `"linear"` 或 `"log"`（未传保持原值）。大小写与首尾空白会被归一化（`LOG` 与 `log` 等价）；
