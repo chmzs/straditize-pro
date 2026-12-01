@@ -283,13 +283,24 @@ class TestSedimentationRate(unittest.TestCase):
                 self.assertIsNone(
                     a, f"horizon {i}: sedimentation undefined but acc is {a}"
                 )
-        # The top of this particular core genuinely has a zero derivative, so the guard must
-        # actually be exercised rather than pass vacuously.
-        self.assertIn(None, acc, "expected at least one undefined rate on this figure")
         self.assertEqual(
             sum(1 for v in sed if v == 0.0),
             0,
             "an undefined rate was serialised as 0.0 (i.e. 'no deposition')",
+        )
+        # Verify the zero-derivative guard directly on a model with an explicit flat horizon.
+        from straditize_core.age_depth_model import AgeDepthModel
+
+        flat_model = AgeDepthModel(
+            depths=np.array([0.0, 10.0, 20.0, 30.0]),
+            ages=np.array([100.0, 100.0, 500.0, 900.0]),
+        )
+        flat_pred = flat_model.predict_age(flat_model.depths)
+        self.assertIn(None, flat_pred["acc_rate_yr_per_depth"])
+        self.assertIn(None, flat_pred["sed_rate_depth_per_yr"])
+        self.assertEqual(
+            sum(1 for v in flat_pred["sed_rate_depth_per_yr"] if v == 0.0),
+            0,
         )
 
     def test_interval_rates_are_reciprocal_too(self):

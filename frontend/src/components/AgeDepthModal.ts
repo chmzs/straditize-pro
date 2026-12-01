@@ -669,8 +669,37 @@ export class AgeDepthModal {
     modal.querySelector('#ad-btn-calib-reset')?.addEventListener('click', () => this.canvasComp?.resetCalibration());
     modal.querySelector('#ad-chk-age-log')?.addEventListener('change', () => this.canvasComp?.updateCalibReadout());
     modal.querySelector('#ad-chk-depth-log')?.addEventListener('change', () => this.canvasComp?.updateCalibReadout());
+    let rangeManualOverride = false;
+    const syncRangeFromDepthCalib = () => {
+      const inpDT = modal.querySelector('#ad-inp-depth-top') as HTMLInputElement | null;
+      const inpDB = modal.querySelector('#ad-inp-depth-bottom') as HTMLInputElement | null;
+      const inpRMin = modal.querySelector('#ad-inp-range-min') as HTMLInputElement | null;
+      const inpRMax = modal.querySelector('#ad-inp-range-max') as HTMLInputElement | null;
+      if (!inpDT || !inpDB || !inpRMin || !inpRMax) return;
+      const d1 = Number(inpDT.value);
+      const d2 = Number(inpDB.value);
+      if (!Number.isFinite(d1) || !Number.isFinite(d2) || inpDT.value.trim() === '' || inpDB.value.trim() === '') return;
+      const bothEmpty = inpRMin.value.trim() === '' && inpRMax.value.trim() === '';
+      if (!rangeManualOverride || bothEmpty) {
+        inpRMin.value = String(Math.min(d1, d2));
+        inpRMax.value = String(Math.max(d1, d2));
+        rangeManualOverride = false;
+      }
+    };
+    (['ad-inp-range-min', 'ad-inp-range-max'] as const).forEach((id) =>
+      modal.querySelector(`#${id}`)?.addEventListener('input', () => {
+        const inpRMin = modal.querySelector('#ad-inp-range-min') as HTMLInputElement | null;
+        const inpRMax = modal.querySelector('#ad-inp-range-max') as HTMLInputElement | null;
+        rangeManualOverride = Boolean(inpRMin?.value.trim() || inpRMax?.value.trim());
+      })
+    );
     (['ad-inp-age-left', 'ad-inp-age-right', 'ad-inp-depth-top', 'ad-inp-depth-bottom'] as const).forEach(
-      (id) => modal.querySelector(`#${id}`)?.addEventListener('input', () => this.canvasComp?.updateCalibReadout())
+      (id) => modal.querySelector(`#${id}`)?.addEventListener('input', () => {
+        this.canvasComp?.updateCalibReadout();
+        if (id === 'ad-inp-depth-top' || id === 'ad-inp-depth-bottom') {
+          syncRangeFromDepthCalib();
+        }
+      })
     );
 
     // 排除笔刷

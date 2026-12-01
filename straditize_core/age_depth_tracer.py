@@ -874,10 +874,16 @@ def _rows_to_model(
     min_f = np.interp(full_rows, rows_arr, min_arr)
     max_f = np.interp(full_rows, rows_arr, max_arr)
 
-    # 中值线平滑采用轻量 5 像素窗口，滤除单像素量化跳变的同时完整保留转折角与拐点（该拐则拐）
+    # 从第一性原理出发：Bacon / Bchron 年代模型在物理上为分段线性（层段内速率恒定、仅在测年点/层界处转折）。
+    # 改用 Ramer-Douglas-Peucker（rdp_vertical, epsilon=0.75px）提取中值线真实几何拐点并在拐点间线性连接，
+    # 彻底消除一维 median_filter 在斜线上制造的阶梯波折，同时保留真实转折角与 Bchron 阶梯。
+    if len(curve_f) >= 3:
+        from .curve import rdp_vertical
+
+        knot_idx = rdp_vertical(full_rows, curve_f, epsilon=0.75)
+        if len(knot_idx) >= 2:
+            curve_f = np.interp(full_rows, full_rows[knot_idx], curve_f[knot_idx])
     win_smooth = min(5, len(curve_f) // 2 * 2 + 1)
-    if win_smooth >= 3:
-        curve_f = median_filter(curve_f, size=win_smooth)
 
     # 包络线形态学净化与平滑：
     # 1. 采用一维形态学开/闭滤波精准消除 14C 测年点多边形引起的外凸尖刺与残留虚线留白微隙

@@ -669,6 +669,41 @@ export class AgeDepthCanvas {
 
   // --- Control Points & Calibration Logic ---
 
+  private rdpVerticalIndices(ys: number[], xs: number[], epsilon: number, maxSpan: number): number[] {
+    const n = Math.min(ys.length, xs.length);
+    if (n <= 2) return Array.from({ length: n }, (_, i) => i);
+    const keep = new Uint8Array(n);
+    keep[0] = 1;
+    keep[n - 1] = 1;
+    const stack: Array<[number, number]> = [[0, n - 1]];
+    while (stack.length > 0) {
+      const [start, end] = stack.pop()!;
+      if (end - start < 2) continue;
+      const dy = ys[end] - ys[start];
+      let bestIdx = -1;
+      let bestDev = -1;
+      for (let i = start + 1; i < end; i++) {
+        const t = dy === 0 ? 0 : (ys[i] - ys[start]) / dy;
+        const chordX = xs[start] + (xs[end] - xs[start]) * t;
+        const dev = Math.abs(xs[i] - chordX);
+        if (dev > bestDev) {
+          bestDev = dev;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx !== -1 && (bestDev > epsilon || Math.abs(ys[end] - ys[start]) > maxSpan)) {
+        const splitIdx = bestDev > epsilon ? bestIdx : Math.floor((start + end) / 2);
+        keep[splitIdx] = 1;
+        stack.push([start, splitIdx], [splitIdx, end]);
+      }
+    }
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (keep[i]) out.push(i);
+    }
+    return out;
+  }
+
   public initControlPointsFromPx(px: {
     y: number[];
     x_curve: number[];
@@ -677,24 +712,15 @@ export class AgeDepthCanvas {
     x_min?: number[];
     x_max?: number[];
   }): void {
-    const stepSize = Math.max(1, Math.floor(px.y.length / 18));
     this.controlPoints = [];
 
-    // 1. 均值代表线控制点 (kind: 'curve')
-    for (let i = 0; i < px.y.length; i += stepSize) {
+    // 1. 均值代表线控制点 (kind: 'curve')：按 RDP 几何拐点采样（直段少点、拐角自动加密）
+    const curveIndices = this.rdpVerticalIndices(px.y, px.x_curve, 0.65, Math.max(40, Math.floor(px.y.length / 8)));
+    for (const i of curveIndices) {
       this.controlPoints.push({
         id: `cp_curve_${i}`,
         x: px.x_curve[i],
         y: px.y[i],
-        kind: 'curve',
-      });
-    }
-    if ((px.y.length - 1) % stepSize !== 0) {
-      const lastIdx = px.y.length - 1;
-      this.controlPoints.push({
-        id: `cp_curve_${lastIdx}`,
-        x: px.x_curve[lastIdx],
-        y: px.y[lastIdx],
         kind: 'curve',
       });
     }
