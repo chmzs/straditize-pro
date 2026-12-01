@@ -653,75 +653,6 @@ abs_px0（绿线 / 0 点） = startX（红线 / 列切分线） + axis_stroke_px
 
 ---
 
-### 4.10c `algorithm.measureRuler` — 刻度尺**几何**（只读，不产出读数）
-步骤 6 的「参考标尺模数」用它拿到每列刻度尺的客观几何：轴线行、刻线 x 位置、
-格数、刻距、是否规则。后端实现见 `ruler.py::detect_ruler_for_columns` 与
-`session_parts/xticks.py::measure_ruler_geometry`。
-
-- **参数 (params)**：`{"roi_id": "roi_1"}`（可选；缺省用 `active_roi_id`）
-- **返回 (result)**：
-
-```json
-{
-  "roi_id": "roi_1",
-  "per_column": [
-    { "col_index": 0, "name": "col01", "axis_row": 1664,
-      "axis_x": 259, "axis_x_right": 262,
-      "ticks": [323, 449, 573, 699, 825],
-      "n_cells": 4, "spacing_px": 126.0, "regular": true, "column_width": 688 },
-
-    { "col_index": 2, "name": "col03", "axis_row": 487,
-      "axis_x": 332, "axis_x_right": 332,
-      "ticks": [332], "n_cells": 1, "spacing_px": 13.0, "regular": null,
-      "column_width": 13, "source": "column_width_as_unit",
-      "note": "该列只画了一个刻度齿（满量程 < 刻度增量），按列宽 = 1 个单位刻度处理" },
-
-    { "col_index": 0, "name": "col01", "axis_row": null,
-      "axis_x": null, "axis_x_right": null,
-      "ticks": [], "n_cells": 0, "spacing_px": 38.25, "regular": null,
-      "column_width": 26, "source": "shared_scale", "cells_estimate": 0.68,
-      "note": "该列没有画横轴（x.axis=FALSE），按同图共用刻距折算" }
-  ],
-  "median_spacing_px": 124.5,
-  "all_regular": true,
-  "calibration_suggestions": [],
-  "note": "仅测量刻线几何（轴线/刻线/格数/刻距）。不产出任何满量程读数：…"
-}
-```
-
-- **`source` 字段**（三种取值，见 `docs/ARCHITECTURE.md` §6.3）：
-  - 缺省/`None` —— 本列直接测出了刻距；
-  - `column_width_as_unit` —— **一格宽列**：图上只画了一个齿（满量程 < 刻度增量），
-    `spacing_px` 取列宽，且**该列满量程是绘图器的最小量程（rioja `min.width` 默认 5），
-    不是刻度增量 10**；
-  - `shared_scale` —— **完全未画横轴**：`spacing_px` 沿用同图共用刻距，
-    另给 `cells_estimate = 列宽 ÷ 刻距`（可为小数）。
-- 「同图共用」只在「≥3 列测出刻距且多数与中位刻距偏差 ≤5%」时成立。
-  判据刻意**不用变异系数**：单个伪刻线就会让 CV 超阈值，导致整批无轴列拿不到刻度。
-
-| 字段 | 语义 |
-| :--- | :--- |
-| `ticks` | 刻线 x 中心（升序）。空数组 = 该列没检测到 |
-| `n_cells` | `len(ticks) - 1`，只表示"画出来的刻线间隔数"，**不等于**该列的视觉格数 |
-| `spacing_px` | 相邻刻线间距的中位数 |
-| `regular` | 所有间距是否都在中位数 ±8% 内 |
-| `median_spacing_px` | 全 ROI 中位刻距（仅供展示"检测到多大刻距"） |
-| `axis_x` / `axis_x_right` | 该列**轴线**的实测左右缘（像素）。**面积图的 0 点画在轴线上，所以标定锚点必须用它**——`Column.startX` 只是列切分给的边界代理，实测可偏离轴线数个像素（22 列图上见过 6px，且偏离方向不固定：col1 的 start 在轴线右侧，col2/col3 在左侧）。轴线识别不到时为 `null`，调用方退回 `startX` |
-| `calibration_suggestions` | **恒为空**：后端拒绝产出任何"建议量程" |
-
-- **硬约束**：本方法**不产出任何读数**。每格代表多少是作图书版的设定，图上无法推得
-  （跨列外推实测误差 84%–151%，反证表见 `ruler.py::suggest_scales`）。前端只允许
-  把它当几何展示；**禁止**按齿数比例去推某一列的百分比。
-- **错误**：未载图 → `-32001`；该 ROI 没有列 → `-32001`（提示先回步骤 5 分列）。
-
-前端用法（`XTicksPanel`）：进入步骤 6 时拉一次，按 `{ROI, 图片, 列像素范围}` 缓存。
-面板只把结果压成一行（`检测：4 列 · 刻距 124.5px · 规则`），并用
-`max(ticks[-1] - col.start)` 作为「基线 → 末齿」的自动跨度；用户只需读一个末齿读数，
-点【对齐本组】即以列基线为 0 点、按同一斜率标定全组。**失败必须冒泡**
-（`notifyError` + 面板原文），不得退化成"0 条刻线"，也不得退回任何写死的跨度。
-
----
-
 ### 4.11 `roi.groupCreate` / `roi.groupUpdate` / `roi.groupRemove`
 ROI 内列分组管理（设计 2026-09-29 v2）。
 
@@ -1218,3 +1149,128 @@ const columns = await rpcCall("core.detectColumns", { data_xlim: [300, 1800], da
 
 新增标识字段时：**两种拼写同批加**，不要只加一种；判定"某动作是否生效"必须读与本动作
 同一来源的那个键，不要跨方法混读。
+
+---
+
+## 4B. 完整 RPC 方法全量索引（与 `protocol.ALL_RPC_METHODS` 1:1 对齐）
+
+> 共 116 个注册方法（`agedepth.*` 与 `ensemble.*` 详见 §4A）。
+
+| 方法名 | 说明 |
+| :--- | :--- |
+| `agedepth.checkREnvironment` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.exportBaconPackage` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.extractAndInspect` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.generateBaconScript` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.generateEnsemble` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.generateGeoChronRScript` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.getInspection` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.loadModelDiagram` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.runBaconModeling` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.runLocalBacon` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.syncToSamples` | 年代-深度建模家族接口（详见 §4A） |
+| `agedepth.updateModel` | 年代-深度建模家族接口（详见 §4A） |
+| `algorithm.applyLineRemoval` | 执行横/竖线清理并生成前景掩膜 |
+| `algorithm.clearCleanupEdits` | 清空手工擦除/恢复涂抹掩膜 |
+| `algorithm.degrid` | 自动去网格线（Radon/频域检测） |
+| `algorithm.deleteLineGeometry` | 删除单条候选横/竖线几何 |
+| `algorithm.detectColumns` | 按前景掩膜自动探测列分割边界 |
+| `algorithm.detectLineCandidates` | 探测 ROI 内横/竖线候选列表 |
+| `algorithm.extractHorizonConsensus` | 提取多列拐点共识采样层位 |
+| `algorithm.extractTurningPoints` | 提取列拐点控制点（含 bar/symbol 中心） |
+| `algorithm.setGeometryStatus` | 更新候选线状态（removed/kept） |
+| `algorithm.setLineThickness` | 更新指定候选线线宽 |
+| `algorithm.upsertLineGeometry` | 新增或更新手工线几何 |
+| `column.add` | 新增属种列 |
+| `column.calibrateXTicks` | 列级两点 X 轴刻度标定 |
+| `column.clearAll` | 清空全部列数据 |
+| `column.clearXTicks` | 清空列级 X 轴刻度 |
+| `column.redigitizeAll` | 批量重提全部分列数据 |
+| `column.remove` | 删除指定属种列 |
+| `column.setControlPoints` | 批量写入列控制点（含手工点） |
+| `column.update` | 更新列属性（边界/名称/axis_stroke_px/plot_type 等） |
+| `component.getStatus` | 查询可选扩展组件安装状态 |
+| `component.install` | 安装可选扩展组件 |
+| `component.installOfflineZip` | 离线 ZIP 安装扩展组件 |
+| `component.uninstall` | 卸载可选扩展组件 |
+| `core.applyDepthGrid` | 应用等距深度网格 |
+| `core.batchSetTaxa` | 批量设置属种名称 |
+| `core.calibrateAxes` | 步骤 3 Y 轴深度/年代两点标定 |
+| `core.detectColumns` | 在当前 ROI 内探测分列 |
+| `core.digitize` | 对指定列执行数字化提取 |
+| `core.exportData` | 统一数据导出（JSON/CSV/Excel） |
+| `core.extractForeground` | 前景二值化提取（支持 otsu / binary / adaptive 与夸大模式） |
+| `core.extractGridValues` | 按指定深度序列插值提取网格矩阵 |
+| `core.getShadowLayer` | 获取夸大线外侧包络阴影层用于展示（详见 §4.2b） |
+| `core.getStatus` | 获取会话状态摘要（含 age_depth_model） |
+| `core.loadImage` | 载入图谱图像/PDF/内置样例 |
+| `core.reset` | 重置整个会话到初始空状态 |
+| `core.updateControlPoint` | 增删改单列控制点并重算插值曲线 |
+| `ensemble.add` | 蒙特卡洛集合家族接口（详见 §4A） |
+| `ensemble.list` | 蒙特卡洛集合家族接口（详见 §4A） |
+| `export.bundleZip` | 导出图文完整 ZIP 包（含三表与 R 脚本） |
+| `export.csv` | 导出主表 CSV 文本 |
+| `export.exportLipd` | 导出 FAIR LiPD v1.3 JSON-LD 包 |
+| `export.exportXlsx` | 导出多 Sheet Excel 报告 |
+| `export.getReadiness` | 获取导出前就绪审计与行集摘要 |
+| `export.r` | 导出 R ggplot2/rioja 绘图脚本 |
+| `export.tar` | 导出多 ROI POSIX UStar TAR 数据归档 |
+| `history.redo` | 后端历史栈重做 |
+| `history.undo` | 后端历史栈撤销 |
+| `image.detectDeskew` | 检测图像倾斜角 |
+| `image.getVisualSlice` | 获取图像局部区域切片预览 |
+| `image.load` | 载入图谱图像（同 core.loadImage） |
+| `image.rotate` | 旋转图谱图像 |
+| `image.switchPdfPage` | 切换多页 PDF 页码 |
+| `initialize` | MCP 协议初始化握手 |
+| `metadata.extractFromPdf` | 从 PDF 提取文献元数据 |
+| `metadata.fetchByDoi` | 按 DOI 联网检索 Crossref 元数据 |
+| `metadata.get` | 获取当前工程 FAIR/LiPD 元数据 |
+| `metadata.parseExternalText` | 解析外部 AI/文本元数据回填 |
+| `metadata.update` | 更新工程 FAIR/LiPD 元数据 |
+| `naming.renameColumn` | 重命名指定列属种名称 |
+| `naming.snapLabels` | 将 OCR 识别标签吸附匹配到各列 |
+| `notifications/initialized` | MCP 客户端初始化完成通知 |
+| `ocr.applyLabels` | 批量应用 OCR 属种识别结果 |
+| `ocr.getTaxaDict` | 获取花粉/硅藻科属词典 |
+| `ocr.parseTaxaText` | 解析逗号/换行分隔的属种清单文本 |
+| `ocr.recognizeLabels` | 识别表头标签（支持 45° 斜体） |
+| `ocr.saveCustomTaxa` | 保存用户自定义属种词典条目 |
+| `ping` | MCP 协议心跳检测 |
+| `plot.detectR` | 检测本地 Rscript 可用性与 rioja 包 |
+| `plot.render` | 调用 Rscript 渲染高分辨率地层图 |
+| `point.add` | 在指定列添加或更新单个控制点并重建曲线 |
+| `point.move` | 移动单个控制点位置 |
+| `point.remove` | 删除单个控制点 |
+| `project.load` | 载入 `.straditize` JSON 或 `.tar` 工程归档 |
+| `project.new` | 新建空白工程 |
+| `project.save` | 保存工程归档（`.tar`，三表解耦） |
+| `project.setName` | 设置工程名称 |
+| `qa.summarize` | 执行地质 QA 审计（和门/空层/超刻度/逐行旗标） |
+| `roi.create` | 新建 ROI 取数区 |
+| `roi.groupCreate` | 新建 X 轴标尺组 |
+| `roi.groupRemove` | 删除 X 轴标尺组 |
+| `roi.groupUpdate` | 更新 X 轴标尺组属性（含 value_per_px/axis_stroke_px） |
+| `roi.list` | 列出全部 ROI 及其分组 |
+| `roi.remove` | 删除指定 ROI |
+| `roi.setActive` | 设置当前活动 ROI |
+| `roi.setPrimary` | 设置主 ROI |
+| `roi.update` | 更新 ROI 边界/名称/composition |
+| `samples.clear` | 清空采样层位表 |
+| `samples.extractConsensus` | 从多列拐点提取共识层位并写入 samples |
+| `samples.fromDepthGrid` | 按等距深度网格生成 samples |
+| `samples.list` | 列出当前采样层位表（含偏差诊断） |
+| `samples.pasteDepths` | 粘贴深度列表生成 samples |
+| `samples.set` | 整体覆盖写入采样层位表（保留 horizon_id） |
+| `shutdown` | 统一桌面模式下优雅退出后台服务 |
+| `straditize.getDiagramData` | 获取前端工作区渲染所需的完整状态载荷 |
+| `system.getConfig` | 读取服务端持久化配置 |
+| `system.getLogInfo` | 读取结构化日志文件信息 |
+| `system.logClientError` | 上报前端未捕获异常到服务端日志 |
+| `system.openLogDir` | 在系统文件管理器打开日志目录 |
+| `system.ping` | HTTP/JSON-RPC 存活探针 |
+| `system.updateConfig` | 更新服务端持久化配置 |
+| `tools/call` | MCP 工具调用入口 |
+| `tools/list` | MCP 工具列表查询 |
+| `webmcp.callTool` | WebMCP 内部工具调用桥 |
+| `webmcp.listTools` | WebMCP 工具列表桥 |
