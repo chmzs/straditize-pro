@@ -219,3 +219,70 @@ def test_project_name_preservation_and_customization():
     assert "pollen_bars_riojaplot_stradpro_project_" in saved["filename"]
 
 
+def test_symbol_presence_reader_133_1():
+    """#133-1: symbol 读取器应按连通域提取离散标记(+/圆点)质心行并过滤轴线与噪点。"""
+    from PIL import Image
+
+    w, h = 120, 200
+    arr = np.full((h, w), 255, dtype=np.uint8)
+    # ROI [10, 110) x [20, 180), 左轴线 x=20
+    arr[20:180, 20] = 0
+    # 符号 1: '+' 号居中于 (row=50, col=40)
+    arr[47:54, 40] = 0
+    arr[50, 37:44] = 0
+    # 符号 2: 3x3 方点居中于 (row=120, col=55)
+    arr[119:122, 54:57] = 0
+    # 干扰 1: 1px 孤立噪点（area=1 < 4）
+    arr[80, 60] = 0
+    # 干扰 2: 贯穿整列的细横线
+    arr[150, 20:109] = 0
+
+    sess = StraditizeSession()
+    rgba = Image.fromarray(arr).convert("RGBA")
+    sess._image = rgba
+    sess.image = rgba
+    sess.image_array = np.array(rgba)
+    sess.width, sess.height = w, h
+    sess._init_rois()
+    roi_id = sess.roi_create(name="rare", x0=20, x1=110, y0=20, y1=180)["roi"]["id"]
+    sess.columns = [
+        {
+            "col_index": 0,
+            "name": "RareTaxon",
+            "roi_id": roi_id,
+            "start": 20.0,
+            "end": 110.0,
+            "plot_type": "symbol",
+        }
+    ]
+    sess.taxa_names = ["RareTaxon"]
+
+    res = sess.digitize(0, reader_type="symbol")
+    assert res["reader_type"] == "symbol"
+    pts_by_row = {p["row"]: p["x"] for p in sess.column_points[0]}
+    assert pts_by_row[50] > 35.0
+    assert pts_by_row[120] > 50.0
+    assert pts_by_row[80] == 20.0
+    assert pts_by_row[150] == 20.0
+
+    tp = sess.algorithm_extract_turning_points(col_index=0)
+    assert tp["success"] is True
+    ctrl_rows = sorted(int(r) for r in sess.control_points[0].keys())
+    assert ctrl_rows == [50, 120]
+
+
+def test_thin_bar_in_wide_column_133_2():
+    """#133-2: 宽柱列中的 1–2px 细柱条不得被 dyn_range*0.04 阈值吞掉，且取投影重心。"""
+    pts = [{"row": r, "x": 10.0} for r in range(10, 80)]
+    # 宽柱: 100px 宽，在 row=25..27
+    for r in range(25, 28):
+        pts[r - 10]["x"] = 110.0
+    # 超细柱: 仅 1.5px 宽（旧 dyn_range*0.04 = 4.0px 会漏掉它），在 row=55..56
+    pts[55 - 10]["x"] = 11.5
+    pts[56 - 10]["x"] = 11.2
+
+    centers = DigitizeSessionMixin._extract_bar_centers_map(pts, c_start=10.0)
+    assert 26 in centers
+    assert any(r in centers for r in (55, 56)), f"1-2px thin bar missed: {centers}"
+
+

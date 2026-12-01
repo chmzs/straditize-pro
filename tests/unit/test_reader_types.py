@@ -90,9 +90,11 @@ def test_reader_types_are_single_named_and_aliases_normalized() -> None:
     # 三种画法 + 一种读取策略（`area_exaggerated`）。这条断言是"命名不许分叉"的钉子：
     # 读法集合要么等于画法集合，要么在画法集合之后**追加**策略名，不许出现
     # 画法里没有、读法里也没有的第三种写法（P-04 那类静默回落就是这么长出来的）。
-    assert PLOT_TYPES == ("area", "line", "bar")
+    assert PLOT_TYPES == ("area", "line", "bar", "symbol")
     assert READER_TYPES == PLOT_TYPES + ("area_exaggerated",)
     for alias in ("bars", "BARS", " Bar "):
         assert normalize_reader_type(alias) == "bar"
+    for alias in ("symbols", "SYMBOLS", " Symbol "):
+        assert normalize_reader_type(alias) == "symbol"
     for canonical in READER_TYPES:
         assert normalize_reader_type(canonical) == canonical

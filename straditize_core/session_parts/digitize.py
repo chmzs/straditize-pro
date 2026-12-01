@@ -43,17 +43,17 @@ from ..protocol import (
     JsonRpcError,
 )
 
-#: 三种画法。与 `plot_type`、底层 `digitize_column` 共用同一套单数命名。
-PLOT_TYPES: tuple[str, ...] = ("area", "line", "bar")
+#: 四种画法。与 `plot_type`、底层 `digitize_column` 共用同一套单数命名。
+PLOT_TYPES: tuple[str, ...] = ("area", "line", "bar", "symbol")
 
-#: 支持的读取器类型 = 三种画法 + 一种读取策略。
+#: 支持的读取器类型 = 四种画法 + 一种读取策略。
 #: `area_exaggerated` 读的仍是面积图，但同一列被画了两层（内线真实值，外线夸大参考线），
 #: 采用五态双轨互补读取器实现高精度提取与防截断削边回退。
 READER_TYPES: tuple[str, ...] = PLOT_TYPES + ("area_exaggerated",)
 
 #: 历史别名 → 规范名。只在此处出现一次：让别名集中在一个入口被消解，
 #: 而不是散进每个分支判断（那样 `bar` 曾静默落到 else 走均值，P-04）。
-_READER_ALIASES: dict[str, str] = {"bars": "bar"}
+_READER_ALIASES: dict[str, str] = {"bars": "bar", "symbols": "symbol"}
 
 # ---- `area_exaggerated` 的五态判据常量 ----
 _EXAG_INNER_ANCHOR_TOL_PX = 5
@@ -418,15 +418,30 @@ class DigitizeSessionMixin:
 
         self._interpolate_across_hlines(points, c_start)
 
-        control_points, ctrl_pts_list = self._turning_control_points(
-            points,
-            c_start,
-            y0,
-            y1,
-            col_index,
-            float(c_end - c_start),
-            stroke,
-        )
+        if reader_type == "symbol":
+            sym_centers = self._extract_bar_centers_map(points, c_start)
+            control_points = {int(r): float(x_v) for r, x_v in sym_centers.items()}
+            ctrl_pts_list = [
+                {
+                    "id": f"pt_{col_index}_{row_int}",
+                    "x": float(x_val),
+                    "y": float(row_int),
+                    "type": "peak",
+                    "isManual": False,
+                    "source": "read",
+                }
+                for row_int, x_val in sorted(control_points.items())
+            ]
+        else:
+            control_points, ctrl_pts_list = self._turning_control_points(
+                points,
+                c_start,
+                y0,
+                y1,
+                col_index,
+                float(c_end - c_start),
+                stroke,
+            )
 
         # 重建只产出**算法**拐点；用户手工点原样并入（不删、不移动）。
         # 没有这一步，重分列/重识别会把手工点整体覆盖掉（2026-11-10 用户缺陷：
@@ -843,8 +858,20 @@ class DigitizeSessionMixin:
         points: list[dict[str, float]] = []
 
         band = mask[y0:y1, c_start:c_end]
-        band_labels, band_label_areas = _band_components(band)
         band_axis_offsets = _axis_ink_offsets(band)
+
+        if reader_type == "symbol":
+            return self._read_symbol_profile(
+                band=band,
+                c_start=c_start,
+                c_end=c_end,
+                y0=y0,
+                y1=min(y1, self.height),
+                band_axis_offsets=band_axis_offsets,
+                zero_offset=zero_offset,
+            )
+
+        band_labels, band_label_areas = _band_components(band)
         band_is_filled = (
             _band_is_filled(band, band_axis_offsets) if reader_type == "line" else False
         )
@@ -931,6 +958,62 @@ class DigitizeSessionMixin:
 
             points.append({"row": row_y, "x": feat_x, "y": float(row_y)})
         return points
+
+    @staticmethod
+    def _read_symbol_profile(
+        band: np.ndarray,
+        c_start: int,
+        c_end: int,
+        y0: int,
+        y1: int,
+        band_axis_offsets: np.ndarray,
+        zero_offset: float = 0.0,
+    ) -> list[dict[str, float]]:
+        """离散符号/存在度标记（symbol）识别：剔除左轴线后按连通域提取质心层位 (#133-1)。"""
+        from skimage.measure import label as cc_label, regionprops
+
+        h = max(0, y1 - y0)
+        w = max(0, c_end - c_start)
+        if h == 0 or w == 0:
+            return []
+
+        data_band = band[:h, :w].copy()
+        if len(band_axis_offsets):
+            valid_offsets = band_axis_offsets[band_axis_offsets < w]
+            data_band[:, valid_offsets] = False
+        axis_guard = int(zero_offset)
+        if axis_guard > 0:
+            data_band[:, : min(w, axis_guard)] = False
+
+        labeled = cc_label(data_band, connectivity=2)
+        symbol_map: dict[int, float] = {}
+        max_sym_h = max(20, int(0.25 * h))
+        full_line_w = max(10, w - 2)
+
+        for prop in regionprops(labeled):
+            if prop.area < 4:
+                continue
+            minr, minc, maxr, maxc = prop.bbox
+            bh = maxr - minr
+            bw = maxc - minc
+            # 过滤残余长竖线或贯穿整列的横线
+            if bh > max_sym_h and bw <= 3:
+                continue
+            if bw >= full_line_w and bh <= 3:
+                continue
+            cy = y0 + int(round(float(prop.centroid[0])))
+            cx = float(c_start) + float(prop.centroid[1])
+            if cy not in symbol_map or cx > symbol_map[cy]:
+                symbol_map[cy] = cx
+
+        return [
+            {
+                "row": row_y,
+                "x": symbol_map.get(row_y, float(c_start)),
+                "y": float(row_y),
+            }
+            for row_y in range(y0, y1)
+        ]
 
     def _compensate_broken_inner_rows(
         self,
@@ -1722,9 +1805,10 @@ class DigitizeSessionMixin:
         c_start: float,
         noise_margin: float = 1.5,
     ) -> dict[int, float]:
-        """对水平柱状图 (bar) 提取各个柱体的垂直中心行 (centerline y) 与柱端读数 (max x)。
+        """对水平柱状图 (bar/symbol) 提取柱体垂直中心行与柱端读数 (#133-2)。
 
-        杜绝方波平顶上下边缘双点问题，确保每个柱体只有 1 个位于几何正中心的控制点。
+        结合基线相对阈值与横向墨迹投影重心，兼顾 1–2px 超细柱条与平顶柱体，
+        确保每个柱体只有 1 个位于几何正中心的控制点。
         """
         if not pts:
             return {}
@@ -1732,36 +1816,58 @@ class DigitizeSessionMixin:
         p_x = np.array([p["x"] for p in pts], dtype=float)
 
         dyn_range = float(np.ptp(p_x)) if len(p_x) > 0 else 0.0
-        if dyn_range < 1.0:
+        if dyn_range < 0.75:
             return {}
 
-        threshold = c_start + max(noise_margin, dyn_range * 0.04)
+        baseline_x = (
+            max(float(c_start), float(np.percentile(p_x, 10)))
+            if len(p_x) >= 10
+            else float(c_start)
+        )
+        # 不用 dyn_range * 0.04 抬高门槛（否则宽柱列会漏掉 1–3px 稀有柱条），
+        # 统一以基线 + min(noise_margin, 0.9) 作为稳定阈值。
+        threshold = baseline_x + min(float(noise_margin), 0.9)
         is_bar = p_x > threshold
+
+        def _commit_run(s_idx: int, e_idx: int) -> None:
+            bar_rows = p_rows[s_idx:e_idx]
+            bar_xs = p_x[s_idx:e_idx]
+            if not len(bar_rows):
+                return
+            max_x = float(np.max(bar_xs))
+            best_rows = bar_rows[bar_xs >= max_x - 0.5]
+            if len(best_rows) >= 2 and (best_rows[-1] - best_rows[0] + 1) == len(
+                best_rows
+            ):
+                center_y = int(best_rows[len(best_rows) // 2])
+            else:
+                weights = np.maximum(0.0, bar_xs - baseline_x)
+                w_sum = float(np.sum(weights))
+                center_y = (
+                    int(round(float(np.sum(bar_rows * weights) / w_sum)))
+                    if w_sum > 0.0
+                    else int(best_rows[len(best_rows) // 2])
+                )
+            centers_map[center_y] = max_x
 
         centers_map: dict[int, float] = {}
         in_bar = False
         start_idx = 0
 
         for i in range(len(is_bar)):
+            gap_split = in_bar and (p_rows[i] - p_rows[i - 1] > 1)
+            if gap_split:
+                _commit_run(start_idx, i)
+                in_bar = False
             if is_bar[i] and not in_bar:
                 in_bar = True
                 start_idx = i
             elif not is_bar[i] and in_bar:
+                _commit_run(start_idx, i)
                 in_bar = False
-                bar_rows = p_rows[start_idx:i]
-                bar_xs = p_x[start_idx:i]
-                max_x = float(np.max(bar_xs))
-                best_rows = bar_rows[bar_xs >= max_x - 0.5]
-                center_y = int(best_rows[len(best_rows) // 2])
-                centers_map[center_y] = max_x
 
         if in_bar:
-            bar_rows = p_rows[start_idx:]
-            bar_xs = p_x[start_idx:]
-            max_x = float(np.max(bar_xs))
-            best_rows = bar_rows[bar_xs >= max_x - 0.5]
-            center_y = int(best_rows[len(best_rows) // 2])
-            centers_map[center_y] = max_x
+            _commit_run(start_idx, len(is_bar))
 
         return centers_map
 
@@ -1813,7 +1919,7 @@ class DigitizeSessionMixin:
             c_start = float(col.get("start", col.get("startX", np.min(p_x))))
             noise_cutoff = c_start + max(1.5, dyn_range * 0.04)
 
-            is_bar_like = col_plot_type == "bar"
+            is_bar_like = col_plot_type in ("bar", "symbol")
 
             detected_rows_map: dict[int, float] | None = None
             if is_bar_like:

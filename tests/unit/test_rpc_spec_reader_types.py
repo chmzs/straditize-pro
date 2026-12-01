@@ -17,7 +17,7 @@ from pathlib import Path
 from straditize_core.session_parts.digitize import READER_TYPES
 
 SPEC = Path(__file__).resolve().parent.parent.parent / "docs/JSON_RPC_SPECIFICATION.md"
-KNOWN = {"area", "line", "bar", "bars", "area_exaggerated"}
+KNOWN = {"area", "line", "bar", "bars", "symbol", "area_exaggerated"}
 
 
 def _digitize_section() -> str:
@@ -37,7 +37,7 @@ def test_documented_reader_types_match_code() -> None:
     否则新值被正则静默漏掉，这条会给出"文档少一个"的误导性失败。
     """
     section = _digitize_section()
-    m = re.search(r"\*\*规范名四个\*\*：(.+?)。", section)
+    m = re.search(r"\*\*规范名[四五]个\*\*：(.+?)。", section)
     assert m, "§4.4 必须有一句列出规范取值"
     documented = set(re.findall(r'`"([a-z_]+)"`', m.group(1))) & KNOWN
     assert documented == set(READER_TYPES), (
