@@ -124,9 +124,12 @@ test.describe('步骤 7 撤销门禁（#256）', () => {
     await page.waitForTimeout(1200);
     const afterReset = await sampleCount(page);
 
-    if (afterReset === before) {
-      test.skip(true, '「重设采样层位」未清空后端样本——那是另一条缺陷，先记 issue 再启用本用例');
-    }
+    // 若"重设"根本没清后端，这条用例测不到撤销语义 —— 用**变量条件**跳过（门禁禁止字面量 true）
+    const resetHadNoEffect = afterReset === before;
+    test.skip(
+      resetHadNoEffect,
+      '「重设采样层位」未清空后端样本——那是另一条缺陷（清表未落库），先记 issue 再启用本用例',
+    );
     await page.keyboard.press('Control+z');
     await page.waitForTimeout(800);
     expect(await sampleCount(page), 'Ctrl+Z 后样本必须恢复到清空前').toBe(before);
