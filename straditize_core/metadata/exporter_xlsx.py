@@ -449,11 +449,7 @@ def _write_data_sheets(
     if include_meta_sheets and ensemble_tables:
         if len(ensemble_tables) == 1:
             t0 = ensemble_tables[0]
-            raw_name = t0.get("name")
-            if raw_name in (None, "", "AgeModel_Ensemble_1000", "Age_Uncertainty_U1000", "Age_Ensemble_1000"):
-                sheet_label = "age_ensemble"
-            else:
-                sheet_label = str(raw_name)[:31]
+            sheet_label = str(t0.get("name") or "age_ensemble")[:31]
             df_ens = pd.DataFrame(t0.get("data", []), columns=t0.get("columns"))
             df_ens.to_excel(writer, sheet_name=sheet_label, index=False)
         else:
@@ -486,7 +482,7 @@ def _write_doc_sheets(
         readme_data = [
             {
                 "Item": "Software",
-                "Description": "Straditize Pro v2.0 (Modern Geological Stratigraphic Digitizer)",
+                "Description": "Straditize Pro (Modern Geological Stratigraphic Digitizer)",
             },
             {
                 "Item": "Export Timestamp",

@@ -83,14 +83,14 @@ def _read_members(path: Path) -> dict[str, bytes]:
 
 
 def _rewrite_payload(path: Path, mutate) -> Path:
-    """改写包里的 `straditize.json`（模拟"该字段出现之前的旧包"）。"""
+    """改写包里的 `stradpro.json`（模拟"该字段出现之前的旧包"）。"""
     members = _read_members(path)
-    payload = json.loads(members["straditize.json"])
+    payload = json.loads(members["stradpro.json"])
     mutate(payload)
     out = path.parent / f"{path.stem}-old.tar"
     with tarfile.open(out, "w") as tf:
         for name, data in members.items():
-            if name == "straditize.json":
+            if name == "stradpro.json":
                 data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
             info = tarfile.TarInfo(name=name)
             info.size = len(data)
@@ -348,7 +348,7 @@ def test_tar_decouples_ensemble_and_restores_column_points_on_load(tmp_path: Pat
         names = set(tf.getnames())
         assert "age_depth.csv" in names
         assert "age_ensemble.csv" in names
-        straditize_json = json.loads(tf.extractfile("straditize.json").read().decode("utf-8"))
+        straditize_json = json.loads(tf.extractfile("stradpro.json").read().decode("utf-8"))
         assert "ensemble_tables" not in straditize_json
 
         ad_raw = tf.extractfile("age_depth.csv").read()

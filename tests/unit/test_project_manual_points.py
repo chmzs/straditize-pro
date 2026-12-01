@@ -78,13 +78,13 @@ def _find_point(points: list[dict], row: int) -> dict | None:
 
 def _read_tar_json(path: Path) -> dict:
     with tarfile.open(path, "r") as tf:
-        member = tf.extractfile("straditize.json")
+        member = tf.extractfile("stradpro.json")
         assert member is not None
         return json.loads(member.read().decode("utf-8"))
 
 
 def _write_tar_with_payload(src: Path, dst: Path, payload: dict) -> Path:
-    """把 `src` 包里的 straditize.json 换成 payload，其余成员原样搬运。
+    """把 `src` 包里的 stradpro.json 换成 payload，其余成员原样搬运。
 
     用"改写文件"而不是改会话对象：本用例要验证的正是**载入路径**会怎么解释包里的字段。
     """
@@ -94,7 +94,7 @@ def _write_tar_with_payload(src: Path, dst: Path, payload: dict) -> Path:
         ]
     with tarfile.open(dst, "w") as tf:
         for name, data in members:
-            if name == "straditize.json":
+            if name == "stradpro.json":
                 data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
             info = tarfile.TarInfo(name=name)
             info.size = len(data)

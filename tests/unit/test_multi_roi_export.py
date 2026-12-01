@@ -149,9 +149,9 @@ def test_criterion_4_column_names_no_roi_prefix():
     pollen_cols = list(dfs["pollen"].columns)
     charcoal_cols = list(dfs["charcoal"].columns)
 
-    # Must be ['depth', 'Pinus'] - NOT ['depth', 'pollen_Pinus'] or ['depth', 'r1_Pinus']
-    assert pollen_cols == ["depth", "Pinus"]
-    assert charcoal_cols == ["depth", "MicroCharcoal"]
+    # Must be ['horizon_id', 'depth', 'Pinus'] - NOT ['horizon_id', 'depth', 'pollen_Pinus'] or ['horizon_id', 'depth', 'r1_Pinus']
+    assert pollen_cols == ["horizon_id", "depth", "Pinus"]
+    assert charcoal_cols == ["horizon_id", "depth", "MicroCharcoal"]
 
 
 def test_criterion_5_chinese_roi_name():

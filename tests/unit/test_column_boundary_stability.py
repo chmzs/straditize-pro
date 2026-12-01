@@ -86,8 +86,8 @@ def test_horizons_outside_the_roi_export_as_empty_not_zero() -> None:
 
     outside = df[df["depth"] > 500]
     assert len(outside) == 4, f"预期 4 个窗口外层位，实得 {len(outside)}"
-    assert outside.iloc[:, 1:].isna().all().all(), (
+    assert outside.iloc[:, 2:].isna().all().all(), (
         "取数区之外的层位必须整行为空——给 0 等于声称这些层位读到了零丰度"
     )
     inside = df[df["depth"] <= 500]
-    assert inside.iloc[:, 1:].notna().any().any(), "窗口内的层位必须真的读到数"
+    assert inside.iloc[:, 2:].notna().any().any(), "窗口内的层位必须真的读到数"

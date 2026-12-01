@@ -18,7 +18,7 @@ Verifies the complete requirements according to the client opinion checklist:
    - core.loadImage -> core.detectColumns -> core.digitize -> core.batchSetTaxa -> core.applyDepthGrid -> core.extractGridValues
    - Stratigraphic CSV output: depth as 1st column, unobserved taxa = 0.0 (never NA)
 6. POSIX UStar .tar bundle:
-   - Full archive packing & extraction (data.csv, plot_strat.R, straditize.json, info.json, diagram.png, README.txt)
+   - Full archive packing & extraction (data.csv, plot_strat.R, stradpro.json, info.json, diagram.png, README.txt)
    - Automated R script validation (rioja::strat.plot)
 """
 
@@ -445,7 +445,7 @@ strat.plot(taxa, yvar=depth, y.rev=TRUE, plot.poly=TRUE, plot.line=TRUE)
                     tar.addfile(ti, io.BytesIO(content))
 
                 add_bytes("info.json", info_json)
-                add_bytes("straditize.json", straditize_json)
+                add_bytes("stradpro.json", straditize_json)
                 add_bytes("diagram.png", diagram_png)
                 add_bytes("data.csv", data_csv)
                 add_bytes("plot_strat.R", plot_strat_r)
@@ -456,7 +456,7 @@ strat.plot(taxa, yvar=depth, y.rev=TRUE, plot.poly=TRUE, plot.line=TRUE)
                 names = tar.getnames()
                 expected = [
                     "info.json",
-                    "straditize.json",
+                    "stradpro.json",
                     "diagram.png",
                     "data.csv",
                     "plot_strat.R",

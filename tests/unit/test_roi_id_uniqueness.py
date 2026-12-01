@@ -102,7 +102,7 @@ def _roundtrip_through_pack(session: StraditizeSession, dispatcher, pack: Path) 
         "保存工程包",
     )
     with tarfile.open(pack) as tf:
-        payload = json.loads(tf.extractfile("straditize.json").read().decode("utf-8"))
+        payload = json.loads(tf.extractfile("stradpro.json").read().decode("utf-8"))
     assert [r["id"] for r in payload["rois"]] == ["roi_1"], (
         f"前置：包内应只有 roi_1，实际 {[r['id'] for r in payload['rois']]}"
     )

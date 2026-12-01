@@ -1028,7 +1028,7 @@ class AgeDepthModel:
         self,
         sample_depths: list[float] | np.ndarray,
         n_ensembles: int = 1000,
-        name: str = "Age_Ensemble_1000",
+        name: str = "age_ensemble",
         random_seed: int = 42,
         correlation_length: float | None = None,
         n_grid: int = 300,

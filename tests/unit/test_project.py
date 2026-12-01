@@ -32,11 +32,11 @@ def test_load_export_bundle_zip_rejected(tmp_path: Path):
         "plot bundle" in exc_info.value.message
         or "导出出图包" in exc_info.value.message
     )
-    assert "straditize.json" in exc_info.value.message
+    assert "stradpro.json" in exc_info.value.message
 
 
 def test_load_generic_zip_without_straditize_json_rejected(tmp_path: Path):
-    """Zip archives without straditize.json must be cleanly rejected with INVALID_PARAMS."""
+    """Zip archives without stradpro.json must be cleanly rejected with INVALID_PARAMS."""
     zip_path = tmp_path / "custom_archive.zip"
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr("notes.txt", "hello world")
@@ -46,7 +46,7 @@ def test_load_generic_zip_without_straditize_json_rejected(tmp_path: Path):
         sess.load_project(str(zip_path))
 
     assert exc_info.value.code == INVALID_PARAMS
-    assert "straditize.json" in exc_info.value.message
+    assert "stradpro.json" in exc_info.value.message
 
 
 def test_load_corrupt_binary_file_rejected(tmp_path: Path):
@@ -62,7 +62,7 @@ def test_load_corrupt_binary_file_rejected(tmp_path: Path):
 
 
 def test_load_zip_with_valid_project_structure(tmp_path: Path):
-    """Zip archives containing straditize.json and image are successfully decoded."""
+    """Zip archives containing stradpro.json and image are successfully decoded."""
     zip_path = tmp_path / "valid_project.zip"
     img = Image.new("RGB", (64, 64), color="red")
     img_buf = io.BytesIO()
@@ -77,7 +77,7 @@ def test_load_zip_with_valid_project_structure(tmp_path: Path):
     }
 
     with zipfile.ZipFile(zip_path, "w") as zf:
-        zf.writestr("straditize.json", json.dumps(project_payload))
+        zf.writestr("stradpro.json", json.dumps(project_payload))
         zf.writestr("image/original.png", img_buf.getvalue())
 
     sess = StraditizeSession()

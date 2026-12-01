@@ -5,7 +5,7 @@
  *
  * 组的 X 标定可以只存在于 `rois[].x_groups[].value_per_px`（组斜率），此时后端会把
  * 每一列的 `x_ticks` 清成 `null`（`roi.py` 的 value_per_px 分支）。工程包的
- * `straditize.json` 里**没有** `scale_provenance` 这个字段（它是 `getDiagramData`
+ * `stradpro.json` 里**没有** `scale_provenance` 这个字段（它是 `getDiagramData`
  * 的派生结果），所以 `ProjectManager.normalizeProject` 载入后只合成了 `scaleCalib`，
  * 列对象上仍无 provenance → `CoordinateSystem.resolveColumnScale`（`:158-162`）
  * 退回 `x_ticks.length >= 2` → false → `hasRealCalibration` 判"未标定" →
@@ -212,7 +212,7 @@ test.describe('U-NA-01 工程包重载后导出预览不得整表 NA', () => {
 
     // 现场复刻确认：包里那一列的 x_ticks 必须是 null（否则测的是另一条标度分支）。
     const projectJson = JSON.parse(
-      untarArchive(readFileSync(savedPath)).get('straditize.json')!.toString('utf8')
+      untarArchive(readFileSync(savedPath)).get('stradpro.json')!.toString('utf8')
     ) as { columns: Array<{ id?: string; x_ticks: unknown }> };
     expect(
       projectJson.columns.some((c) => c.x_ticks === null),

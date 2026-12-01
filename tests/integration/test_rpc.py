@@ -1048,7 +1048,7 @@ class TestSectionFiveJsonRpcMethods(unittest.TestCase):
         return res["result"]
 
     def test_section_five_project_tar_archive_and_lifecycle(self):
-        """Tests project.save, .tar POSIX structure (manifest, original.png, straditize.json, data.csv, plot_strat.R, README.txt), project.new, and project.load."""
+        """Tests project.save, .tar POSIX structure (manifest, original.png, stradpro.json, data.csv, plot_strat.R, README.txt), project.new, and project.load."""
         import tarfile
 
         # 1. Load image and detect columns
@@ -1076,7 +1076,7 @@ class TestSectionFiveJsonRpcMethods(unittest.TestCase):
                 names = [m.name for m in tf_in.getmembers()]
                 self.assertIn("manifest.json", names)
                 self.assertIn("image/original.png", names)
-                self.assertIn("straditize.json", names)
+                self.assertIn("stradpro.json", names)
                 self.assertIn("data.csv", names)
                 self.assertIn("plot_strat.R", names)
                 self.assertIn("README.txt", names)
@@ -1087,8 +1087,8 @@ class TestSectionFiveJsonRpcMethods(unittest.TestCase):
                 self.assertEqual(manifest["version"], "2.0.0")
                 self.assertEqual(manifest["tool"], "straditize pro")
 
-                # Check straditize.json
-                sj_file = tf_in.extractfile("straditize.json")
+                # Check stradpro.json
+                sj_file = tf_in.extractfile("stradpro.json")
                 sj = json.loads(sj_file.read().decode("utf-8"))
                 self.assertIn("columns", sj)
                 self.assertIn("depth_calibration", sj)

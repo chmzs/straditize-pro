@@ -3,20 +3,20 @@
  *
  * ## 产品决策（已拍板，不在本文件里讨论）
  *
- * 「保存项目」= 导出**工程包**（后端 `project.save` 产出的 tar，含 `straditize.json`），
+ * 「保存项目」= 导出**工程包**（后端 `project.save` 产出的 tar，含 `stradpro.json`），
  * 而不是数据包（`export.tar`，只有 manifest / 图片 / CSV / R 脚本）。
  * 「打开项目」本来就只认工程包（`ProjectManager.ts:661-667` 明确排除 `manifest.json`），
  * 所以只要「保存项目」走错出口，用户就永远打不开自己刚保存的文件。
  *
  * ## 本文件钉住的实质
  *
- * 旧实现里「保存项目」调 `export.tar`，包里**没有** `straditize.json`，
+ * 旧实现里「保存项目」调 `export.tar`，包里**没有** `stradpro.json`，
  * 于是「打开项目」弹「未在 .tar 归档中找到项目数据 JSON 文件。」，
  * 并且**一条 `project.load` 都不发** —— 用户以为存下来了，其实什么都没存。
  *
  * 因此断言分两层，缺一不可：
  *
- * 1. **产物层**：下载回来的 tar 里必须真的有 `straditize.json`（直接编码产品决策）；
+ * 1. **产物层**：下载回来的 tar 里必须真的有 `stradpro.json`（直接编码产品决策）；
  * 2. **往返层**：把这个文件喂回「打开项目」后，ROI 名 / Y 标定端点 / 列数必须回到
  *    **保存那一刻**的后端权威值。
  *
@@ -30,7 +30,7 @@
  * 零判别力。所以保存后不仅改 ROI 名，还把 Y 标定重设成另一组端点，
  * 打开后必须回到**保存时**那一组：这才证明 tar 真的携带了标定段。
  *
- * 负向对照（不含 `straditize.json` 的 tar）放在单独 describe 里，因为它是
+ * 负向对照（不含 `stradpro.json` 的 tar）放在单独 describe 里，因为它是
  * **故意触发用户可见报错**的用例，必须用 `test.use({ allowlists: … })` 显式声明豁免
  * （见 `fixtures.ts` 的豁免约定），不许关掉门禁。
  */
@@ -78,7 +78,7 @@ const backendCal = async (page: Page): Promise<WireCalibration> => (await wire(p
  *
  * 不引第三方 tar 包（`frontend/node_modules` 里没有 tar），也不复用
  * `src/core/TarArchive.ts`（未挂到 window 上，测试拿不到）。
- * 后端用 `tarfile.open(mode="w")` 打包；`straditize.json` 是非 ASCII 内容但名字是纯
+ * 后端用 `tarfile.open(mode="w")` 打包；`stradpro.json` 是非 ASCII 内容但名字是纯
  * ASCII，图片名／CSV 名也短，所以顺序读 512 字节头即可。'x'/'g'（PAX 扩展头）
  * 分支必须跳过：中文 ROI 名会让 Python 写出 UTF-8 的 pax 头。
  */
@@ -107,7 +107,7 @@ function untarArchive(buf: Buffer): Map<string, Buffer> {
 /**
  * 反向打包（只给负向对照用）：把给定条目写成标准 UStar 归档。
  *
- * 负向对照要的正是「一个真的 tar、但里面没有 `straditize.json`」，
+ * 负向对照要的正是「一个真的 tar、但里面没有 `stradpro.json`」，
  * 所以必须能自己写归档 —— 否则退化成拿 `export.tar` 去凑，就测不到
  * 「同一个包砍掉那一个成员」这个最小差异。
  */
@@ -291,8 +291,8 @@ test.describe('T-05 保存项目 → 打开项目 往返', () => {
     // 任何人把出口改回 export.tar，这里都会立刻指出包里到底有什么。
     const savedEntries = untarArchive(readFileSync(savedPath));
     expect(
-      [...savedEntries.keys()].some((name) => name.toLowerCase().endsWith('straditize.json')),
-      `「保存项目」的 tar 里必须有 straditize.json（工程包），实际成员：${[...savedEntries.keys()].join(', ')}`
+      [...savedEntries.keys()].some((name) => name.toLowerCase().endsWith('stradpro.json')),
+      `「保存项目」的 tar 里必须有 stradpro.json（工程包），实际成员：${[...savedEntries.keys()].join(', ')}`
     ).toBe(true);
 
     // 正向成功路径上不该出现"找不到项目数据 JSON"这类提示。
@@ -303,7 +303,7 @@ test.describe('T-05 保存项目 → 打开项目 往返', () => {
   });
 });
 
-test.describe('T-05 负向对照：缺 straditize.json 的 tar 必须明确报错且后端零变化', () => {
+test.describe('T-05 负向对照：缺 stradpro.json 的 tar 必须明确报错且后端零变化', () => {
   test.beforeEach(async ({ page }) => {
     await resetBaseline(page);
   });
@@ -311,7 +311,7 @@ test.describe('T-05 负向对照：缺 straditize.json 的 tar 必须明确报�
   // 本用例**故意**触发用户可见报错，豁免写在这里可见，不靠关掉门禁。
   test.use({ allowlists: { notice: [/未在 \.tar 归档中找到项目数据 JSON 文件/] } });
 
-  test('不含 straditize.json 的 tar：明确报错、后端状态零变化（不静默、不半载入）', async ({
+  test('不含 stradpro.json 的 tar：明确报错、后端状态零变化（不静默、不半载入）', async ({
     page,
     telemetry,
   }) => {
@@ -323,11 +323,11 @@ test.describe('T-05 负向对照：缺 straditize.json 的 tar 必须明确报�
 
     const savedEntries = untarArchive(readFileSync(savedPath));
     const stripped = [...savedEntries.entries()].filter(
-      ([name]) => !name.toLowerCase().endsWith('straditize.json')
+      ([name]) => !name.toLowerCase().endsWith('stradpro.json')
     );
     expect(
       stripped.length,
-      '砍掉 straditize.json 后的归档必须还有别的成员，否则这条对照测的是空包'
+      '砍掉 stradpro.json 后的归档必须还有别的成员，否则这条对照测的是空包'
     ).toBeGreaterThan(0);
     const strippedPath = test.info().outputPath('no-project-json.tar');
     writeFileSync(strippedPath, tarArchive(stripped));
@@ -359,7 +359,7 @@ test.describe('T-05 负向对照：缺 straditize.json 的 tar 必须明确报�
     // 必须明确报错（toast 是用户可见通道，被 fixtures 采集进 notices）。
     await expect
       .poll(() => telemetry.notices.filter((text) => text.includes(MISSING_JSON_NOTICE)).length, {
-        message: '缺少 straditize.json 的 tar 必须明确告诉用户，不能静默吞掉',
+        message: '缺少 stradpro.json 的 tar 必须明确告诉用户，不能静默吞掉',
         timeout: 20_000,
       })
       .toBe(1);

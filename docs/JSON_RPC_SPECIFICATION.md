@@ -621,7 +621,7 @@ abs_px0（绿线 / 0 点） = startX（红线 / 列切分线） + axis_stroke_px
 
 - **`getDiagramData` 载荷**：每列携带 `axis_stroke_px`（可为 `null`），
   见 `rpc_methods/system.py` 的 `_payload_column`。
-- **工程包 `straditize.json` 的列段**：自 2026-11-10 起同样写 `axis_stroke_px`
+- **工程包 `stradpro.json` 的列段**：自 2026-11-10 起同样写 `axis_stroke_px`
   （`project.py` 的 `_build_columns_export`），载入端 `_restore_columns` 一并恢复。
   - **老包缺该键 ⇒ 视为未覆盖（`null`）⇒ 回落组值**，与修复前行为一致，向后兼容。
   - 修复前两端都不写这个字段，列级覆盖一进包就丢：载入后 0 点从 `start+4` 漂到
@@ -885,7 +885,7 @@ ROI 内列分组管理（设计 2026-09-29 v2）。
   `depths` 与 `ages` 长度必须一致且 ≥ 2；`age_lower` / `age_upper` 若给出，长度也须一致。
 - **返回 (result)**：`{"success": true, "inspection": {...}, "mapped_samples": {...}}`
 - **副作用**：按深度升序重排后重建模型；若有 `calib_state` 则重算 `px_points`；
-  若 `age_is_calendar_year` 为真，同时覆盖 `AgeModel_Ensemble_1000` 集合表
+  若 `age_is_calendar_year` 为真，同时覆盖 `age_ensemble` 集合表
 - **注意**：本方法接收**浮点年龄**。前端曾把年龄取整后再传入，在 0→9 ka 轴上（65.5 px/ka）
   会把连续曲线压成个位数条柱状台阶——上游必须保留原始精度。
 
@@ -963,14 +963,14 @@ ROI 内列分组管理（设计 2026-09-29 v2）。
 导入外部集合表（Bacon MCMC 实现或代用指标汇总）。同名表会被覆盖。
 
 - **参数 (params)**：`{"name": "Bacon_MCMC", "columns": ["depth", "age"], "data": [[0.0, 0.0], [10.0, 800.0]]}`
-- **返回 (result)**：`{"success": true, "ensemble_count": 2, "tables": ["Age_Ensemble_1000", "Bacon_MCMC"]}`
+- **返回 (result)**：`{"success": true, "ensemble_count": 2, "tables": ["age_ensemble", "Bacon_MCMC"]}`
 
 ### 4A.12 `ensemble.list`
 
 列出会话内所有集合表。只读。
 
 - **参数 (params)**：无
-- **返回 (result)**：`{"count": 1, "tables": [{"name": "Age_Ensemble_1000", "columns": ["depth", "..."], "rows": 30}]}`
+- **返回 (result)**：`{"count": 1, "tables": [{"name": "age_ensemble", "columns": ["depth", "ens_0001", "..."], "rows": 30}]}`
 
 ### 4A.13 `agedepth.exportBaconPackage`
 

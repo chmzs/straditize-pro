@@ -26,7 +26,6 @@ export interface AgeDepthControllerCallbacks {
     inspection: AgeDepthModelInspectionData;
     mapped_samples: MappedSamplesData | null;
   }) => void;
-  onRateSelectionChanged?: () => void;
   onSamplesSynced?: (samples?: SampleRowSnapshot[], samplesEpoch?: number) => void;
 }
 
@@ -88,25 +87,6 @@ export class AgeDepthController {
   public readChecked(id: string): boolean {
     const input = this.container.querySelector(`#${id}`) as HTMLInputElement | null;
     return !!input?.checked;
-  }
-
-  public selectedRateColumns(): string[] {
-    const cols: string[] = [];
-    // The checkbox labels name specific columns, so the request must be for those columns.
-    // This used to push `volume_ar_cm_per_yr` for the "sed_rate (cm/yr)" box: numerically
-    // the same quantity, but the exported header then said volume_ar while the user had
-    // ticked sed_rate. Ask for what the label says.
-    if (this.readChecked('ad-chk-rate-sr')) cols.push('sed_rate_depth_per_yr');
-    if (this.readChecked('ad-chk-rate-ar')) cols.push('acc_rate_yr_per_depth');
-    if (this.readChecked('ad-chk-rate-sr-win')) {
-      cols.push('windowed_sed_rate', 'windowed_sed_rate_se');
-    }
-    return cols;
-  }
-
-  public renderRateOptionsNote(): void {
-    // #ad-rate-units 这个提示元素已从模板移除；方法只保留回调，供速率列选择变化时通知外部。
-    this.callbacks.onRateSelectionChanged?.();
   }
 
   // --- Session Restoration & Image Loading ---
@@ -315,7 +295,7 @@ export class AgeDepthController {
         cal_curve: 'IntCal20',
         age_increases_downcore: ageIncreasesDowncore,
         age_is_calendar_year: true,
-        rate_columns: this.selectedRateColumns(),
+        rate_columns: ['sed_rate_depth_per_yr'],
         curve_channel: (this.container.querySelector('#ad-sel-channel') as HTMLSelectElement | null)?.value || 'auto',
         calib_markers: params.calibMarkers.map((mk) => ({ kind: mk.kind, x: mk.x, y: mk.y })),
       });

@@ -78,6 +78,7 @@
  "csv_calibrated_columns": {
   "ok": {
    "columns": [
+    "horizon_id",
     "depth",
     "col01",
     "col02",
@@ -96,13 +97,13 @@
     "col15",
     "col16"
    ],
-   "columns_count": 17,
+   "columns_count": 18,
    "csv_content_equals_csv": true,
-   "csv_digest": "f334749736d270ef",
+   "csv_digest": "0c4685d865bb0f7d",
    "csv_head": [
-    "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-    "10.0,2.6316,0.0,10.8307,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
-    "210.0,2.6316,0.0,2.7027,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
+    "horizon_id,depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
+    "H0001,10.0,2.6316,0.0,10.8307,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA",
+    "H0002,210.0,2.6316,0.0,2.7027,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA"
    ],
    "data_head": [
     {
@@ -122,7 +123,8 @@
      "col14": null,
      "col15": null,
      "col16": null,
-     "depth": 10.0
+     "depth": 10.0,
+     "horizon_id": "H0001"
     },
     {
      "col01": 2.6316,
@@ -141,7 +143,8 @@
      "col14": null,
      "col15": null,
      "col16": null,
-     "depth": 210.0
+     "depth": 210.0,
+     "horizon_id": "H0002"
     }
    ],
    "file_path": null,

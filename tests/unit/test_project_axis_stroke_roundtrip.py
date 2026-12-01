@@ -26,7 +26,7 @@
 
 ## 判据
 
-1. 保存的 `straditize.json` 里该列 `axis_stroke_px == 4`；
+1. 保存的 `stradpro.json` 里该列 `axis_stroke_px == 4`；
 2. 载入后该列仍是 4（不是回落到组值 6）；
 3. **承重**：同一列同一批样本行，load 前后 `read_column_values` 逐值相等（1e-9）——
    当前实现下这里差 0.3226 那一类，必红；
@@ -106,18 +106,18 @@ def _read_members(path: Path) -> dict[str, bytes]:
 
 
 def _rewrite_payload(path: Path, mutate) -> Path:
-    """改写工程包里的 `straditize.json`（模拟"更早版本保存的包"），其余成员原样搬运。
+    """改写工程包里的 `stradpro.json`（模拟"更早版本保存的包"），其余成员原样搬运。
 
     用改写文件而不是改内存/session 对象：本用例要复现的正是"**包里的**两个数互相矛盾"，
     在会话对象上动手脚会绕过载入路径，等于测了个假的东西。
     """
     members = _read_members(path)
-    payload = json.loads(members["straditize.json"])
+    payload = json.loads(members["stradpro.json"])
     mutate(payload)
     out = path.parent / f"{path.stem}-rewritten.tar"
     with tarfile.open(out, "w") as tf:
         for name, data in members.items():
-            if name == "straditize.json":
+            if name == "stradpro.json":
                 data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
             info = tarfile.TarInfo(name=name)
             info.size = len(data)
@@ -206,8 +206,8 @@ def saved_pack(tmp_path: Path) -> Path:
 
 
 def test_saved_package_contains_column_axis_stroke(saved_pack: Path) -> None:
-    """① 保存的 straditize.json 里，列级轴粗必须写进去（当前实现必红）。"""
-    payload = json.loads(_read_members(saved_pack)["straditize.json"])
+    """① 保存的 stradpro.json 里，列级轴粗必须写进去（当前实现必红）。"""
+    payload = json.loads(_read_members(saved_pack)["stradpro.json"])
     columns = payload["columns"]
     assert len(columns) > COLUMN_WITHOUT_OVERRIDE, "前置：包内必须有列"
 
@@ -317,7 +317,7 @@ def test_explicitly_cleared_override_falls_back_to_group(
 
     path = tmp_path / "cleared.tar"
     _ok(_rpc(dispatcher, "project.save", output_path=str(path)), "保存（已清除覆盖）")
-    payload = json.loads(_read_members(path)["straditize.json"])
+    payload = json.loads(_read_members(path)["stradpro.json"])
     assert payload["columns"][COLUMN_WITH_OVERRIDE].get("axis_stroke_px") is None, (
         "清除后的列不得把旧值写回包（那会让用户「清除」后又冒出来）"
     )

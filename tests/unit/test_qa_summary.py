@@ -336,7 +336,7 @@ def test_qa_ignores_uncalibrated_columns_and_matches_export_csv_272() -> None:
         vals = [
             float(v)
             for k, v in row.items()
-            if k != "depth" and v not in (None, "", "NA", "nan", "NaN")
+            if k not in ("horizon_id", "depth") and v not in (None, "", "NA", "nan", "NaN")
         ]
         s = sum(vals)
         sums.append(s)

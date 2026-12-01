@@ -119,7 +119,7 @@ def _readings(session) -> dict[str, str]:
     result = session.export_data("csv")
     text = result.get("csv") or result.get("csv_content") or ""
     lines = [line for line in text.strip().splitlines() if line.strip()]
-    return {line.split(",")[0]: line.split(",")[1] for line in lines[1:]}
+    return {line.split(",")[1]: line.split(",")[2] for line in lines[1:]}
 
 
 def test_removing_a_line_changes_the_exported_reading(tmp_path) -> None:

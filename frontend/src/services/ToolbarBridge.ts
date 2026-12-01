@@ -229,7 +229,7 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
         p.projectManager.updateData(p.canvasComponent.data);
         const ok = await p.projectManager.saveProjectFile();
         if (ok) {
-          p.setHudNotice('工程包已保存（straditize.json + data.csv + R 脚本）。', 4000);
+          p.setHudNotice('工程包已保存（stradpro.json + data.csv + R 脚本）。', 4000);
         } else {
           p.setHudNotice('保存工程包失败：详见错误提示。', 8000);
         }

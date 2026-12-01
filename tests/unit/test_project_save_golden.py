@@ -4,7 +4,7 @@
 ## 为什么需要它
 
 `project_save` 282 行：标定 → ROI → 列/控制点 → 年代-深度 → 组装 project_json →
-写 .json / 打 .tar（manifest、straditize.json、两张图、data.csv、plot_strat.R、README）。
+写 .json / 打 .tar（manifest、stradpro.json、两张图、data.csv、plot_strat.R、README）。
 它是 `project_load` 的对偶，也是**用户交付物的唯一出口**：少一个键、少一个
 tar 成员、csv 从真实导出悄悄退回占位表，界面都不会报错，用户要到打开导出包才发现。
 

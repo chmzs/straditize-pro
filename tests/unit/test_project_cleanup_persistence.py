@@ -78,14 +78,14 @@ def _read_members(path: Path) -> dict[str, bytes]:
 
 
 def _rewrite_payload(path: Path, mutate) -> Path:
-    """改写包里的 `straditize.json`（模拟"这两个键出现之前的旧包"）。"""
+    """改写包里的 `stradpro.json`（模拟"这两个键出现之前的旧包"）。"""
     members = _read_members(path)
-    payload = json.loads(members["straditize.json"])
+    payload = json.loads(members["stradpro.json"])
     mutate(payload)
     out = path.parent / f"{path.stem}-old.tar"
     with tarfile.open(out, "w") as tf:
         for name, data in members.items():
-            if name == "straditize.json":
+            if name == "stradpro.json":
                 data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
             info = tarfile.TarInfo(name=name)
             info.size = len(data)
@@ -180,7 +180,7 @@ def test_payload_carries_both_keys(tmp_path: Path) -> None:
     pack = tmp_path / "cleanup_keys.tar"
     _save(dispatcher, pack)
 
-    payload = json.loads(_read_members(pack)["straditize.json"])
+    payload = json.loads(_read_members(pack)["stradpro.json"])
     assert payload.get("exclusion_regions") == session.exclusion_regions, (
         f"包内 exclusion_regions 必须与活状态相等，实际 {payload.get('exclusion_regions')!r}"
     )

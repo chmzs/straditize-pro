@@ -95,9 +95,9 @@ def _payload_cleanup_list(pack: Path, key: str) -> list:
     等于自证。老包没有这两个键时返回 `[]`（= 载入后应为空）。
     """
     with tarfile.open(pack, "r") as tf:
-        member = next(m for m in tf.getmembers() if m.name.endswith("straditize.json"))
+        member = next(m for m in tf.getmembers() if m.name.endswith("stradpro.json"))
         stream = tf.extractfile(member)
-        assert stream is not None, "工程包里必须有 straditize.json"
+        assert stream is not None, "工程包里必须有 stradpro.json"
         payload = json.loads(stream.read().decode("utf-8"))
     value = payload.get(key)
     return [dict(v) for v in value] if isinstance(value, list) else []

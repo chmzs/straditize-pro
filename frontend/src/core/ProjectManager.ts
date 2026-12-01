@@ -12,7 +12,7 @@ export interface ProjectManagerCallbacks {
 
 /**
  * 把前端自动存档草稿（`DiagramData` 形状）翻译成后端 `project.load` 认的
- * 工程包载荷（`straditize.json` / `project_save` 的形状）。
+ * 工程包载荷（`stradpro.json` / `project_save` 的形状）。
  *
  * ## 为什么必须翻译，而不是直接把 `draft.data` 丢给 `project.load`
  *
@@ -418,10 +418,10 @@ export class ProjectManager {
   /**
    * 项目化保存为开放标准 .tar 归档 (POSIX UStar)
    *
-   * 必须走后端 `project.save`（**工程包**：manifest.json / straditize.json /
+   * 必须走后端 `project.save`（**工程包**：manifest.json / stradpro.json /
    * image/original.png / data.csv / plot_strat.R / README.txt），因为「打开项目」
    * 只认工程包——它在 `openProjectFile` 里明确排除 `manifest.json`，只接受
-   * `straditize.json`。曾走 `export.tar`（数据包，无 straditize.json），
+   * `stradpro.json`。曾走 `export.tar`（数据包，无 stradpro.json），
    * 结果是用户保存下来的文件自己永远打不开（T-05）。`export.tar` 那条路继续
    * 服务顶栏「导出」按钮，两者不是同一个出口。
    */
@@ -456,7 +456,7 @@ export class ProjectManager {
       throw new Error('project.save 返回的数据不合法');
     } catch (err: any) {
       console.error('后端 project.save 导出失败:', err);
-      // 与顶栏「保存项目」同一口径：保存的是**工程包**（straditize.json + data.csv + R 脚本），
+      // 与顶栏「保存项目」同一口径：保存的是**工程包**（stradpro.json + data.csv + R 脚本），
       // 不是"数据包 .tar"。旧文案写"科学项目包 (.tar) 导出失败"，与出口名不符，容易误导。
       notifyError('工程包保存失败：' + (err.message || err));
       // 返回 false 而不是吞掉：调用方（保存按钮）必须能区分"存了"和"没存"，
@@ -640,7 +640,7 @@ export class ProjectManager {
           for (const entry of entries) {
             const nl = entry.name.toLowerCase();
             if (
-              nl.endsWith('straditize.json') ||
+              nl.endsWith('stradpro.json') ||
               nl.endsWith('wpd.json') ||
               (nl.endsWith('.json') && !nl.includes('manifest.json') && !nl.includes('info.json'))
             ) {

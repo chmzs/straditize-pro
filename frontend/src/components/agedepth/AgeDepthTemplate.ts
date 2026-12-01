@@ -6,13 +6,13 @@ export function createAgeDepthModalHtml(): string {
   return `
     <div class="modal-dialog agedepth-dialog">
       <div class="ui-modal__header">
-        <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
           <h3 class="ui-modal__title">年代-深度模型</h3>
           <span class="ui-status">Bacon / geoChronR</span>
           <!-- 当前图谱来源。原先挂在右侧「图谱数据源」块里，与中间空白区的上传按钮重复，
                该块已删除；标签移到这里，既保留信息又不占一个操作位。 -->
           <span id="ad-current-source-label" style="color: var(--accent-blue); font-size: var(--font-size-sm);">正在检查...</span>
-          <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-replace-image" style="display: none;" title="选择新的年代-深度图替换当前底图（也支持直接拖入画布）">更换图像</button>
+          <button class="ui-btn ui-btn--secondary ui-btn--xs" id="ad-btn-replace-image" style="display: none;" title="选择新的年代-深度图替换当前底图（也支持直接拖入画布）">更换图像</button>
         </div>
         <button class="ui-icon-btn" id="ad-close-btn" aria-label="关闭年代模型窗口" title="关闭">&times;</button>
       </div>
@@ -319,29 +319,6 @@ export function createAgeDepthModalHtml(): string {
               </div>
               <div style="font-size: 9px; color: var(--text-muted); margin-top: 3px; line-height: 1.45;">
                 单元格数值可直接修改，实时联动重绘底图。点击「展开大表」可增删行或复制/粘贴导入。
-              </div>
-
-              <!-- 速率口径：由用户勾选，工具只提供能从图中导出的量 -->
-              <div style="margin-top: 6px; padding: 6px 8px; border-radius: 4px; background: var(--bg-card); border: 1px solid var(--border-light); font-size: 9.5px;">
-                <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">导出速率列（随年代模型一并写入花粉数据集）:</div>
-                <div style="display: flex; flex-direction: column; gap: 3px;">
-                  <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
-                    <input type="checkbox" id="ad-chk-rate-sr" checked />
-                    <span title="逐点导数：曲线在该深度处的瞬时斜率取倒。反映局部变化，不带不确定度。">沉积速率：<code>sed_rate (cm/yr)</code>（逐点导数，无误差棒）</span>
-                  </label>
-                  <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
-                    <input type="checkbox" id="ad-chk-rate-ar" checked />
-                    <span title="逐点导数：单位深度所代表的历时。反映局部变化，不带不确定度。">累积速率：<code>acc_rate (yr/cm)</code>（逐点导数，无误差棒）</span>
-                  </label>
-                  <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
-                    <input type="checkbox" id="ad-chk-rate-sr-win" />
-                    <span title="固定深度厚度窗口内对 age~depth 做最小二乘，斜率取倒。地质平均量，带标准误。学术引用请用这一列。"><b>分窗沉积速率</b>：<code>sed_rate_windowed (cm/yr)</code> + <code>_se</code>（<b>带标准误，推荐</b>）</span>
-                  </label>
-                </div>
-                <div style="font-size: 8.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.4;">
-                  「逐点导数」两列是曲线局部斜率，不带不确定度，且在保序回归压平段上为未定义（导出为空）。<br>
-                  质量累积速率 (MAR, g/cm²/yr) 需乘干样容重 (dry bulk density)，本工具不推算未测定的物理量。
-                </div>
               </div>
             </div>
           </div>

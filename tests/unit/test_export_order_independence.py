@@ -73,7 +73,7 @@ def test_non_csv_exports_match_csv_on_fresh_session() -> None:
     xlsx_res = s_xlsx.export_multi_xlsx()
     wb = openpyxl.load_workbook(io.BytesIO(base64.b64decode(xlsx_res["base64"])))
     ws = wb["pollen"]
-    xlsx_vals = [ws.cell(row=r, column=2).value for r in range(2, 5)]
+    xlsx_vals = [ws.cell(row=r, column=3).value for r in range(2, 5)]
     assert xlsx_vals == [25.0, 50.0, 75.0], f"XLSX mismatch: {xlsx_vals}"
 
     # 3. LiPD first on fresh session

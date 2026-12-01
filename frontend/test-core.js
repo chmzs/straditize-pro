@@ -365,7 +365,7 @@ console.log('↷ 深度标尺与坐标换算已迁移至 test-roi-calibration.mj
 const encoder = new TextEncoder();
 const tarEntries = [
   { name: 'info.json', data: encoder.encode(JSON.stringify({ software: 'Straditize', version: '2.0.0' })) },
-  { name: 'straditize.json', data: encoder.encode(JSON.stringify({ columnsCount: 29 })) },
+  { name: 'stradpro.json', data: encoder.encode(JSON.stringify({ columnsCount: 29 })) },
   { name: 'image.png', data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]) },
 ];
 
@@ -383,7 +383,7 @@ const extracted = TarArchive.extract(
 );
 assert.strictEqual(extracted.length, 3, `应解出 3 个条目，实际 ${extracted.length}`);
 assert.strictEqual(extracted[0].name, 'info.json');
-assert.strictEqual(extracted[1].name, 'straditize.json');
+assert.strictEqual(extracted[1].name, 'stradpro.json');
 assert.strictEqual(extracted[2].name, 'image.png');
 assert.deepStrictEqual(
   Array.from(extracted[2].data.slice(0, 4)),

@@ -633,7 +633,7 @@ class ExportMixin:
         return None
 
     def get_ensemble_dataframe(self) -> pd.DataFrame | None:
-        """产出蒙特卡洛抽样集成表 (ensemble.csv)。
+        """产出蒙特卡洛抽样集成表 (age_ensemble.csv)。
 
         列结构：horizon_id (若有 samples), depth, ens_0001, ens_0002, ...
         """
@@ -1402,8 +1402,7 @@ class ExportMixin:
                 elif getattr(self, "primary_axis", None) == "depth":
                     age_depth_df = self.get_age_depth_dataframe()
                 if getattr(age_depth_model, "has_envelope", False) and not any(
-                    t.get("name") in ("age_ensemble", "Age_Uncertainty_U1000", "AgeModel_Ensemble_1000", "Age_Ensemble_1000")
-                    for t in ensemble_tables
+                    t.get("name") == "age_ensemble" for t in ensemble_tables
                 ):
                     try:
                         ens = age_depth_model.generate_age_ensemble(

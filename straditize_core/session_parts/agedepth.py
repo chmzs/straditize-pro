@@ -1162,7 +1162,7 @@ class AgeDepthSessionMixin:
         else:
             sample_depths = self.age_depth_model.depths.tolist()
 
-        table_name = name or f"Age_Ensemble_{n_ensembles}"
+        table_name = name or "age_ensemble"
         table = self.age_depth_model.generate_age_ensemble(
             sample_depths=sample_depths,
             n_ensembles=n_ensembles,

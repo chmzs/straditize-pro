@@ -8,7 +8,7 @@
  */
 export const zhCN = {
   // ===== 语言切换 =====
-  'app.title': 'Straditize Pro v2.2 - 专业地层花粉图谱数字化解译系统',
+  'app.title': 'Straditize Pro - 专业地层花粉图谱数字化解译系统',
   'lang.badge': '中',
   'lang.switchTo': '切换到 English',
 

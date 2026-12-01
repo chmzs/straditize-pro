@@ -888,7 +888,7 @@
  "tar_base64": {
   "member_names": [
    "manifest.json",
-   "straditize.json",
+   "stradpro.json",
    "image/original.png",
    "image/age_depth.png",
    "data.csv",
@@ -929,7 +929,7 @@
    },
    {
     "digest": "67ef5445a750",
-    "name": "straditize.json",
+    "name": "stradpro.json",
     "size": 8285
    },
    {
@@ -958,9 +958,9 @@
     "size": 1933
    },
    {
-    "digest": "ff5d01bf40da",
+    "digest": "d94abab5fcb6",
     "name": "README.txt",
-    "size": 1170
+    "size": 1168
    }
   ],
   "result_keys": [
@@ -982,7 +982,7 @@
   "data_csv_size": 73903,
   "members": [
    "manifest.json",
-   "straditize.json",
+   "stradpro.json",
    "image/original.png",
    "data.csv",
    "plot_strat.R",
@@ -1011,7 +1011,7 @@
   },
   "members": [
    "manifest.json",
-   "straditize.json",
+   "stradpro.json",
    "image/original.png",
    "data.csv",
    "data.csv.PLACEHOLDER.md",

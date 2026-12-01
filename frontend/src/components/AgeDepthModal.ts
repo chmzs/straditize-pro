@@ -384,9 +384,6 @@ export class AgeDepthModal {
         this.canvasComp.renderCanvas();
         this.switchTab('visual');
       },
-      onRateSelectionChanged: () => {
-        this.tableComp?.updateMappingTable();
-      },
       onSamplesSynced: (samples, samplesEpoch) => {
         this.onSamplesChanged?.(samples as DiagramData['samples'], samplesEpoch);
       },
@@ -401,7 +398,6 @@ export class AgeDepthModal {
     // 性能优化：不再在弹窗打开时同步探测外部 R 环境（Windows 下执行 Rscript 耗时 4s+ 且阻塞后端），
     // 改在用户切换到「测年与建模」Tab 时按需懒加载触发
     this.controller.setupSseListener();
-    this.controller.renderRateOptionsNote();
     this.syncFromPollenData();
 
     void this.controller.restoreExistingSessionModel();
@@ -724,11 +720,6 @@ export class AgeDepthModal {
     // 排除笔刷
     modal.querySelector('#ad-btn-exclude-add')?.addEventListener('click', () => this.canvasComp?.toggleExcludeArmed());
     modal.querySelector('#ad-btn-exclude-clear')?.addEventListener('click', () => this.canvasComp?.clearExcludeBoxes());
-
-    // 速率列勾选
-    (['ad-chk-rate-sr', 'ad-chk-rate-ar', 'ad-chk-rate-sr-win'] as const).forEach((id) =>
-      modal.querySelector(`#${id}`)?.addEventListener('change', () => this.controller?.renderRateOptionsNote())
-    );
 
     // 载入范例
     modal.querySelector('#ad-btn-center-bacon')?.addEventListener('click', () => this.controller?.loadSampleImage('bacon'));

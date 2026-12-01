@@ -386,8 +386,8 @@ class ProjectSessionMixin:
     # 当前程序能完整解释的工程包主版本上限。
     #
     # 写盘侧有两套版本号（`project_save` 的 manifest 写 2.0.0 / schema 2.0，
-    # 而 straditize.json 正文写 3.0.0 / schema 3.0），载入侧真正解析的是
-    # straditize.json 正文，所以以 **3** 为界。manifest 里的 2.0 只是归档
+    # 而 stradpro.json 正文写 3.0.0 / schema 3.0），载入侧真正解析的是
+    # stradpro.json 正文，所以以 **3** 为界。manifest 里的 2.0 只是归档
     # 元信息，不参与解析判定。
     SUPPORTED_SCHEMA_MAJOR = 3
 
@@ -585,14 +585,14 @@ class ProjectSessionMixin:
     # ---- project_load 的分段实现（调用顺序即载荷顺序，不可重排）----
 
     def _extract_tar_members(self, tf: tarfile.TarFile) -> dict[str, Any]:
-        """从已打开的 tarfile 对象中解包 straditize.json 并挂载底图与年代深度图。"""
+        """从已打开的 tarfile 对象中解包 stradpro.json 并挂载底图与年代深度图。"""
         json_member = None
         img_member = None
         ad_img_member = None
         ensemble_csv_member = None
         for m in tf.getmembers():
             nl = m.name.lower()
-            if nl.endswith("straditize.json") or (
+            if nl.endswith("stradpro.json") or (
                 nl.endswith(".json")
                 and "manifest" not in nl
                 and "info" not in nl
@@ -602,19 +602,19 @@ class ProjectSessionMixin:
                 ad_img_member = m
             elif nl.endswith((".png", ".jpg", ".jpeg")):
                 img_member = m
-            elif nl.endswith(("ensemble.csv", "age_ensemble.csv")):
+            elif nl.endswith("age_ensemble.csv"):
                 ensemble_csv_member = m
 
         if not json_member:
             raise JsonRpcError(
-                INVALID_PARAMS, "No straditize.json found in .tar archive."
+                INVALID_PARAMS, "No stradpro.json found in .tar archive."
             )
 
         f_json = tf.extractfile(json_member)
         if not f_json:
             raise JsonRpcError(
                 INVALID_PARAMS,
-                "Could not extract straditize.json from archive.",
+                "Could not extract stradpro.json from archive.",
             )
         parsed = json.loads(f_json.read().decode("utf-8"))
 
@@ -702,7 +702,7 @@ class ProjectSessionMixin:
                     ad_img_member = None
                     for n in names:
                         nl = n.lower()
-                        if nl.endswith("straditize.json") or (
+                        if nl.endswith("stradpro.json") or (
                             nl.endswith(".json")
                             and "manifest" not in nl
                             and "info" not in nl
@@ -727,11 +727,11 @@ class ProjectSessionMixin:
                         ):
                             raise JsonRpcError(
                                 INVALID_PARAMS,
-                                f"'{filename}' 为导出出图包 (plot bundle) 而非项目归档，未包含 straditize.json。",
+                                f"'{filename}' 为导出出图包 (plot bundle) 而非项目归档，未包含 stradpro.json。",
                             )
                         raise JsonRpcError(
                             INVALID_PARAMS,
-                            f"'{filename}' 为无效的 zip 压缩包，未包含 straditize.json 项目配置文件。",
+                            f"'{filename}' 为无效的 zip 压缩包，未包含 stradpro.json 项目配置文件。",
                         )
 
                     with zf.open(json_member) as f_json:
@@ -1809,7 +1809,7 @@ class ProjectSessionMixin:
         return buf.getvalue().encode("utf-8")
 
     def _build_ensemble_csv_bytes(self) -> bytes | None:
-        """生成 ensemble.csv（horizon_id, depth, ens_0001...；与 export.get_ensemble_dataframe 同源）。"""
+        """生成 age_ensemble.csv（horizon_id, depth, ens_0001...；与 export.get_ensemble_dataframe 同源）。"""
         import csv
         from .export import serialize_export_frame
 
@@ -1840,7 +1840,7 @@ class ProjectSessionMixin:
         manifest: dict[str, Any],
         columns: list[dict[str, Any]],
     ) -> tuple[bytes, str | None]:
-        """tar 分支：manifest / straditize.json / 两张图 / data.csv / age_depth.csv / ensemble.csv / plot_strat.R / README。
+        """tar 分支：manifest / stradpro.json / 两张图 / data.csv / age_depth.csv / age_ensemble.csv / plot_strat.R / README。
 
         返回 (tar 字节, 占位表原因|None)。占位表出现时额外写 data.csv.PLACEHOLDER.md，
         并在 manifest 里留机器可读字段——两条通道分别服务人读与程序读。
@@ -1849,7 +1849,7 @@ class ProjectSessionMixin:
         age_depth_csv = self._build_age_depth_csv_bytes()
         ensemble_csv = self._build_ensemble_csv_bytes()
         tar_json = dict(project_json)
-        # 集合矩阵已独立分流至 ensemble.csv，严禁重复塞进 straditize.json
+        # 集合矩阵已独立分流至 age_ensemble.csv，严禁重复塞进 stradpro.json
         tar_json.pop("ensemble_tables", None)
 
         manifest = dict(manifest)
@@ -1868,9 +1868,9 @@ class ProjectSessionMixin:
             ti_m.mtime = int(time.time())
             tf.addfile(ti_m, io.BytesIO(m_bytes))
 
-            # 2. straditize.json
+            # 2. stradpro.json
             sj_bytes = self._dump_project_json(tar_json).encode("utf-8")
-            ti_sj = tarfile.TarInfo(name="straditize.json")
+            ti_sj = tarfile.TarInfo(name="stradpro.json")
             ti_sj.size = len(sj_bytes)
             ti_sj.mtime = int(time.time())
             tf.addfile(ti_sj, io.BytesIO(sj_bytes))
@@ -1939,7 +1939,7 @@ class ProjectSessionMixin:
                 b"Hierarchy:\n"
                 b"manifest.json      - Version and metadata\n"
                 b"image/original.png - Original stratigraphic diagram\n"
-                b"straditize.json    - Full vector model\n"
+                b"stradpro.json    - Full vector model\n"
                 b"data.csv           - Calibrated matrix (horizon_id when samples exist, then depth/age; unobserved = NA)\n"
                 b"age_depth.csv      - Age-depth model table (horizon_id, depth, age, age_lower, age_upper, sed_rate)\n"
                 b"age_ensemble.csv   - Monte Carlo ensemble matrix (horizon_id, depth, ens_0001..)\n"

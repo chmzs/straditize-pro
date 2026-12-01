@@ -297,7 +297,7 @@ def _tar_pack(tmp_dir: Path) -> str:
     target = tmp_dir / "pack.tar"
     with tarfile.open(target, "w") as archive:
         raw = json.dumps(payload).encode("utf-8")
-        info = tarfile.TarInfo("straditize.json")
+        info = tarfile.TarInfo("stradpro.json")
         info.size = len(raw)
         archive.addfile(info, io.BytesIO(raw))
         info_png = tarfile.TarInfo("image/figure.png")

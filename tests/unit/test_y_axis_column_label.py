@@ -157,9 +157,9 @@ def test_export_first_column_follows_axis() -> None:
     depth_csv = _csv_text(_session("depth", "cm"))
     age_csv = _csv_text(_session("age", "ka BP"))
 
-    assert depth_csv.splitlines()[0].split(",")[0] == "depth"
-    assert age_csv.splitlines()[0].split(",")[0] == "age", (
-        "primary_axis=age 时首列必须叫 age；叫 depth 会让下游把 ka BP 当成 cm"
+    assert depth_csv.splitlines()[0].split(",")[:2] == ["horizon_id", "depth"]
+    assert age_csv.splitlines()[0].split(",")[:2] == ["horizon_id", "age"], (
+        "primary_axis=age 时 Y 轴列必须叫 age；叫 depth 会让下游把 ka BP 当成 cm"
     )
     assert "depth" not in age_csv.splitlines()[0].split(","), (
         "不得同时输出 depth 与 age 两列：两列会让人无法判断哪一列才是真的"
@@ -185,10 +185,10 @@ def test_numbers_are_byte_identical_across_column_names() -> None:
     default_header, *default_body = age_default.splitlines()
     legacy_header, *legacy_body = age_legacy.splitlines()
 
-    assert default_header.split(",")[0] == "age"
-    assert legacy_header.split(",")[0] == "depth"
-    assert default_header.split(",")[1:] == legacy_header.split(",")[1:], (
-        "除首列名外，表头其余列必须完全一致"
+    assert default_header.split(",")[1] == "age"
+    assert legacy_header.split(",")[1] == "depth"
+    assert default_header.split(",")[2:] == legacy_header.split(",")[2:], (
+        "除 Y 轴列名外，表头其余列必须完全一致"
     )
     assert default_body == legacy_body, (
         "legacy_column_name 只能改列名：所有数据行必须逐字节相同"
@@ -207,8 +207,8 @@ def test_depth_axis_is_byte_identical_default_vs_legacy() -> None:
     assert default_csv == legacy_csv, (
         "primary_axis=depth 的工程：默认与 legacy_column_name=True 必须逐字节相同"
     )
-    assert default_csv.splitlines()[0].startswith("depth,"), (
-        "深度工程的首列名保持 depth（既有行为不变）"
+    assert default_csv.splitlines()[0].startswith("horizon_id,depth,"), (
+        "深度工程保持 horizon_id,depth 列序"
     )
     # 既有基线 `tests/unit/fixtures/export_data_golden.json` 由未改动的
     # `test_export_data_golden.py` 钉着：它没有重生成、本单之后仍全绿，
@@ -219,16 +219,16 @@ def test_shared_roi_entry_used_by_tar_xlsx_lipd_also_follows_axis() -> None:
     """`get_roi_dataframes` 是 CSV/TAR/XLSX/LiPD 的共同入口，同一列名。"""
     session = _session("age", "ka BP")
     for frame in session.get_roi_dataframes().values():
-        assert list(frame.columns)[0] == "age"
+        assert list(frame.columns)[:2] == ["horizon_id", "age"]
     for frame in session.get_roi_dataframes(legacy_column_name=True).values():
-        assert list(frame.columns)[0] == "depth"
+        assert list(frame.columns)[:2] == ["horizon_id", "depth"]
 
 
 @pytest.mark.parametrize(
     ("dataset", "y_index"),
     [
-        (None, 0),
-        ("samples", 0),
+        (None, 1),
+        ("samples", 1),
         # 拐点长表的 Y 量在第 3 列（前两列是 taxon / type），同样跟随轴性质
         ("turning_points", 2),
     ],
@@ -278,15 +278,15 @@ def test_rpc_accepts_legacy_column_name() -> None:
 
     default_res = _rpc(dispatcher, "export.csv")
     assert "error" not in default_res, default_res.get("error")
-    assert default_res["result"].splitlines()[0].startswith("age,")
+    assert default_res["result"].splitlines()[0].startswith("horizon_id,age,")
 
     legacy_res = _rpc(dispatcher, "export.csv", legacy_column_name=True)
     assert "error" not in legacy_res, legacy_res.get("error")
-    assert legacy_res["result"].splitlines()[0].startswith("depth,")
+    assert legacy_res["result"].splitlines()[0].startswith("horizon_id,depth,")
 
     core_res = _rpc(dispatcher, "core.exportData", legacy_column_name=True)
     assert "error" not in core_res, core_res.get("error")
-    assert core_res["result"]["columns"][0] == "depth"
+    assert core_res["result"]["columns"][:2] == ["horizon_id", "depth"]
 
 
 # ---------------------------------------------------------------------------

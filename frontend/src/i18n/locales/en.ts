@@ -7,7 +7,7 @@ import type { MessageKey } from './zh-CN';
  */
 export const en = {
   // ===== Locale switch =====
-  'app.title': 'Straditize Pro v2.2 - Stratigraphic Pollen Diagram Digitizer',
+  'app.title': 'Straditize Pro - Stratigraphic Pollen Diagram Digitizer',
   'lang.badge': 'EN',
   'lang.switchTo': 'Switch to 中文',
 
