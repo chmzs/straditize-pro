@@ -180,9 +180,10 @@ export class AgeDepthModal {
 
         try {
           const res = await this.rpcClient.call<any, any>('core.extractGridValues', { depths });
-          if (res?.records && Array.isArray(res.records)) {
+          const rows = Array.isArray(res?.data) ? res.data : null;
+          if (rows) {
             let validCount = 0;
-            const vals = res.records.map((r: any) => {
+            const vals = rows.map((r: any) => {
               const v = r[colName];
               if (typeof v === 'number' && Number.isFinite(v)) {
                 validCount++;
