@@ -292,8 +292,17 @@ DEFAULT_POLLEN_DICT: dict[str, dict[str, str]] = {
     },
     "绣线菊属": {"latin": "Spiraea", "group": "灌木 (Shrub)", "family": "Rosaceae"},
     "蔷薇科": {"latin": "Rosaceae", "group": "灌木/草本", "family": "Rosaceae"},
+    "杨梅属": {"latin": "Myrica", "group": "灌木 (Shrub)", "family": "Myricaceae"},
+    "帚石楠属": {"latin": "Calluna", "group": "酸性灌丛 (Shrub)", "family": "Ericaceae"},
+    "岩高兰属": {"latin": "Empetrum", "group": "酸性灌丛 (Shrub)", "family": "Ericaceae"},
     # --- 草本植物 (Non-Arboreal Pollen - NAP) ---
     "蒿属": {"latin": "Artemisia", "group": "草本植物 (Herb)", "family": "Asteraceae"},
+    "婆婆纳属": {"latin": "Veronica", "group": "草本植物 (Herb)", "family": "Plantaginaceae"},
+    "芒柄花属": {"latin": "Ononis", "group": "草本植物 (Herb)", "family": "Fabaceae"},
+    "一枝黄花属": {"latin": "Solidago", "group": "草本植物 (Herb)", "family": "Asteraceae"},
+    "黄芪属": {"latin": "Astragalus", "group": "草本植物 (Herb)", "family": "Fabaceae"},
+    "虎耳草属": {"latin": "Saxifraga", "group": "草本植物 (Herb)", "family": "Saxifragaceae"},
+    "酸模属": {"latin": "Rumex", "group": "草本植物 (Herb)", "family": "Polygonaceae"},
     "春黄菊型": {
         "latin": "Anthemis-type",
         "group": "草本植物 (Herb)",
@@ -1320,6 +1329,14 @@ class PollenDictionary:
         #    'Ouercus ilex-type' -> 'Quercus ilex-type') on a 6+ char name.
         lev = cls._levenshtein(query_low, candidate_low)
         if cls._common_prefix_len(query_low, candidate_low) < 2:
+            if (
+                len(query_low) >= 5
+                and len(candidate_low) >= 5
+                and query_low[0] == candidate_low[0]
+                and lev <= 1
+                and ratio >= 0.80
+            ):
+                return True
             if len(query_low) < 6 or len(candidate_low) < 6:
                 return False
             if cls._common_prefix_len(query_low[1:], candidate_low[1:]) < 3:
@@ -1491,6 +1508,35 @@ class PollenDictionary:
                 "status": status,
             }
 
+        # 6b. Fuzzy matching on Latin APG family synonyms (e.g. Composifae -> Asteraceae)
+        latin_apg_keys = [k for k in FAMILY_APG_SYNONYMS if k.isascii()]
+        matches_apg = difflib.get_close_matches(
+            query_low, latin_apg_keys, n=3, cutoff=threshold_med
+        )
+        for best_apg in matches_apg:
+            ratio = difflib.SequenceMatcher(None, query_low, best_apg).ratio()
+            if not self._latin_candidate_plausible(query_low, best_apg, ratio):
+                continue
+            lev = self._levenshtein(query_low, best_apg)
+            status = "auto" if (ratio >= threshold_high and lev <= 1) else "confirm"
+            return {
+                "ocr_text": query,
+                "suggested_name": FAMILY_APG_SYNONYMS[best_apg],
+                "suggested_zh": best_apg.capitalize(),
+                "group": "APG Standard",
+                "cls": "pollen",
+                "confidence": round(ratio, 3),
+                "status": status,
+            }
+
+        # 6c. Compound / binomial / -type / spp. pollen names (e.g. Pinus sylvestris,
+        #     Solidago-type, Corylus-Myrica, Saxifraga spp.)
+        compound_hit = self._match_compound_taxon(
+            cleaned_query, query, threshold_med
+        )
+        if compound_hit is not None:
+            return compound_hit
+
         # 7. Unrecognized
         return {
             "ocr_text": query,
@@ -1500,6 +1546,94 @@ class PollenDictionary:
             "cls": "unknown",
             "confidence": 0.50,
             "status": "unrecognized",
+        }
+
+    def _lookup_latin_token(
+        self, token: str, threshold_med: float
+    ) -> tuple[str, dict[str, Any], float] | None:
+        """Resolves a single genus/family token via exact or guarded fuzzy match."""
+        low = re.sub(r"[^a-zA-Z]", "", token).lower()
+        if len(low) < 3:
+            return None
+        if low in self.latin_index:
+            std = self.latin_index[low]
+            return std, self._meta_of_latin(low), 1.0
+        if low in FAMILY_APG_SYNONYMS:
+            apg = FAMILY_APG_SYNONYMS[low]
+            return apg, {"zh": token, "group": "APG Standard", "cls": "pollen"}, 1.0
+        matches = difflib.get_close_matches(
+            low, list(self.latin_index.keys()), n=5, cutoff=threshold_med
+        )
+        for best_low in matches:
+            ratio = difflib.SequenceMatcher(None, low, best_low).ratio()
+            if not self._latin_candidate_plausible(low, best_low, ratio):
+                continue
+            std = self.latin_index[best_low]
+            return std, self._meta_of_latin(best_low), round(ratio, 3)
+        return None
+
+    def _match_compound_taxon(
+        self, cleaned_query: str, raw_query: str, threshold_med: float
+    ) -> dict[str, Any] | None:
+        """Matches binomial, hyphenated pair, or -type/spp. compound Latin names."""
+        if " " not in cleaned_query and "-" not in cleaned_query:
+            return None
+
+        # Check hyphenated genus pair (e.g. Corylus-Myrica)
+        if "-" in cleaned_query and " " not in cleaned_query:
+            parts = [p.strip() for p in cleaned_query.split("-") if p.strip()]
+            if len(parts) == 2 and parts[1].lower() not in {"type", "typ"}:
+                hit_a = self._lookup_latin_token(parts[0], threshold_med)
+                hit_b = self._lookup_latin_token(parts[1], threshold_med)
+                if hit_a is not None and hit_b is not None:
+                    std_a, meta_a, conf_a = hit_a
+                    std_b, meta_b, conf_b = hit_b
+                    if (
+                        meta_a.get("cls", "pollen") != "pollen"
+                        or meta_b.get("cls", "pollen") != "pollen"
+                    ):
+                        return None
+                    conf = min(conf_a, conf_b)
+                    zh_a = meta_a.get("zh", parts[0])
+                    zh_b = meta_b.get("zh", parts[1])
+                    return {
+                        "ocr_text": raw_query,
+                        "suggested_name": f"{std_a}-{std_b}",
+                        "suggested_zh": f"{zh_a}/{zh_b}",
+                        "group": meta_a.get("group", "Other"),
+                        "cls": "pollen",
+                        "confidence": round(conf * 0.95, 3),
+                        "status": "auto" if conf >= 0.95 else "confirm",
+                    }
+
+        tokens = [t for t in re.split(r"[\s\-]+", cleaned_query) if t]
+        if len(tokens) < 2:
+            return None
+
+        # Space-separated second token starting with uppercase is likely two merged
+        # column headers (e.g. "Caryophyllacea Myriophyli"), not a species epithet
+        # or taxonomic qualifier (-type, spp., comm.).
+        if "-" not in cleaned_query:
+            second_alpha = re.sub(r"^[^a-zA-Z]+", "", tokens[1])
+            if second_alpha and second_alpha[0].isupper():
+                return None
+
+        head_hit = self._lookup_latin_token(tokens[0], threshold_med)
+        if head_hit is None:
+            return None
+        std_head, meta_head, conf_head = head_hit
+        if meta_head.get("cls", "pollen") != "pollen":
+            return None
+        is_type_suffix = any(t.lower() in {"type", "typ"} for t in tokens[1:])
+        suggested_name = f"{std_head}-type" if is_type_suffix else std_head
+        return {
+            "ocr_text": raw_query,
+            "suggested_name": suggested_name,
+            "suggested_zh": meta_head.get("zh", tokens[0]),
+            "group": meta_head.get("group", "Other"),
+            "cls": meta_head.get("cls", "pollen"),
+            "confidence": round(conf_head * 0.95, 3),
+            "status": "auto" if conf_head >= 1.0 else "confirm",
         }
 
     def _meta_of_latin(self, latin_low: str) -> dict[str, Any]:

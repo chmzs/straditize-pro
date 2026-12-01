@@ -738,6 +738,53 @@ class TestOcrTaxaRecognitionSuite(unittest.TestCase):
             )
         self.assertEqual(all_skip_ctx.exception.code, INVALID_PARAMS)
 
+    def test_14_riojaplot_45deg_slanted_italic_taxa(self):
+        """45-degree slanted italic taxa headers on riojaplot fixture are detected and matched."""
+        from pathlib import Path
+
+        img_path = Path("tests/data/figures/riojaplot/pollen_area_riojaplot.png")
+        if not img_path.exists():
+            self.skipTest(f"Fixture not found: {img_path}")
+
+        session = StraditizeSession()
+        session.load_image(str(img_path))
+        res = session.ocr_recognize_labels(angle_deg=45.0)
+        self.assertTrue(res.get("success"))
+        labels = res.get("data", {}).get("labels", [])
+        matched_names = {
+            lb["suggested_name"]
+            for lb in labels
+            if lb.get("status") in ("auto", "confirm")
+        }
+
+        expected_taxa = {
+            "Betula",
+            "Pinus",
+            "Ulmus",
+            "Quercus",
+            "Alnus",
+            "Corylus-Myrica",
+            "Salix",
+            "Juniperus",
+            "Calluna",
+            "Empetrum",
+            "Poaceae",
+            "Cyperaceae",
+            "Solidago-type",
+            "Asteraceae",
+            "Artemisia",
+            "Astragalus",
+            "Ononis-type",
+            "Rumex",
+            "Saxifraga",
+            "Veronica",
+        }
+        self.assertTrue(
+            expected_taxa.issubset(matched_names),
+            f"Missing taxa: {sorted(expected_taxa - matched_names)}",
+        )
+        self.assertNotIn("Peronia", matched_names)
+
 
 if __name__ == "__main__":
     unittest.main()

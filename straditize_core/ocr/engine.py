@@ -508,7 +508,7 @@ class OcrTaxaRecognitionEngine:
                 bh = (maxr - minr) * scale_y
 
                 # Filter text-like components
-                if bw >= 16 and bh >= 8 and p.area > 30:
+                if bw >= 12 and bh >= 5 and p.area >= 20:
                     x0 = int(max(0, minc * scale_x - 3))
                     y0 = int(max(0, minr * scale_y - 3))
                     x1 = int(min(rot_w, maxc * scale_x + 3))
