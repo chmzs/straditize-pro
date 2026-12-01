@@ -124,3 +124,33 @@ def test_grid_step_exceeding_span_raises_algorithm_error() -> None:
         session.samples_from_depth_grid(step=150.0)
     assert exc.value.code == ALGORITHM_ERROR
     assert "不足以生成两个层位" in str(exc.value)
+
+
+def test_samples_depth_mismatch_diagnostics_and_basis_labels_270() -> None:
+    """#270 方案 A：不拦截手填深度，但在 samples 与两类导出中显式标注基准与偏差。"""
+    session = _session()
+    if session.columns:
+        c0 = session.columns[0]
+        sx = float(c0.get("startX", c0.get("start", 330.0)))
+        session.calibrate_column_xticks(
+            0, [{"px": sx, "value": 0.0}, {"px": sx + 40.0, "value": 100.0}]
+        )
+
+    # row_px=233 -> calc_depth=0.0；故意传入手填 depth=12.5
+    res_set = session.samples_set([{"row_px": 233, "depth": 12.5, "source": "manual"}])
+    assert res_set["samples"][0]["depth"] == 12.5
+    assert res_set["samples"][0]["depth_mismatch"] is True
+    assert res_set["samples"][0]["depth_calibrated"] == 0.0
+    assert res_set["depth_mismatch_count"] == 1
+    assert res_set["depth_mismatches"][0]["depth_declared"] == 12.5
+
+    res_list = session.samples_list()
+    assert res_list["depth_mismatch_count"] == 1
+
+    exp_res = session.export_data("csv")
+    assert exp_res["depth_basis"] == "sample_row_px"
+    assert len(exp_res["sample_depth_mismatches"]) == 1
+
+    grid_res = session.extract_grid_values(depths=[0.0, 12.5])
+    assert grid_res["depth_basis"] == "y_calibration"
+    assert len(grid_res["sample_depth_mismatches"]) == 1

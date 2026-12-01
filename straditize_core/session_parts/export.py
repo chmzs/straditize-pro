@@ -2154,6 +2154,13 @@ class ExportMixin:
         proj = resolve_project_name(self, project_name)
         filename = format_export_filename(proj, "_matrix", fmt)
 
+        mismatch_fn = getattr(self, "_collect_sample_depth_mismatches", None)
+        sample_mismatches = (
+            mismatch_fn(getattr(self, "samples", None) or [])
+            if callable(mismatch_fn)
+            else []
+        )
+
         return {
             "format": fmt,
             "strict": strict,
@@ -2164,6 +2171,10 @@ class ExportMixin:
             # 行集身份：`provenance` / `is_sample_rows` / `samples_count` / `why`。
             # 判据「这些行为什么算样品」的答案就在这里，不放注释里。
             "rowset": rowset_report,
+            "depth_basis": (
+                "sample_row_px" if rowset_report.get("is_sample_rows") else "y_calibration"
+            ),
+            "sample_depth_mismatches": sample_mismatches,
             "data": self._json_safe_records(df.head(50)),
             "file_path": saved_path,
             "path": saved_path,
@@ -2559,6 +2570,13 @@ class ExportMixin:
             matrix.append(row_vals)
             records.append(row_dict)
 
+        mismatch_fn = getattr(self, "_collect_sample_depth_mismatches", None)
+        sample_mismatches = (
+            mismatch_fn(getattr(self, "samples", None) or [])
+            if callable(mismatch_fn)
+            else []
+        )
+
         return {
             "depths": [round(d, 4) for d in clean_depths],
             "taxa": taxa_labels,
@@ -2566,6 +2584,11 @@ class ExportMixin:
             "data": records,
             "rows_count": len(matrix),
             "columns_count": len(taxa_labels),
+            "depth_basis": "y_calibration",
+            "depth_basis_note": (
+                "Values are interpolated at row_px inverted from depths via Y-axis calibration."
+            ),
+            "sample_depth_mismatches": sample_mismatches,
         }
 
     def export_csv(

@@ -174,6 +174,13 @@ class SamplesMixin:
                 "source": s_source,
                 **_sample_diagnostics(s),
             }
+            if (
+                calc_depth is not None
+                and given_depth is not None
+                and abs(float(given_depth) - float(calc_depth)) > 1e-3
+            ):
+                sample_dict["depth_calibrated"] = round(float(calc_depth), 4)
+                sample_dict["depth_mismatch"] = True
             raw_hid = str(s.get("horizon_id") or "").strip()
             if raw_hid:
                 sample_dict["horizon_id"] = raw_hid
@@ -247,20 +254,52 @@ class SamplesMixin:
         self.samples_epoch = int(getattr(self, "samples_epoch", 0)) + 1
         self.session_epoch = int(getattr(self, "session_epoch", 0)) + 1
 
+        mismatches = self._collect_sample_depth_mismatches(self.samples)
         return {
             "samples": self.samples,
             "count": len(self.samples),
             "samples_epoch": self.samples_epoch,
+            "depth_mismatches": mismatches,
+            "depth_mismatch_count": len(mismatches),
         }
+
+    def _collect_sample_depth_mismatches(
+        self, samples: Sequence[dict[str, Any]], tolerance: float = 1e-3
+    ) -> list[dict[str, Any]]:
+        """Return diagnostic records for samples whose declared depth diverges from Y calibration (#270)."""
+        mismatches: list[dict[str, Any]] = []
+        for s in samples:
+            row_px = s.get("row_px")
+            declared = s.get("depth")
+            if row_px is None or declared is None:
+                continue
+            calc = self._depth_for_row_px(float(row_px))
+            if calc is None:
+                continue
+            diff = float(declared) - float(calc)
+            if abs(diff) > tolerance:
+                mismatches.append(
+                    {
+                        "horizon_id": s.get("horizon_id"),
+                        "row_px": row_px,
+                        "depth_declared": float(declared),
+                        "depth_calibrated": round(float(calc), 4),
+                        "diff": round(diff, 4),
+                    }
+                )
+        return mismatches
 
     def samples_list(self) -> dict[str, Any]:
         """List all current sample horizons."""
         if not hasattr(self, "samples") or self.samples is None:
             self._init_samples()
+        mismatches = self._collect_sample_depth_mismatches(self.samples)
         return {
             "samples": self.samples,
             "count": len(self.samples),
             "samples_epoch": int(getattr(self, "samples_epoch", 0)),
+            "depth_mismatches": mismatches,
+            "depth_mismatch_count": len(mismatches),
         }
 
     def samples_clear(self) -> dict[str, Any]:
