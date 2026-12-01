@@ -317,3 +317,61 @@ def test_streamable_http_mcp_endpoint():
         assert any(r["name"] == "charcoal" for r in session.rois)
     finally:
         server.stop()
+
+
+def test_snap_labels_without_id_or_with_duplicate_id_does_not_collapse_273():
+    """#273：缺 id 或重复 id 的标签不得静默覆盖塌成 1 条，且每条都能按 label_index 回溯。"""
+    cols = _make_columns()
+
+    # 1. 三个标签均不带 id（且文本各异）
+    labels_no_id = [
+        {"anchor_x": 150.0, "ocr_text": "Pinus"},
+        {"anchor_x": 250.0, "ocr_text": "Betula"},
+        {"anchor_x": 350.0, "ocr_text": ""},
+    ]
+    res_no_id = snap_labels_to_columns(labels_no_id, cols)
+    assert res_no_id["matched"] is True
+    assert len(res_no_id["assigned"]) == 3
+    assert len(res_no_id["assignments"]) == 3
+    assert [a["column_id"] for a in res_no_id["assignments"]] == [
+        "col_1",
+        "col_2",
+        "col_3",
+    ]
+    assert [a["label_key"] for a in res_no_id["assignments"]] == [
+        "label_0",
+        "label_1",
+        "label_2",
+    ]
+    assert [lbl["associated_column_id"] for lbl in labels_no_id] == [
+        "col_1",
+        "col_2",
+        "col_3",
+    ]
+
+    # 2. 三个标签带相同重复 id
+    labels_dup_id = [
+        {"id": "dup", "anchor_x": 150.0, "ocr_text": "Pinus"},
+        {"id": "dup", "anchor_x": 250.0, "ocr_text": "Betula"},
+        {"id": "dup", "anchor_x": 350.0, "ocr_text": "Abies"},
+    ]
+    res_dup = snap_labels_to_columns(labels_dup_id, cols)
+    assert res_dup["matched"] is True
+    assert len(res_dup["assigned"]) == 3
+    assert len(res_dup["assignments"]) == 3
+    assert [a["column_id"] for a in res_dup["assignments"]] == [
+        "col_1",
+        "col_2",
+        "col_3",
+    ]
+
+    # 3. 缺 id 且落在列外：labels_without_column 必须给可回溯标识，不能给空字符串 ""
+    labels_out = [
+        {"anchor_x": 50.0},
+        {"anchor_x": 150.0},
+        {"anchor_x": 250.0},
+    ]
+    res_out = snap_labels_to_columns(labels_out, cols)
+    assert res_out["matched"] is False
+    assert res_out["labels_without_column"] == ["label_0"]
+    assert res_out["assignments"] == []

@@ -168,15 +168,31 @@ def snap_labels_to_columns(
     labels_without_column: list[str] = []
     ambiguous: list[str] = []
 
-    # Map each label to its containing column
-    label_to_col: dict[str, dict[str, Any]] = {}
-    col_to_labels: dict[str, list[dict[str, Any]]] = {
+    # 为每个标签分配唯一且可回溯的标识（#273）：
+    # 绝不以可能缺失或重复的 lbl["id"] 作为内部 dict 主键，避免后写覆盖前写导致塌缩。
+    raw_ids = [str(lbl.get("id") or "").strip() for lbl in labels]
+    id_counts: dict[str, int] = {}
+    for rid in raw_ids:
+        if rid:
+            id_counts[rid] = id_counts.get(rid, 0) + 1
+    label_keys: list[str] = []
+    for idx, rid in enumerate(raw_ids):
+        if rid and id_counts.get(rid, 0) == 1:
+            label_keys.append(rid)
+        elif rid:
+            label_keys.append(f"{rid}#{idx}")
+        else:
+            label_keys.append(f"label_{idx}")
+
+    # Map each label index to its containing column
+    label_to_col: dict[int, dict[str, Any]] = {}
+    col_to_labels: dict[str, list[tuple[int, dict[str, Any]]]] = {
         str(c.get("id") or f"col_{c.get('col_index', idx)}"): []
         for idx, c in enumerate(sorted_cols)
     }
 
-    for lbl in labels:
-        lbl_id = str(lbl.get("id", ""))
+    for idx, lbl in enumerate(labels):
+        lbl_key = label_keys[idx]
         ax = float(lbl.get("anchor_x", 0.0))
 
         # Determine bounding box horizontal extent
@@ -195,63 +211,76 @@ def snap_labels_to_columns(
                 pass
 
         matched_col = None
-        for idx, col in enumerate(sorted_cols):
+        for col in sorted_cols:
             c_start = float(col.get("startX", col.get("start", 0.0)))
             c_end = float(col.get("endX", col.get("end", c_start + 100.0)))
             if c_start <= ax < c_end:
                 matched_col = col
                 # Check if label crosses boundary
                 if min_x < c_start or max_x >= c_end:
-                    if lbl_id not in ambiguous:
-                        ambiguous.append(lbl_id)
+                    if lbl_key not in ambiguous:
+                        ambiguous.append(lbl_key)
                 break
 
         if matched_col is not None:
             c_id = str(
                 matched_col.get("id") or f"col_{matched_col.get('col_index', 0)}"
             )
-            label_to_col[lbl_id] = matched_col
-            col_to_labels[c_id].append(lbl)
+            label_to_col[idx] = matched_col
+            col_to_labels[c_id].append((idx, lbl))
         else:
-            if lbl_id not in labels_without_column:
-                labels_without_column.append(lbl_id)
+            if lbl_key not in labels_without_column:
+                labels_without_column.append(lbl_key)
 
     # Detect columns without label or with multiple labels
-    for c_id, matched_lbls in col_to_labels.items():
-        if len(matched_lbls) == 0:
+    for c_id, matched_items in col_to_labels.items():
+        if len(matched_items) == 0:
             columns_without_label.append(c_id)
-        elif len(matched_lbls) > 1:
-            for m_lbl in matched_lbls:
-                m_id = str(m_lbl.get("id", ""))
-                if m_id not in ambiguous:
-                    ambiguous.append(m_id)
+        elif len(matched_items) > 1:
+            for m_idx, _m_lbl in matched_items:
+                m_key = label_keys[m_idx]
+                if m_key not in ambiguous:
+                    ambiguous.append(m_key)
 
     # Count mismatch check: if label count != column count, refuse pairing
     can_pair = (
         len(labels) == len(columns)
+        and len(label_to_col) == len(labels)
         and len(columns_without_label) == 0
         and len(labels_without_column) == 0
-        and all(len(lbls) == 1 for lbls in col_to_labels.values())
+        and all(len(items) == 1 for items in col_to_labels.values())
     )
 
     assigned: dict[str, str] = {}
+    assignments: list[dict[str, Any]] = []
     if can_pair:
-        for lbl in labels:
-            lbl_id = str(lbl.get("id", ""))
-            col = label_to_col.get(lbl_id)
+        for idx, lbl in enumerate(labels):
+            lbl_key = label_keys[idx]
+            col = label_to_col.get(idx)
             if col is not None:
                 c_id = str(col.get("id") or f"col_{col.get('col_index', 0)}")
                 lbl["associated_column_id"] = col.get("id")
                 lbl["associated_column_index"] = col.get("col_index")
                 lbl["associated_column_name"] = col.get("name")
-                assigned[lbl_id] = c_id
+                assigned[lbl_key] = c_id
+                assignments.append(
+                    {
+                        "label_key": lbl_key,
+                        "label_id": raw_ids[idx] or None,
+                        "column_id": c_id,
+                        "column_index": col.get("col_index"),
+                        "name": lbl.get("name") or lbl.get("ocr_text") or lbl.get("text"),
+                    }
+                )
+        assignments.sort(key=lambda item: (item["column_index"] if item["column_index"] is not None else 0, item["column_id"]))
 
     return {
         "columns_without_label": sorted(columns_without_label),
         "labels_without_column": sorted(labels_without_column),
         "ambiguous": sorted(ambiguous),
-        "matched": can_pair,
+        "matched": can_pair and len(assignments) == len(columns),
         "assigned": assigned,
+        "assignments": assignments,
     }
 
 
