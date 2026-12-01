@@ -358,8 +358,13 @@ def _normalize_negative_zero_depth(csv_string: str) -> str:
         return csv_string
     out = []
     for i, line in enumerate(csv_string.split("\n")):
-        if i > 0 and line.startswith("-0.0,"):
-            line = "0.0," + line[len("-0.0,") :]
+        if i > 0:
+            if line.startswith("-0.0,"):
+                line = "0.0," + line[len("-0.0,") :]
+            elif ",-0.0," in line:
+                first_comma = line.find(",")
+                if first_comma != -1 and line[first_comma:].startswith(",-0.0,"):
+                    line = line[: first_comma + 1] + "0.0," + line[first_comma + len(",-0.0,") :]
         out.append(line)
     return "\n".join(out)
 
@@ -863,7 +868,13 @@ class ExportMixin:
             row_list = list(rowset.rows)
             depth_list = list(rowset.depths)
 
-            data_dict: dict[str, Any] = {y_col: depth_list}
+            data_dict: dict[str, Any] = {}
+            if rowset.provenance == ROWSET_SAMPLES and samples and len(samples) == len(row_list):
+                data_dict["horizon_id"] = [
+                    s.get("horizon_id") or f"H{idx + 1:04d}"
+                    for idx, s in enumerate(samples)
+                ]
+            data_dict[y_col] = depth_list
 
             taxa_names = getattr(self, "taxa_names", None) or []
             for idx, col in enumerate(roi_cols):
@@ -2480,6 +2491,10 @@ class ExportMixin:
         depths: list[float] | None = None,
     ) -> dict[str, Any]:
         """Extracts abundance curves across all taxa along the global depth grid."""
+        if not getattr(self, "column_points", None) and any(
+            (getattr(self, "control_points", None) or {}).values()
+        ):
+            self._fill_missing_column_points()
         if not getattr(self, "column_points", None):
             raise JsonRpcError(
                 STATE_ERROR,
@@ -2650,7 +2665,7 @@ class ExportMixin:
         names = [
             str(name)
             for name in list(getattr(frame, "columns", []))
-            if str(name) != self._y_col_label()
+            if str(name) not in ("horizon_id", self._y_col_label())
         ]
         units = self._primary_roi_units_for(names)
         pct_cols = [name for name in names if is_percent_unit(units.get(name))]
@@ -2750,7 +2765,7 @@ class ExportMixin:
         names = [
             str(name)
             for name in list(frame.columns)
-            if str(name) != self._y_col_label()
+            if str(name) not in ("horizon_id", self._y_col_label())
         ]
         units = self._primary_roi_units_for(names)
         pct_cols = [name for name in names if is_percent_unit(units.get(name))]

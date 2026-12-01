@@ -632,7 +632,8 @@ digitize 用 ink & ~grid_line_mask & roi_mask
     - 全表无夸大列时不画外线，彻底清剿“全表无差别兜底画 5x”的场景 B 双轨逻辑，保障出图简洁、严谨、不飞跨邻列。
 30. **层位 ID 统一为 4 位前缀补零格式 `H0001`**：
     - 全系统共识层位与样品主键一律采用 `f"H{idx + 1:04d}"`（如 `H0001`, `H0002`...）；
-    - 消除纯文本排序歧义（确保字典序恒等于数值深度序），并作为 `data.csv`、`age-depth.csv` 与 `ensemble.csv` 的唯一物理关联键（Join Key）；
+    - 消除纯文本排序歧义（确保字典序恒等于数值深度序），作为 `data.csv`（有 `samples` 时首列）、`age_depth.csv` 与 `ensemble.csv` 之间的**唯一物理连接键（Join Key）**；
+    - R 绘图脚本（`plot_strat.R`、`strat_plot.py`、`plotting.py`）默认识别并剔除首列 `horizon_id`，确保 `rioja::strat.plot` 仅接收物理 Y 轴与属种列；
     - 老工程载入自动补齐，向后兼容不丢数据，严禁无前缀散列或变宽编号。
 31. **全仓量纲严格对齐：深度统一为 `cm`、年代统一为 `cal yrBP`**：
     - 彻底清剿残留的 `m` 深度单位，沉淀物理量纲统一为 `cm`；
@@ -641,9 +642,10 @@ digitize 用 ink & ~grid_line_mask & roi_mask
 32. **年代置信边界统一命名为 `age_lower` / `age_upper`**：
     - 消除带有老/新与大/小二义性的 `age_min` / `age_max`，数据层与 UI 层同步推进重构为 `age_lower` / `age_upper`（及对应像素坐标 `x_lower` / `x_upper`）；
     - 贝叶斯年代图谱红线为**后验均值（Mean）**而非中位数（Median），严格对齐 rbacon 引擎规范（`mn.col="red"`）。
-33. **主数据与年代衍生数据分离，集合矩阵禁止平铺嵌入主工程 JSON**：
-    - 主图提取数据（`data.csv`）仅包含 Y 轴实际量 + 属种列；年代模型数据放入 `age-depth.csv`；
-    - 蒙特卡洛 1000 次模拟集合矩阵（Ensemble）属于衍生数据，单独管理并按需导出，严禁以 60 万行展开浮点数平铺嵌入工程主 JSON 导致工程膨胀至十数兆。
+33. **主数据与年代衍生数据分离，集合矩阵禁止嵌入工程 `.tar` 的 `straditize.json`**：
+    - 主图提取数据（`data.csv`）在存在样品层位时首列为 `horizon_id`，其后为物理 Y 轴（`depth` 或 `age`）与属种列，绝不掺杂 `age_est` / `age_lower` / `age_upper` / `sed_rate` 等年代模型衍生列；
+    - 年代-深度关系表放入 `age_depth.csv`（`horizon_id,depth,age,age_lower,age_upper,sed_rate`）；
+    - 蒙特卡洛集合矩阵（`ensemble.csv`，列为 `horizon_id,depth,ens_0001,...`）作为独立 CSV 成员存入 `.tar` 工程包，**严禁平铺嵌入 `.tar` 内的 `straditize.json`**；加载 `.tar` 时从 `ensemble.csv` 自动回填 `ensemble_tables`，并从 `control_points` 自动恢复 `column_points`，确保载入即用。
 34. **出图属种严格防污染与 R 脚本形参 `ylabel` 洁净性**：
     - 本地出图（`plot.render`）与导出 R 脚本（`plot_strat.R`）严格过滤 `horizon_id`、`age_lower`、`age_upper`、`depth_est` 等非属种列，禁止年代与层位主键混入花粉属种；
     - `rioja::strat.plot` 接口形参必须使用 `ylabel`（杜绝 `ylab` 导致多形参模糊匹配报错）；未显式自定义标签时由 rioja 自然读取首列名（`depth` 或 `age`），禁止在脚本内生成硬编码字面量。
@@ -700,7 +702,7 @@ digitize 用 ink & ~grid_line_mask & roi_mask
 2. **设计理由**：
    - **排序确定性**：彻底避免变长命名（如 `H1`, `H10`, `H2`）在纯文本环境、操作系统目录、Excel、Pandas 及 R `data.frame` 中的字典序混乱；4 位编码确保字典序与沉积深度物理顺序恒定一致；
    - **高分辨率容纳度**：单孔支持高达 9999 个样品，完全覆盖厘米级甚至毫米级树轮/纹泥级超高分辨率科研钻孔；
-   - **跨表共识纽带**：`horizon_id` 充当主图提取表（`data.csv`）、年代模型表（`age-depth.csv`）与蒙特卡洛集合矩阵（`ensemble.csv`）之间的**唯一物理连接键（Join Key）**。
+   - **跨表共识纽带**：`horizon_id` 充当主图提取表（`data.csv`）、年代模型表（`age_depth.csv`）与蒙特卡洛集合矩阵（`ensemble.csv`）之间的**唯一物理连接键（Join Key）**。
 3. **兼容与持久化**：
    - Step 7 采样层位排序后即刻分配 `horizon_id`；
    - 载入缺失 `horizon_id` 的老工程文件时，在反序列化阶段自动根据深度排序回补 4 位定长主键，杜绝运行时空指针。
@@ -732,20 +734,21 @@ digitize 用 ink & ~grid_line_mask & roi_mask
    - 在 Bacon / Bchron 等贝叶斯年代模型输出图谱中，中心红线代表**后验均值（Weighted Mean）**，而非几何中位数（Median）；严格遵循 rbacon 规范（`mn.col="red"`）；
    - 用户在微调或标定中值线时，系统以均值轨迹作为置信区间插值的基准中心线。
 
-### 11.4 数据三表解耦与流式导出架构（Data Stream Separation）
+### 11.4 数据三表解耦与工程归档（`.tar`）规范（Data Stream Separation）
 
-为保障数据纯粹性与大型工程文件的轻量化，主数据矩阵、年代模型推算与蒙特卡洛抽样严格实行物理三表解耦：
+为保障数据纯粹性与工程归档的轻量化、可读性，主数据矩阵、年代模型推算与蒙特卡洛集合矩阵严格实行物理三表解耦。**全系统所有导出与归档 CSV 统一强制使用 `UTF-8`（无 BOM）编码、英文逗号 `,` 分隔符与 `\n`（LF）换行符。**
 
-1. **主数据矩阵（`data.csv`）纯净化**：
-   - 首列严格输出 Y 轴原生物理量（`depth` 或 `age`），其后为数字化花粉属种列，与 R rioja / Tilia 等地学地层工具协议绝对兼容；
+1. **主数据矩阵（`data.csv`）规范**：
+   - 当工程存在采样层位（`samples`）时，首列严格输出 `horizon_id`（`H0001..H9999`），次列为 Y 轴原生物理量（`depth` 或 `age`），其后为数字化花粉属种列（与导出预览界面完全同步）；无采样层位时首列为 `depth` 或 `age`；
    - **绝对物理剥离**年代模型预测列（`age_est`, `age_lower`, `age_upper`, `sed_rate` 等），禁止任何将模型衍生列硬编码平铺追加至 `data.csv` 污染花粉属种矩阵的行为。
 2. **年代-深度关系表（`age_depth.csv`）独立出流**：
-   - 专司沉淀年代模型推算成果，标准化列结构为：`horizon_id`, `depth`, `age`, `age_lower`, `age_upper`, `sed_rate`；
-   - 在导出归档包（`.tar`）与出图整包（`.zip`）中与 `data.csv` 并行打包，并在 `manifest.json` 与 `README.txt` 中完整记录元数据；
-   - 用户与科研人员通过 `horizon_id` 或采样深度 `depth` 将主表与年代表执行 1:1 关系型自然 Join。
+   - 统一文件名 `age_depth.csv`（禁止连字符 `age-depth.csv`），标准化列结构为：`horizon_id,depth,age,age_lower,age_upper,sed_rate`（无完整模型时回退输出 `horizon_id,depth,age_est,age_lower,age_upper`）；
+   - 在工程归档包（`.tar`）、出图整包（`.zip`）与多 ROI 导出包中与 `data.csv` 并行打包，并在 `manifest.json` 与 `README.txt` 中完整记录元数据；
+   - 用户与科研人员通过 `horizon_id` 将主表与年代表执行 1:1 关系型自然 Join。
 3. **蒙特卡洛集合矩阵（`ensemble.csv`）独立分流**：
-   - 1000 次 MCMC 模拟轨迹矩阵包含数十万个数据点，列结构为：`horizon_id`, `depth`, `ens_0001`, `ens_0002`, ...；
-   - 作为衍生数据独立分流并在归档中按需打包，严禁平铺嵌入主工程 JSON（`straditize.json`），防止工程文件膨胀数倍。
+   - 列结构为：`horizon_id,depth,ens_0001,ens_0002,...`（无 `samples` 时首列为 `depth`）；
+   - 在 `.tar` 工程归档与导出包中以 `ensemble.csv` 独立成员存储，**严禁将 `ensemble_tables` 写入 `.tar` 内的 `straditize.json`**，防止工程 JSON 体积膨胀；
+   - `project_load` 载入 `.tar` 时自动从 `ensemble.csv`（兼容旧名 `age_ensemble.csv`）恢复 `ensemble_tables`，并自动从 `control_points` 回填 `column_points`，确保加载工程后无需手动点击重新提取即可直接计算网格与通量。
 
 ### 11.5 地层出图与 R 脚本包联动规范（Rioja & R Script Pipeline）
 
@@ -766,8 +769,8 @@ digitize 用 ink & ~grid_line_mask & roi_mask
    - 导出面板预览数据表的所有表头 `th` 均具备点击交互能力，支持按任意列切换：`asc`（升序 ▲） -> `desc`（降序 ▼） -> `raw`（恢复原始提取顺序）；
    - 支持数值与文本双模自适应比较，用户可随时按 `horizon_id`、深度、或任意花粉百分比升降序检视数据。
 2. **首列主键视觉透出**：
-   - 当存在采样层位时，首列 `horizon_id` 居中高亮（`var(--accent-blue)`）展示，明确其为主键定位锚点；数据列支持就地编辑并实时同步导出文本。
+   - 当存在采样层位时，主数据矩阵首列为 `horizon_id`（与导出 `data.csv` 及导出预览表完全一致），R 出图脚本在读取后默认自动剔除首列 `horizon_id`，以次列物理 Y 轴（`depth` 或 `age`）作为 `yvar`；数据列支持就地编辑并实时同步导出文本。
 3. **数据集形态切换**：
-   - 导出面板支持在 Dataset 下拉菜单中直接选择 `age_depth`（年代-深度关系表），直观预览并单独导出模型结果。
+   - 导出面板支持在 Dataset 下拉菜单中直接选择 `age_depth`（年代-深度关系表，含 `horizon_id, depth, age, age_lower, age_upper, sed_rate`），直观预览并单独导出模型结果。
 
 

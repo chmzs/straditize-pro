@@ -589,6 +589,7 @@ class ProjectSessionMixin:
         json_member = None
         img_member = None
         ad_img_member = None
+        ensemble_csv_member = None
         for m in tf.getmembers():
             nl = m.name.lower()
             if nl.endswith("straditize.json") or (
@@ -601,6 +602,8 @@ class ProjectSessionMixin:
                 ad_img_member = m
             elif nl.endswith((".png", ".jpg", ".jpeg")):
                 img_member = m
+            elif nl.endswith(("ensemble.csv", "age_ensemble.csv")):
+                ensemble_csv_member = m
 
         if not json_member:
             raise JsonRpcError(
@@ -635,6 +638,42 @@ class ProjectSessionMixin:
                 self.age_depth_image = ad_obj
                 self.age_depth_image_path = "archive://image/age_depth.png"
                 self._age_depth_png_bytes = ad_bytes
+
+        if ensemble_csv_member and not parsed.get("ensemble_tables"):
+            f_ens = tf.extractfile(ensemble_csv_member)
+            if f_ens:
+                import csv
+
+                text = f_ens.read().decode("utf-8", errors="replace").lstrip("\ufeff")
+                reader = csv.reader(io.StringIO(text))
+                header = next(reader, None)
+                if header:
+                    hid_idx = header.index("horizon_id") if "horizon_id" in header else None
+                    clean_header = [c for i, c in enumerate(header) if i != hid_idx]
+                    data_rows: list[list[float | None]] = []
+                    for row in reader:
+                        if not row:
+                            continue
+                        parsed_row: list[float | None] = []
+                        for i, cell in enumerate(row):
+                            if i == hid_idx:
+                                continue
+                            s_val = cell.strip()
+                            if not s_val:
+                                parsed_row.append(None)
+                            else:
+                                try:
+                                    parsed_row.append(float(s_val))
+                                except ValueError:
+                                    parsed_row.append(None)
+                        data_rows.append(parsed_row)
+                    parsed["ensemble_tables"] = [
+                        {
+                            "name": "AgeModel_Ensemble_1000",
+                            "columns": clean_header,
+                            "data": data_rows,
+                        }
+                    ]
 
         return parsed
 
@@ -1032,6 +1071,14 @@ class ProjectSessionMixin:
         # 对）；以及**重建覆盖包里恢复的手工点**——后者是静默的，用户只会看到
         # "我调好的点又回去了"。与 `core.reset` 的处置同一口径（见 `#71`）。
         self.__dict__.pop("_points_invalidated", None)
+
+        # 从已恢复的稀疏控制点合成 column_points，使加载工程后无需再点一次「重新提取」
+        if (
+            not getattr(self, "column_points", None)
+            and any((getattr(self, "control_points", None) or {}).values())
+            and hasattr(self, "_fill_missing_column_points")
+        ):
+            self._fill_missing_column_points()
 
     def _audit_restored_tick_end(self, col_dict: dict[str, Any]) -> None:
         """载入期自检：包里的 `tickEndX` 与**该列实际生效的**轴粗是否自洽（Triage 建议）。
@@ -1669,7 +1716,9 @@ class ProjectSessionMixin:
         from .xscale import resolve_column_scale
 
         header = csv_data.split(b"\n", 1)[0].decode("utf-8", "replace").lstrip("\ufeff")
-        names = [name for name in header.split(",")[1:] if name]
+        raw_headers = [name for name in header.split(",") if name]
+        start_idx = 2 if raw_headers and raw_headers[0] == "horizon_id" else 1
+        names = raw_headers[start_idx:]
 
         # 量纲：**按位置**对齐 csv 列与 ROI 列（csv 就是这么排的），不按名字查表 ——
         # 同名不同 ROI / 用户改过列名都会让名字查表悄悄错位，而量纲错位正是本函数
@@ -1723,18 +1772,86 @@ class ProjectSessionMixin:
         )
         return ("\n".join(lines) + "\n").encode("utf-8")
 
+    def _build_age_depth_csv_bytes(self) -> bytes | None:
+        """生成 age_depth.csv（优先与导出面板 `age_depth` 同源，含 age 与 sed_rate；无模型时回退 samples）。"""
+        import csv
+        from .export import serialize_export_frame
+
+        getter = getattr(self, "get_age_depth_dataframe", None)
+        if callable(getter):
+            df = getter()
+            if df is not None and not df.empty:
+                return serialize_export_frame(df).encode("utf-8")
+
+        samples = getattr(self, "samples", None) or []
+        has_sample_ages = any(
+            isinstance(s, dict) and s.get("age_est") is not None for s in samples
+        )
+        if not has_sample_ages:
+            return None
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow(["horizon_id", "depth", "age", "age_lower", "age_upper", "sed_rate"])
+        for idx, s in enumerate(samples):
+            if not isinstance(s, dict):
+                continue
+            hid = str(s.get("horizon_id") or f"H{idx + 1:04d}")
+            writer.writerow(
+                [
+                    hid,
+                    "" if s.get("depth") is None else s.get("depth"),
+                    "" if s.get("age_est") is None else s.get("age_est"),
+                    "" if s.get("age_lower") is None else s.get("age_lower"),
+                    "" if s.get("age_upper") is None else s.get("age_upper"),
+                    "" if s.get("sed_rate") is None else s.get("sed_rate"),
+                ]
+            )
+        return buf.getvalue().encode("utf-8")
+
+    def _build_ensemble_csv_bytes(self) -> bytes | None:
+        """生成 ensemble.csv（horizon_id, depth, ens_0001...；与 export.get_ensemble_dataframe 同源）。"""
+        import csv
+        from .export import serialize_export_frame
+
+        getter = getattr(self, "get_ensemble_dataframe", None)
+        if callable(getter):
+            df = getter()
+            if df is not None and not df.empty:
+                return serialize_export_frame(df).encode("utf-8")
+
+        tables = getattr(self, "ensemble_tables", None) or []
+        for tbl in tables:
+            if not isinstance(tbl, dict):
+                continue
+            cols = tbl.get("columns")
+            rows = tbl.get("data")
+            if isinstance(cols, list) and cols and isinstance(rows, list) and rows:
+                buf = io.StringIO()
+                writer = csv.writer(buf, lineterminator="\n")
+                writer.writerow(cols)
+                for row in rows:
+                    writer.writerow(["" if v is None else v for v in row])
+                return buf.getvalue().encode("utf-8")
+        return None
+
     def _build_project_tar(
         self,
         project_json: dict[str, Any],
         manifest: dict[str, Any],
         columns: list[dict[str, Any]],
     ) -> tuple[bytes, str | None]:
-        """tar 分支：manifest / straditize.json / 两张图 / data.csv / plot_strat.R / README。
+        """tar 分支：manifest / straditize.json / 两张图 / data.csv / age_depth.csv / ensemble.csv / plot_strat.R / README。
 
         返回 (tar 字节, 占位表原因|None)。占位表出现时额外写 data.csv.PLACEHOLDER.md，
         并在 manifest 里留机器可读字段——两条通道分别服务人读与程序读。
         """
         csv_data, csv_reason = self._export_csv_or_placeholder(columns)
+        age_depth_csv = self._build_age_depth_csv_bytes()
+        ensemble_csv = self._build_ensemble_csv_bytes()
+        tar_json = dict(project_json)
+        # 集合矩阵已独立分流至 ensemble.csv，严禁重复塞进 straditize.json
+        tar_json.pop("ensemble_tables", None)
+
         manifest = dict(manifest)
         if csv_reason:
             manifest["data_csv_placeholder"] = {
@@ -1752,7 +1869,7 @@ class ProjectSessionMixin:
             tf.addfile(ti_m, io.BytesIO(m_bytes))
 
             # 2. straditize.json
-            sj_bytes = self._dump_project_json(project_json).encode("utf-8")
+            sj_bytes = self._dump_project_json(tar_json).encode("utf-8")
             ti_sj = tarfile.TarInfo(name="straditize.json")
             ti_sj.size = len(sj_bytes)
             ti_sj.mtime = int(time.time())
@@ -1791,6 +1908,18 @@ class ProjectSessionMixin:
                 ti_notice.mtime = int(time.time())
                 tf.addfile(ti_notice, io.BytesIO(notice))
 
+            if age_depth_csv:
+                ti_adc = tarfile.TarInfo(name="age_depth.csv")
+                ti_adc.size = len(age_depth_csv)
+                ti_adc.mtime = int(time.time())
+                tf.addfile(ti_adc, io.BytesIO(age_depth_csv))
+
+            if ensemble_csv:
+                ti_aec = tarfile.TarInfo(name="ensemble.csv")
+                ti_aec.size = len(ensemble_csv)
+                ti_aec.mtime = int(time.time())
+                tf.addfile(ti_aec, io.BytesIO(ensemble_csv))
+
             # 5. plot_strat.R
             #
             # 这个脚本必须按**列量纲**分调用（与 `export.py` 的 `data/`-tarball 同一份
@@ -1811,7 +1940,9 @@ class ProjectSessionMixin:
                 b"manifest.json      - Version and metadata\n"
                 b"image/original.png - Original stratigraphic diagram\n"
                 b"straditize.json    - Full vector model\n"
-                b"data.csv           - Calibrated matrix (Depth in 1st col, unobserved = 0.0)\n"
+                b"data.csv           - Calibrated matrix (horizon_id when samples exist, then depth/age; unobserved = NA)\n"
+                b"age_depth.csv      - Age-depth model table (horizon_id, depth, age, age_lower, age_upper, sed_rate)\n"
+                b"ensemble.csv       - Monte Carlo ensemble matrix (horizon_id, depth, ens_0001..)\n"
                 b"plot_strat.R       - rioja::strat.plot script (per-column units: % -> scale.percent, others -> own range)\n"
                 b"README.txt         - Documentation\n\n" + CSV_MISSING_NOTICE
             )

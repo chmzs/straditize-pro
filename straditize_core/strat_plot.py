@@ -342,6 +342,7 @@ txt <- function(key, default) {
 }
 
 raw <- utils::read.csv(csv_path, check.names = FALSE, na.strings = c("NA", "", "NaN"))
+if (identical(names(raw)[[1]], "horizon_id")) raw <- raw[, -1, drop = FALSE]
 if (ncol(raw) < 2) stop("STRADITIZE_ERROR: 导出的表只有 Y 轴列，没有可画的属种列。")
 depth <- suppressWarnings(as.numeric(raw[[1]]))
 # Y 轴标题的**兜底值**就是首列的列名。首列名由 Python 侧的 `_y_column_label` 按

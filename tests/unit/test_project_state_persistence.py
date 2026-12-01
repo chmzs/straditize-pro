@@ -306,3 +306,80 @@ def test_old_package_without_reader_types_falls_back_to_default(tmp_path: Path) 
         "老包没有逐列读法，载入后必须回落默认（`reader_types` 里不该有该列），"
         f"实际 {session.reader_types.get(READER_COL)!r}"
     )
+
+
+def test_tar_decouples_ensemble_and_restores_column_points_on_load(tmp_path: Path) -> None:
+    """保存 .tar 时剥离 ensemble_tables 至 ensemble.csv 并写 age_depth.csv；载入即恢复 column_points。"""
+    import tarfile
+
+    session, dispatcher = _base_session()
+    session.digitize(0)
+    session.samples = [
+        {
+            "horizon_id": "H0001",
+            "depth": 10.0,
+            "age_est": 500.0,
+            "age_lower": 450.0,
+            "age_upper": 550.0,
+            "sed_rate": 0.02,
+        },
+        {
+            "horizon_id": "H0002",
+            "depth": 20.0,
+            "age_est": 1000.0,
+            "age_lower": 920.0,
+            "age_upper": 1080.0,
+            "sed_rate": 0.02,
+        },
+    ]
+    session.ensemble_tables = [
+        {
+            "id": "ens_1",
+            "name": "AgeModel_Ensemble_1000",
+            "columns": ["depth", "ens_0001", "ens_0002"],
+            "data": [[10.0, 490.0, 510.0], [20.0, 980.0, 1020.0]],
+        }
+    ]
+
+    pack = tmp_path / "decoupled.tar"
+    _save(dispatcher, pack)
+
+    with tarfile.open(pack, "r") as tf:
+        names = set(tf.getnames())
+        assert "age_depth.csv" in names
+        assert "ensemble.csv" in names
+        straditize_json = json.loads(tf.extractfile("straditize.json").read().decode("utf-8"))
+        assert "ensemble_tables" not in straditize_json
+
+        ad_raw = tf.extractfile("age_depth.csv").read()
+        assert not ad_raw.startswith(b"\xef\xbb\xbf")
+        assert b"\r\n" not in ad_raw
+        ad_lines = ad_raw.decode("utf-8").splitlines()
+        assert ad_lines[0] == "horizon_id,depth,age,age_lower,age_upper,sed_rate"
+        assert ad_lines[1].startswith("H0001,10.0,500.0")
+
+        ens_raw = tf.extractfile("ensemble.csv").read()
+        assert not ens_raw.startswith(b"\xef\xbb\xbf")
+        assert b"\r\n" not in ens_raw
+        ens_lines = ens_raw.decode("utf-8").splitlines()
+        assert ens_lines[0] == "horizon_id,depth,ens_0001,ens_0002"
+        assert len(ens_lines) == 3
+
+    fresh_session, fresh_dispatcher = _base_session()
+    _ok(_rpc(fresh_dispatcher, "project.new"), "清空会话")
+    _ok(_rpc(fresh_dispatcher, "project.load", project_data=str(pack)), "载入 .tar 工程")
+
+    assert getattr(fresh_session, "column_points", None), (
+        "载入后应从 control_points 自动回填 column_points，无需手动重提取"
+    )
+    assert len(getattr(fresh_session, "ensemble_tables", [])) == 1
+    restored_ens = fresh_session.ensemble_tables[0]
+    assert restored_ens["columns"] == ["depth", "ens_0001", "ens_0002"]
+    assert restored_ens["data"] == [[10.0, 490.0, 510.0], [20.0, 980.0, 1020.0]]
+
+    grid_res = _ok(
+        _rpc(fresh_dispatcher, "core.extractGridValues", depths=[10.0, 20.0]),
+        "载入后直接提取网格数据",
+    )
+    assert grid_res.get("depths") == [10.0, 20.0]
+    assert grid_res.get("matrix"), "载入后应可直接提取网格数值"

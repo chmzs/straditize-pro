@@ -892,6 +892,7 @@
    "image/original.png",
    "image/age_depth.png",
    "data.csv",
+   "age_depth.csv",
    "plot_strat.R",
    "README.txt"
   ],
@@ -906,13 +907,13 @@
  },
  "tar_csv_branch": {
   "data_csv": {
-   "digest": "26c67887b9bd",
-   "size": 67
+   "digest": "30df7a572082",
+   "size": 90
   },
   "data_csv_head": [
-   "depth,Pinus,Betula,Quercus",
-   "10.0,0.0,2.9167,0.0",
-   "60.0,0.0,2.9167,0.0"
+   "horizon_id,depth,Pinus,Betula,Quercus",
+   "H0001,10.0,0.0,2.9167,0.0",
+   "H0002,60.0,0.0,2.9167,0.0"
   ],
   "digitized": true
  },
@@ -927,9 +928,9 @@
     "name": "manifest.json"
    },
    {
-    "digest": "cc10e24cb717",
+    "digest": "67ef5445a750",
     "name": "straditize.json",
-    "size": 8364
+    "size": 8285
    },
    {
     "digest": "36238134d819",
@@ -942,19 +943,24 @@
     "size": 280
    },
    {
-    "digest": "26c67887b9bd",
+    "digest": "1cde6448c5d0",
     "name": "data.csv",
-    "size": 67
+    "size": 88
    },
    {
-    "digest": "3ef3146fc174",
+    "digest": "75ebd659a425",
+    "name": "age_depth.csv",
+    "size": 107
+   },
+   {
+    "digest": "a33a9ecc9463",
     "name": "plot_strat.R",
-    "size": 1859
+    "size": 1933
    },
    {
-    "digest": "8a618c6df400",
+    "digest": "ff5d01bf40da",
     "name": "README.txt",
-    "size": 961
+    "size": 1170
    }
   ],
   "result_keys": [

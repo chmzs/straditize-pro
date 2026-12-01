@@ -129,6 +129,7 @@ if (!requireNamespace("rioja", quietly = TRUE)) {
   stop("R package rioja is not installed: run install.packages(\"rioja\") in R, then retry.")
 }
 raw <- read.csv(csv_path, check.names = FALSE, na.strings = c("NA", "", "NaN"))
+if (identical(names(raw)[1], "horizon_id")) raw <- raw[, -1, drop = FALSE]
 if (ncol(raw) < 2) stop("The exported table has only the depth column; nothing to plot.")
 depth <- raw[[1]]
 taxa <- as.matrix(sapply(raw[, -1, drop = FALSE], as.numeric))
