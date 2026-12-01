@@ -78,9 +78,10 @@ def test_hoya_automated_candidates_never_sit_on_a_column_axis() -> None:
     )
 
     # 反向哨兵：抑制列轴不能顺手把真正的横向区带线一起滤掉。
+    # #6 剔除 hoya 顶底外框横线（y=507/1312）后，数据区内实际有 2 条横向区带线（y=818, 1128）。
     horizontals = [c for c in candidates if c.get("axis") == "h"]
-    assert len(horizontals) >= 3, (
-        f"横向区带线被一并滤掉了（实测 {len(horizontals)} 条，期望 ≥3）—— "
+    assert len(horizontals) >= 2, (
+        f"横向区带线被一并滤掉了（实测 {len(horizontals)} 条，期望 ≥2）—— "
         "抑制列轴只应作用于竖向候选"
     )
 

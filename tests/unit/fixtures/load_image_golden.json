@@ -212,12 +212,12 @@
    "candidate_line_mask": null,
    "cleanup_overlay_png": null,
    "data_xlim": [
-    69.0,
-    1867.0
+    195.0,
+    2111.0
    ],
    "data_ylim": [
-    266.0,
-    744.0
+    238.0,
+    864.0
    ],
    "degrid_info": null,
    "degrid_line_mask": null,
@@ -284,12 +284,12 @@
    "primary_roi_id": "roi_1",
    "success": true,
    "suggested_roi": {
-    "confidence": "medium",
-    "method": "ink_density",
-    "xMax": 1867.0,
-    "xMin": 69.0,
-    "yMax": 744.0,
-    "yMin": 266.0
+    "confidence": "high",
+    "method": "axis_spine",
+    "xMax": 2111.0,
+    "xMin": 195.0,
+    "yMax": 864.0,
+    "yMin": 238.0
    },
    "width": 2132
   },
@@ -297,12 +297,12 @@
    {
     "id": "roi_1",
     "xlim": [
-     69.0,
-     1867.0
+     195.0,
+     2111.0
     ],
     "ylim": [
-     266.0,
-     744.0
+     238.0,
+     864.0
     ]
    }
   ],
@@ -424,8 +424,8 @@
     1803.0
    ],
    "data_ylim": [
-    375.0,
-    1666.0
+    404.0,
+    1648.0
    ],
    "degrid_info": null,
    "degrid_line_mask": null,
@@ -496,8 +496,8 @@
     "method": "axis_spine",
     "xMax": 1803.0,
     "xMin": 258.0,
-    "yMax": 1666.0,
-    "yMin": 375.0
+    "yMax": 1648.0,
+    "yMin": 404.0
    },
    "width": 1923
   },
@@ -509,8 +509,8 @@
      1803.0
     ],
     "ylim": [
-     375.0,
-     1666.0
+     404.0,
+     1648.0
     ]
    }
   ],
@@ -525,8 +525,8 @@
     1803.0
    ],
    "data_ylim": [
-    375.0,
-    1666.0
+    404.0,
+    1648.0
    ],
    "degrid_info": null,
    "degrid_line_mask": null,
@@ -597,8 +597,8 @@
     "method": "axis_spine",
     "xMax": 1803.0,
     "xMin": 258.0,
-    "yMax": 1666.0,
-    "yMin": 375.0
+    "yMax": 1648.0,
+    "yMin": 404.0
    },
    "width": 1923
   },
@@ -610,8 +610,8 @@
      1803.0
     ],
     "ylim": [
-     375.0,
-     1666.0
+     404.0,
+     1648.0
     ]
    }
   ],
@@ -626,8 +626,8 @@
     2030.0
    ],
    "data_ylim": [
-    507.0,
-    1314.0
+    513.0,
+    1308.0
    ],
    "degrid_info": null,
    "degrid_line_mask": null,
@@ -698,8 +698,8 @@
     "method": "axis_spine",
     "xMax": 2030.0,
     "xMin": 319.0,
-    "yMax": 1314.0,
-    "yMin": 507.0
+    "yMax": 1308.0,
+    "yMin": 513.0
    },
    "width": 2339
   },
@@ -711,8 +711,8 @@
      2030.0
     ],
     "ylim": [
-     507.0,
-     1314.0
+     513.0,
+     1308.0
     ]
    }
   ],
