@@ -169,9 +169,13 @@ def render_with_rioja(
     out.parent.mkdir(parents=True, exist_ok=True)
     script_path = out.with_suffix(".R")
     script_path.write_text(RIOJA_SCRIPT, encoding="utf-8")
+    out_abs = out.resolve()
+    csv_abs = Path(csv_path).resolve()
+    script_abs = script_path.resolve()
     try:
         proc = subprocess.run(
-            [rscript, str(script_path), str(Path(csv_path)), str(out), title or ""],
+            [rscript, str(script_abs), str(csv_abs), str(out_abs), title or ""],
+            cwd=str(out_abs.parent),
             capture_output=True,
             text=True,
             timeout=timeout,

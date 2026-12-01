@@ -1,6 +1,6 @@
 # 变更记录（CHANGELOG）
 
-## [未发布]
+## [2.3.0] - 2026-12-01
 
 ### 🔧 破坏性变更 (Breaking)
 - **出图统一切换为纯 `rioja::strat.plot()`，移除 `riojaPlot` 依赖**：本机出图与导出脚本 `plot_strat.R`
@@ -8,6 +8,48 @@
   应用内渲染通过 Base R `strwrap()` / `bquote(italic(...))` 保留长标签折行与斜体、通过 `strwidth()` 自适应边距防裁切、
   通过连续同形态切片 `add = TRUE` 保留逐列 `area/bar/line/symbol` 与主色 `darkgreen` / 夸大 `#cce0cc`。
   同步删除 `RIOJAPLOT_ONLY_KEYS`、`plot.render` 响应里的 `unsupported` 字段与对应 warning。
+- **合并 `serve` 与 `app` 启动模式**：移除独立 `serve` 子命令，统一由桌面应用入口启动（默认带顶栏退出按钮）；开发脚本 `support/dev_up.py` 改用 `--no-lock` 跳过单实例锁实现多开。
+
+### ✨ 新增功能 (Added)
+- **离散符号（`symbol`）读取器与细柱条（`bar`）横向投影优化 (#133)**：
+  - 新增 `symbol` 连通域质心存在度读取器，支持跳过连续曲线 RDP 采样、直接按符号质心生成控制点；
+  - `bar` 读取器改用基线相对阈值过滤（`c_start + axis_stroke_px + 0.5`）与伸出长度加权质心行，消除 1–2 px 细柱抗锯齿分裂。
+- **可中止的逐列批量数字化进度条 (#277)**：步骤 7/侧栏批量数字化与全部重提改为逐列异步进度浮层，支持「当前列完成后中止」并保留已完成列结果。
+- **45° 倾斜斜体属种表头 OCR 与复合学名解析**：放宽旋转后细斜体字高连通域阈值（`bh >= 5`），补充欧洲花粉属词典、斜体形近容错与双名/`-type`/`spp.` 结构化匹配（`pollen_area_riojaplot.png` 命中率 `0/20 → 20/20`）。
+- **年代-深度模型状态可观测性 (#266)**：`core.getStatus` 与 `export.getReadiness` 显式返回 `age_depth_model` 存在性与深度/年龄范围。
+- **教程与真值基准体系扩展**：新增 `docs/tutorials/05_symbol_and_bar_diagrams.md`（柱状与离散符号图）、`06_benchmark_riojaplot.md`（RiojaPlot Abernethy 真值复现基准）并在 `README.md` 补充实测精度表。
+
+### ⚡ 性能与体验优化 (Changed)
+- **单列数字化 `O(N²)` → `O(N)` 33× 加速 (#277)**：`count_axis_pileups` 向量化，[`prune_axis_pileups`](straditize_core/curve.py) 改用双向链表与局部区间增量误差缓存，2000×3000 锯齿合成图单列耗时由 `16.250 s` 降至 `0.486 s`。
+- **ROI 纵向边界自动框定修复 (#6)**：`_axis_spine_region` 改用 `>= 0.45 * H` 纵轴 p90 聚类与最长连续段截取，剔除底端 X 轴基线与框外杂线（`Zhou2024` `[303,1851] → [316,1835]`、`Han2026` `[266,744] → [238,864]`，均 0 px 误差）。
+- **工作流与状态防呆 (#275, #276, #278)**：拦截 `0×0` 零面积 ROI 分列与数字化；无图或无效 ROI 时禁用推进按钮；Bacon 年代脚本注入 `set.seed(42)` 与参数头保证可复现。
+
+### 🐛 问题修复 (Fixed)
+- **QA `group_slope` 模式下「标度: 0.8 超刻度」误报修复**：`qa.py` 改按列右缘换算满量程上限，不再把 1 px 斜率当成 `declared_max`。
+- **导出五通道 X 标定门禁统一 (#255)**：未标定列在全部 5 个导出通道统一以 `JsonRpcError(-32003)` 显式拦截。
+- **未标定列不参与 QA 聚合 (#272)**：QA 摘要排除未标定列且返回 `peak = null`（界面显示 `--`）。
+- **年代-深度与样本主键对齐 (#260, #267, #270)**：`sync_to_samples` 按 `horizon_id` 主键连接并校验数组长度；暴露 `depth_basis` 与 `depth_mismatches` 诊断。
+- **去线掩膜与手工点撤销链修复 (#254, #256, #258, #264)**：步骤 7 样本操作接入单栈 `undoStack`；`degrid` 与列几何变更自动作废受影响点集并保护撤销快照；锚点回退恢复窗内原始数字化点。
+- **OCR 逗号列表解析与标签按索引吸附 (#265, #273)**：修复 `applyLabels` 逗号拆分/去重/编号剥离与 `snapLabels` 缺省 `id` 折叠问题。
+- **R 出图子进程工作目录收敛**：`render_strat_diagram` 与 `render_with_rioja` 显式指定 `cwd = out.parent`，防止仓库根目录残留 `Rplots.pdf`。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- **后端单测与黄金基线同步**：全量后端 1230+ 项测试、`check_tracked_ignored.py`、`check_rpc_spec_drift.py` 与前端 `tsc` / UI 一致性 / 元素 ID / 单栈撤销门禁全部接入并保持全绿。
+- **隐私工作区隔离**：`.gitignore` 新增 `private_ip/` 屏蔽本地论文、专利与软著筹备文档。
+
+### 专题技术记录 (Technical Deep Dives)
+
+#### 1. `group_slope` 标定下的 `declared_max` 与轴粗守恒验证
+- **现象**：`group_slope` 模式下 `ColumnScale.val1` 存的是 `1 px` 斜率（如 `0.8046%/px`），`qa.py` 直接读 `scale.declared_max` 导致所有峰值 `> 0.8%` 的列误报「超刻度」。
+- **修复**：`qa.py` 在 `scale.source == "group_slope"` 时通过 `scale.px_to_value(endX)` 计算列右缘满量程；实测 `pollen_area_riojaplot.png` 在 `axis_stroke_px = 1` 下，45 行百分比总和由 `100.01%–109.75%` 降至 `88.15%–98.65%`，空白列由 `0.402%` 归零至 `0.000%`。
+
+#### 2. `prune_axis_pileups` 双向链表增量缓存优化 (#277)
+- **根因**：`cProfile` 实测 `hunt-r19` 单列 `16.250 s` 中 `97.4%`（`15.830 s`）耗在 `prune_axis_pileups` 每删一点就重扫全表与全列 `np.interp`。
+- **方案**：`count_axis_pileups` 向量化后，用双向链表仅对受删除影响的局部区间 `[lo, hi]` 重算插值误差与 `over_tol_count`，单列降至 `0.486 s`（`prune_axis_pileups` 降至 `0.090 s`）。
+
+#### 3. 45° 倾斜斜体属种 OCR 与复合学名匹配
+- **根因**：45° 旋转拉平后细斜体字高 `bh = 6.0–7.8 px`，原 `bh >= 8` 过滤把所有属种名全部丢弃。
+- **方案**：阈值放宽至 `bw >= 12, bh >= 5, area >= 20`（保持 `3 px` 裁剪防跨列合并），配合 `_match_compound_taxon`（仅限 `cls == "pollen"` 且空格次词小写开头），20 属种全部命中。
 
 ## [2.1.0] - 2026-11-20
 

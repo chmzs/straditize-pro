@@ -6,7 +6,6 @@ from .cli import (
     check_single_instance,
     main as cli_main,
     start_desktop_mode,
-    start_serve_mode,
 )
 from .endpoints import HttpEndpointHandler
 from .image_handler import ImageServiceHandler
@@ -41,7 +40,6 @@ __all__ = [
     "detect_local_ips",
     "get_remote_display_urls",
     "check_single_instance",
-    "start_serve_mode",
     "start_desktop_mode",
     "cli_main",
 ]

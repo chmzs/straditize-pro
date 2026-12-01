@@ -7,7 +7,7 @@
 
 * `pixi run pytest` 报 `uv trampoline failed to canonicalize script path`
   （pip 装的 console script 坏了），而 `python -m pytest` 正常 —— 看着像测试挂了；
-* `straditize serve`/桌面模式在 8765 被占时会 **静默换端口**
+* 桌面模式在 8765 被占时会 **静默换端口**
   （`gateway/cli.py` 的 `find_available_port`），而 vite 代理写死 8765 ——
   看着像"前后端连不上"，其实是后端跑到 8766 去了；
 * 已有桌面实例存活时，新起的 `app` 会**立刻返回**（只开一个浏览器标签，

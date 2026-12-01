@@ -1,4 +1,4 @@
-# Straditize Pro (v2.0)
+# Straditize Pro (v2.3)
 
 <p align="center">
   <picture>
@@ -143,15 +143,15 @@
 
 前往 [**GitHub Releases**](https://github.com/chmzs/straditize-pro/releases/latest) 下载对应平台的预编译包。三个平台的发行包都已内嵌完整 Python 运行时、ONNX Runtime 视觉推理引擎与 PP-OCRv6 模型权重，**目标机器无需预装 Python 或 Node.js**。
 
-| 平台 | 版本类型 | 文件名（以 v2.0.6 为例） | 说明 |
+| 平台 | 版本类型 | 文件名（以 v2.3.0 为例） | 说明 |
 | :--- | :--- | :--- | :--- |
-| **Windows x64** | 安装包（推荐） | `Straditize-Pro-v2.0.6-Windows-x64-Setup.exe` | 双击安装，自动创建开始菜单与桌面快捷方式，按用户安装、无需管理员权限。 |
-| **Windows x64** | 绿色便携版 | `straditize-v2.0.6-windows-x64-portable.zip` | 解压到任意目录，双击 `straditize.exe` 运行；适合 U 盘随身携带或实验室公用电脑。 |
-| **macOS（Apple Silicon）** | 便携压缩包 | `straditize-v2.0.6-macos-arm64.tar.gz` | 适配 M1–M4 等 Apple Silicon 机型。解压后运行包内的 `straditize`。首次运行需在「系统设置 → 隐私与安全性」放行（未签名发行包）。 |
-| **macOS（Intel x86_64）** | 便携压缩包 | `straditize-v2.0.6-macos-x64.tar.gz` | 适配 2020 年及更早的 Intel Mac（Core i5/i7/i9）。用法同上：解压后运行包内 `straditize`，首次需 `chmod +x` 并在系统设置中放行。 |
-| **Linux x64** | Debian / Ubuntu | `straditize_2.0.6_amd64.deb` | `sudo apt install ./straditize_2.0.6_amd64.deb`，或 `sudo dpkg -i` 后补依赖。 |
-| **Linux x64** | Fedora / RHEL / CentOS | `straditize-2.0.6-1.x86_64.rpm` | `sudo rpm -i straditize-2.0.6-1.x86_64.rpm`。 |
-| **Linux x64** | 通用便携压缩包 | `straditize-v2.0.6-linux-x64.tar.gz` | 不挑发行版，解压后直接运行包内的 `straditize`；适合无 root 权限的集群登录节点。 |
+| **Windows x64** | 安装包（推荐） | `Straditize-Pro-v2.3.0-Windows-x64-Setup.exe` | 双击安装，自动创建开始菜单与桌面快捷方式，按用户安装、无需管理员权限。 |
+| **Windows x64** | 绿色便携版 | `straditize-v2.3.0-windows-x64-portable.zip` | 解压到任意目录，双击 `straditize.exe` 运行；适合 U 盘随身携带或实验室公用电脑。 |
+| **macOS（Apple Silicon）** | 便携压缩包 | `straditize-v2.3.0-macos-arm64.tar.gz` | 适配 M1–M4 等 Apple Silicon 机型。解压后运行包内的 `straditize`。首次运行需在「系统设置 → 隐私与安全性」放行（未签名发行包）。 |
+| **macOS（Intel x86_64）** | 便携压缩包 | `straditize-v2.3.0-macos-x64.tar.gz` | 适配 2020 年及更早的 Intel Mac（Core i5/i7/i9）。用法同上：解压后运行包内 `straditize`，首次需 `chmod +x` 并在系统设置中放行。 |
+| **Linux x64** | Debian / Ubuntu | `straditize_2.3.0_amd64.deb` | `sudo apt install ./straditize_2.3.0_amd64.deb`，或 `sudo dpkg -i` 后补依赖。 |
+| **Linux x64** | Fedora / RHEL / CentOS | `straditize-2.3.0-1.x86_64.rpm` | `sudo rpm -i straditize-2.3.0-1.x86_64.rpm`。 |
+| **Linux x64** | 通用便携压缩包 | `straditize-v2.3.0-linux-x64.tar.gz` | 不挑发行版，解压后直接运行包内的 `straditize`；适合无 root 权限的集群登录节点。 |
 
 > macOS 与 Linux 发行包首次运行若提示无执行权限：`chmod +x ./straditize`。
 > 四种平台/架构产物（Windows、macOS arm64、macOS x64、Linux）由 `.github/workflows/build-release.yml` 在打 tag 时自动构建并上传，版本号取自 tag。
@@ -184,11 +184,28 @@ pixi run app
 
 ---
 
+## 实测精度基准（RiojaPlot Abernethy 数据集）
+
+以公开真值数据集 [tests/data/figures/riojaplot/](tests/data/figures/riojaplot)（20 属种、49 层位、`measurements_pollen_diatom.xlsx`）为基准端到端复现结果：
+
+| 评测项 | 实测结果 |
+| :--- | :--- |
+| **45° 斜体拉丁表头 OCR** | 20 / 20 属种命中（含复合双名、`-type`、`spp.` 与斜体形近纠错） |
+| **自动分列边界** | 20 / 20 列与原图黑轴线对齐，边界偏差 `0.0 px` |
+| **数值提取误差（`axis_stroke_px = 1`）** | 单列偏差 `±0.08%`（`±0.10 px`），零值行 `0.000%`，45 行百分比总和 `88.15%–98.65%` |
+| **共识层位召回** | 自动提取 `46 / 49` 层（94%） |
+| **单列数字化耗时** | `0.486 s / 列`（2000×3000 锯齿合成图基准） |
+
+---
+
 ## 实战教程
 
 - [教程一：8 步走完古生态图谱数字化全流程 (在线 HTML)](https://chmzs.github.io/straditize-pro/tutorials/01_quickstart.html) ｜ [本地 Markdown 源码](docs/tutorials/01_quickstart.md)
 - [教程二：两点式物理刻度钉标定与对数（Log）曲线实战 (在线 HTML)](https://chmzs.github.io/straditize-pro/tutorials/02_twopoint_calibration.html) ｜ [本地 Markdown 源码](docs/tutorials/02_twopoint_calibration.md)
 - [教程三：数据导出规范、无 NA 矩阵与 R 语言 rioja::strat.plot 成图 (在线 HTML)](https://chmzs.github.io/straditize-pro/tutorials/03_export_and_riojaplot.html) ｜ [本地 Markdown 源码](docs/tutorials/03_export_and_riojaplot.md)
+- [教程四：夸大曲线（Exaggerated Curves）双层边界解译](docs/tutorials/04_exaggerated_curves.md)
+- [教程五：柱状图（Bar）与离散符号图（Symbol）数字化](docs/tutorials/05_symbol_and_bar_diagrams.md)
+- [教程六：端到端真值基准复现（RiojaPlot Abernethy 花粉数据集）](docs/tutorials/06_benchmark_riojaplot.md)
 
 ---
 
@@ -221,14 +238,14 @@ pixi run app
 
 ### 第一引用（Primary Citation - 本软件系统）：
 - **中文格式**：  
-  陈鸿明, 向丽雄\*, 王文佳, 欧阳瑶, 闫创子, 李鹏宇, 黄小忠\*. (2026). *Straditize Pro: 专业地层花粉与古气候图表数字化科研解译系统 (v2.0)* [CP/OL]. 兰州大学资源环境学院 黄小忠课题组. https://github.com/chmzs/straditize-pro (*通讯作者).
+  陈鸿明, 向丽雄\*, 王文佳, 欧阳瑶, 闫创子, 李鹏宇, 黄小忠\*. (2026). *Straditize Pro: 专业地层花粉与古气候图表数字化科研解译系统 (v2.3)* [CP/OL]. 兰州大学资源环境学院 黄小忠课题组. https://github.com/chmzs/straditize-pro (*通讯作者).
 - **英文格式**：  
-  Chen, H., Xiang, L.\*, Wang, W., Ouyang, Y., Yan, C., Li, P., & Huang, X.\* (2026). *Straditize Pro: Next-Generation Scientific Digitization System for Palynological & Stratigraphic Diagrams (v2.0)*. College of Earth and Environmental Sciences, Lanzhou University (Huang Xiaozhong's Research Group). https://github.com/chmzs/straditize-pro (*Corresponding authors).
+  Chen, H., Xiang, L.\*, Wang, W., Ouyang, Y., Yan, C., Li, P., & Huang, X.\* (2026). *Straditize Pro: Next-Generation Scientific Digitization System for Palynological & Stratigraphic Diagrams (v2.3)*. College of Earth and Environmental Sciences, Lanzhou University (Huang Xiaozhong's Research Group). https://github.com/chmzs/straditize-pro (*Corresponding authors).
 - **BibTeX 格式**：
 ```bibtex
 @software{straditize_pro_2026,
   author       = {Chen, Hongming and Xiang, Lixiong and Wang, Wenjia and Ouyang, Yao and Yan, Chuangzi and Li, Pengyu and Huang, Xiaozhong},
-  title        = {Straditize Pro: Next-Generation Scientific Digitization System for Palynological \& Stratigraphic Diagrams (v2.0)},
+  title        = {Straditize Pro: Next-Generation Scientific Digitization System for Palynological \& Stratigraphic Diagrams (v2.3)},
   year         = {2026},
   institution  = {College of Earth and Environmental Sciences, Lanzhou University},
   url          = {https://github.com/chmzs/straditize-pro},

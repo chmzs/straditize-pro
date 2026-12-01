@@ -14,7 +14,6 @@ from .lifecycle import (
     find_available_port,
     get_remote_display_urls,
     graceful_shutdown,
-    is_port_in_use,
     setup_signal_handlers,
 )
 from ..session import StraditizeSession
@@ -50,84 +49,46 @@ def check_single_instance(lock_file: str) -> int | None:
     return None
 
 
-def start_serve_mode(args: Any) -> None:
-    """Runs Straditize in headless server mode."""
-    from ..config import load_config
-    from ..rpc_server import StraditizeRpcHttpServer
-
-    cfg = load_config()
-    bind_host = (
-        "0.0.0.0"
-        if args.remote
-        else (
-            args.host
-            or ("0.0.0.0" if cfg.get("remote_access_enabled", False) else "127.0.0.1")
-        )
-    )
-    if is_port_in_use(args.port, bind_host):
-        logger.error("Port %d is already in use on %s. Aborting.", args.port, bind_host)
-        sys.exit(1)
-
-    server = StraditizeRpcHttpServer(
-        host=bind_host,
-        port=args.port,
-        is_desktop_mode=False,
-        allow_origins=args.cors_origins,
-    )
-    setup_signal_handlers(server)
-    server.start()
-    print(
-        f"Server mode running on http://{bind_host}:{args.port} (Press Ctrl+C to stop)"
-    )
-    is_remote = (
-        getattr(server, "remote_access_enabled", False)
-        or getattr(args, "remote", False)
-        or bind_host in ("0.0.0.0", "::")
-    )
-    if is_remote:
-        remote_urls = get_remote_display_urls(
-            getattr(server, "user_allowed_hosts", []), args.port
-        )
-        for r_url in remote_urls:
-            print(f"Remote access running on {r_url}")
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        graceful_shutdown(server=server, exit_code=0)
-
-
 def start_desktop_mode(args: Any) -> None:
-    """Runs Straditize in single-instance desktop mode."""
+    """Runs Straditize in desktop application mode (always with shutdown button)."""
     import tempfile
     import webbrowser
     from ..config import load_config
     from ..rpc_server import StraditizeRpcHttpServer
 
-    lock_file = os.path.join(tempfile.gettempdir(), "straditize_desktop.lock")
-    existing_port = check_single_instance(lock_file)
-    if existing_port:
-        logger.info(
-            "Found running desktop instance on port %d, opening browser tab...",
-            existing_port,
-        )
-        if not args.no_browser:
-            webbrowser.open(f"http://127.0.0.1:{existing_port}")
-        return
+    no_lock = getattr(args, "no_lock", False)
+    if not no_lock:
+        lock_file = os.path.join(tempfile.gettempdir(), "straditize_desktop.lock")
+        existing_port = check_single_instance(lock_file)
+        if existing_port:
+            logger.info(
+                "Found running desktop instance on port %d, opening browser tab...",
+                existing_port,
+            )
+            if not args.no_browser:
+                webbrowser.open(f"http://127.0.0.1:{existing_port}")
+            return
+    else:
+        lock_file = None
 
     cfg = load_config()
+    host_arg = getattr(args, "host", None)
     bind_host = (
         "0.0.0.0"
-        if (args.remote or cfg.get("remote_access_enabled", False))
-        else "127.0.0.1"
+        if args.remote
+        else (
+            host_arg
+            or ("0.0.0.0" if cfg.get("remote_access_enabled", False) else "127.0.0.1")
+        )
     )
     port = find_available_port(args.port or 8765, host=bind_host)
 
-    try:
-        with open(lock_file, "w", encoding="utf-8") as f:
-            f.write(str(port))
-    except OSError as e:
-        logger.debug("Could not write single-instance lock file: %s", e)
+    if lock_file:
+        try:
+            with open(lock_file, "w", encoding="utf-8") as f:
+                f.write(str(port))
+        except OSError as e:
+            logger.debug("Could not write single-instance lock file: %s", e)
 
     session = StraditizeSession()
     session.is_desktop_mode = True
@@ -140,7 +101,11 @@ def start_desktop_mode(args: Any) -> None:
             logger.warning("Failed to auto-load initial diagram: %s", ex)
 
     server = StraditizeRpcHttpServer(
-        host=bind_host, port=port, session=session, is_desktop_mode=True
+        host=bind_host,
+        port=port,
+        session=session,
+        is_desktop_mode=True,
+        allow_origins=getattr(args, "cors_origins", None),
     )
     setup_signal_handlers(server)
     server.start()
@@ -189,36 +154,6 @@ def main() -> None:
         cli_main()
         return
 
-    if len(sys.argv) > 1 and sys.argv[1] == "serve":
-        if sys.platform == "win32":
-            try:
-                import ctypes
-
-                kernel32 = ctypes.windll.kernel32
-                if kernel32.AttachConsole(-1):
-                    import io
-
-                    sys.stdout = io.TextIOWrapper(
-                        open("CONOUT$", "wb"), encoding="utf-8", write_through=True
-                    )  # noqa: SIM115
-                    sys.stderr = io.TextIOWrapper(
-                        open("CONOUT$", "wb"), encoding="utf-8", write_through=True
-                    )  # noqa: SIM115
-            except Exception:  # noqa: BLE001, S110
-                pass
-
-        parser = argparse.ArgumentParser(
-            prog="straditize serve", description="Run Straditize in Server mode"
-        )
-        parser.add_argument("--port", type=int, default=8765)
-        parser.add_argument("--host", type=str, default=None)
-        parser.add_argument(
-            "--cors-origin", action="append", dest="cors_origins", default=None
-        )
-        parser.add_argument("--remote", action="store_true", default=False)
-        start_serve_mode(parser.parse_args(sys.argv[2:]))
-        return
-
     if len(sys.argv) > 1 and sys.argv[1] == "stdio":
         from ..rpc_server import run_stdio_server
 
@@ -229,7 +164,12 @@ def main() -> None:
         description="Straditize Modern Application Launcher"
     )
     parser.add_argument("--port", type=int, default=None)
+    parser.add_argument("--host", type=str, default=None)
+    parser.add_argument(
+        "--cors-origin", action="append", dest="cors_origins", default=None
+    )
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--no-lock", action="store_true")
     parser.add_argument("--image", type=str, default=None)
     parser.add_argument("--sample", type=str, default=None)
     parser.add_argument("--remote", action="store_true", default=False)

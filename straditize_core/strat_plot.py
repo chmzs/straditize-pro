@@ -783,15 +783,20 @@ def render_strat_diagram(
     script_path = out.with_name(out.stem + ".R")
     script_path.write_text(STRAT_PLOT_SCRIPT, encoding="utf-8")
 
+    out_abs = out.resolve()
+    csv_abs = Path(csv_path).resolve()
+    script_abs = script_path.resolve()
+    settings_abs = settings_path.resolve()
     try:
         proc = subprocess.run(
             [
                 rscript,
-                str(script_path),
-                str(Path(csv_path)),
-                str(out),
-                str(settings_path),
+                str(script_abs),
+                str(csv_abs),
+                str(out_abs),
+                str(settings_abs),
             ],
+            cwd=str(out_abs.parent),
             capture_output=True,
             text=True,
             encoding="utf-8",

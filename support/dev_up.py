@@ -12,12 +12,12 @@
 2. **单实例锁会让新进程静默退出**：已有桌面实例活着时，`start_desktop_mode`
    直接 `return`（只开个浏览器标签）。本脚本先看 `%TEMP%\\straditize_desktop.lock`：
    若已有活实例，就**复用**它并说明原因，而不是假装起了一个新后端。
-   确实要并行第二份时用 `--mode serve`（`serve` 子命令不走单实例分支）。
+   确实要并行第二份时用 `--no-lock`（跳过单实例锁，仍保持桌面模式与退出按钮）。
 
 ## 用法
 
     pixi run python support/dev_up.py              # 后端 8765 + vite 5173
-    pixi run python support/dev_up.py --mode serve # 绕开单实例锁（可多开）
+    pixi run python support/dev_up.py --no-lock    # 绕开单实例锁（可多开）
     pixi run python support/dev_up.py --sample hoya   # 起后端时顺带载入范例图
     pixi run python support/dev_up.py --no-vite     # 只起后端（自己另跑前端）
 
@@ -94,8 +94,8 @@ def kill_tree(pid: int) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="起 Straditize 开发栈（后端 + vite dev）")
     parser.add_argument("--backend-port", type=int, default=8765)
-    parser.add_argument("--mode", choices=("desktop", "serve"), default="desktop",
-                        help="desktop=真实桌面后端（单实例）；serve=无单实例约束，可多开")
+    parser.add_argument("--no-lock", action="store_true",
+                        help="跳过单实例锁，允许并行启动多个后端实例")
     parser.add_argument("--sample", default=None, help="起后端时载入内置范例（如 hoya）")
     parser.add_argument("--image", default=None, help="起后端时载入指定图片")
     parser.add_argument("--no-vite", action="store_true", help="只起后端")
@@ -122,25 +122,25 @@ def main() -> int:
                 return 1
 
             lock_port = read_desktop_lock()
-            if args.mode == "desktop" and lock_port and backend_healthy(lock_port):
+            if not args.no_lock and lock_port and backend_healthy(lock_port):
                 print(
-                    f"[FAIL] 已有桌面实例在 {lock_port}：desktop 模式会静默并入它，"
-                    f"--backend-port 不生效。要并行请用 --mode serve",
+                    f"[FAIL] 已有桌面实例在 {lock_port}：未加 --no-lock 时会并入它，"
+                    f"--backend-port 不生效。要并行请加 --no-lock",
                     file=sys.stderr,
                 )
                 return 1
 
             base = [sys.executable, "-m", "straditize_core.rpc_server"]
-            if args.mode == "serve":
-                cmd = [*base, "serve", "--port", str(args.backend_port)]
-            else:
-                cmd = [*base, "--no-browser", "--port", str(args.backend_port)]
-                if args.sample:
-                    cmd += ["--sample", args.sample]
-                if args.image:
-                    cmd += ["--image", args.image]
+            cmd = [*base, "--no-browser", "--port", str(args.backend_port)]
+            if args.no_lock:
+                cmd += ["--no-lock"]
+            if args.sample:
+                cmd += ["--sample", args.sample]
+            if args.image:
+                cmd += ["--image", args.image]
 
-            print(f"[start] 后端({args.mode}) : {' '.join(cmd[1:])}")
+            mode_label = "no-lock" if args.no_lock else "desktop"
+            print(f"[start] 后端({mode_label}) : {' '.join(cmd[1:])}")
             procs.append(("backend", subprocess.Popen(cmd, cwd=str(REPO))))
 
             if not wait_until(lambda: backend_healthy(args.backend_port), timeout=90):

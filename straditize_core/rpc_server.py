@@ -36,7 +36,6 @@ from .gateway import (
     setup_signal_handlers,
     split_host,
     start_desktop_mode,
-    start_serve_mode,
 )
 from .logging_config import setup_logging
 from .protocol import JsonRpcDispatcher
@@ -402,7 +401,6 @@ __all__ = [
     "is_port_in_use",
     "find_available_port",
     "check_single_instance",
-    "start_serve_mode",
     "start_desktop_mode",
     "main",
     "find_frontend_dist",
