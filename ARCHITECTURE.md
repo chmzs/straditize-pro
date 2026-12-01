@@ -739,14 +739,14 @@ digitize 用 ink & ~grid_line_mask & roi_mask
 为保障数据纯粹性与工程归档的轻量化、可读性，主数据矩阵、年代模型推算与蒙特卡洛集合矩阵严格实行物理三表解耦。**全系统所有导出与归档 CSV 统一强制使用 `UTF-8`（无 BOM）编码、英文逗号 `,` 分隔符与 `\n`（LF）换行符。**
 
 1. **主数据矩阵（`data.csv`）规范**：
-   - 当工程存在采样层位（`samples`）时，首列严格输出 `horizon_id`（`H0001..H9999`），次列为 Y 轴原生物理量（`depth` 或 `age`），其后为数字化花粉属种列（与导出预览界面完全同步）；无采样层位时首列为 `depth` 或 `age`；
+   - 标准花粉图谱工程在步骤 7 提取共识层位（`samples`），首列严格输出 `horizon_id`（`H0001..H9999`），次列为 Y 轴原生物理量（`depth` 或 `age`），其后为数字化花粉属种列（与导出预览界面完全同步）；
    - **绝对物理剥离**年代模型预测列（`age_est`, `age_lower`, `age_upper`, `sed_rate` 等），禁止任何将模型衍生列硬编码平铺追加至 `data.csv` 污染花粉属种矩阵的行为。
 2. **年代-深度关系表（`age_depth.csv`）独立出流**：
-   - 统一文件名 `age_depth.csv`（禁止连字符 `age-depth.csv`），标准化列结构为：`horizon_id,depth,age,age_lower,age_upper,sed_rate`（无完整模型时回退输出 `horizon_id,depth,age_est,age_lower,age_upper`）；
+   - 统一文件名 `age_depth.csv`（禁止连字符 `age-depth.csv`），标准化列结构为：`horizon_id,depth,age,age_lower,age_upper,sed_rate`；
    - 在工程归档包（`.tar`）、出图整包（`.zip`）与多 ROI 导出包中与 `data.csv` 并行打包，并在 `manifest.json` 与 `README.txt` 中完整记录元数据；
    - 用户与科研人员通过 `horizon_id` 将主表与年代表执行 1:1 关系型自然 Join。
 3. **蒙特卡洛集合矩阵（`ensemble.csv`）独立分流**：
-   - 列结构为：`horizon_id,depth,ens_0001,ens_0002,...`（无 `samples` 时首列为 `depth`）；
+   - 标准化列结构为：`horizon_id,depth,ens_0001,ens_0002,...`；
    - 在 `.tar` 工程归档与导出包中以 `ensemble.csv` 独立成员存储，**严禁将 `ensemble_tables` 写入 `.tar` 内的 `straditize.json`**，防止工程 JSON 体积膨胀；
    - `project_load` 载入 `.tar` 时自动从 `ensemble.csv`（兼容旧名 `age_ensemble.csv`）恢复 `ensemble_tables`，并自动从 `control_points` 回填 `column_points`，确保加载工程后无需手动点击重新提取即可直接计算网格与通量。
 
