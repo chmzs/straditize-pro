@@ -664,7 +664,7 @@ class ExportMixin:
             df = pd.DataFrame(data, columns=columns)
 
         samples = list(getattr(self, "samples", None) or [])
-        if samples and len(samples) == len(df):
+        if "horizon_id" not in df.columns and samples and len(samples) == len(df):
             horizon_ids = [
                 s.get("horizon_id") or f"H{idx + 1:04d}"
                 for idx, s in enumerate(samples)
