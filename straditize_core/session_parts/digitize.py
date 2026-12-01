@@ -735,6 +735,16 @@ class DigitizeSessionMixin:
             y0 = round(self.data_ylim[0])
             y1 = round(self.data_ylim[1])
 
+        # A zero-area ROI means the user created an empty ROI shell and has not dragged it yet (#275)
+        if roi is not None and (round(roi[2]) <= round(roi[0]) or round(roi[3]) <= round(roi[1])):
+            name = col.get("species") or col.get("name") or f"col{col_index + 1:02d}"
+            raise JsonRpcError(
+                INVALID_PARAMS,
+                f"列 '{name}' 所属的数据有效区 (ROI) 尚未框选（尺寸为 0×0："
+                f"x {round(roi[0])}..{round(roi[2])}, y {round(roi[1])}..{round(roi[3])}）。"
+                "请先在步骤 2 画布拖拽框定该 ROI 区域。",
+            )
+
         # A column lying entirely outside the ROI cannot yield data
         if roi is not None and not (c_end > round(roi[0]) and c_start < round(roi[2])):
             name = col.get("species") or col.get("name") or f"col{col_index + 1:02d}"

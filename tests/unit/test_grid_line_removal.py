@@ -406,6 +406,19 @@ class TestRoiCalibrationSeparation(unittest.TestCase):
             self.session.digitize(outside, "area")
         self.assertIn("outside the data ROI", str(ctx.exception))
 
+    def test_digitize_refuses_zero_area_roi_with_clear_message_275(self) -> None:
+        """#275：所属 ROI 为 0×0 未框选区域时，明确提示去步骤 2 框选，而非报 outside the data ROI。"""
+        from straditize_core.protocol import JsonRpcError
+
+        empty_roi = self.session.roi_create(name="empty_shell", x0=0, x1=0, y0=0, y1=0)["roi"]
+        self.session.column_add({"name": "NewCol", "startX": 20, "endX": 60})
+        col_idx = len(self.session.columns) - 1
+        self.session.column_update(col_idx, {"roi_id": empty_roi["id"]})
+        with self.assertRaises(JsonRpcError) as ctx:
+            self.session.digitize(col_idx, "area")
+        self.assertIn("尚未框选", str(ctx.exception))
+        self.assertIn("步骤 2", str(ctx.exception))
+
     def test_digitize_still_accepts_a_column_partly_inside_the_roi(self) -> None:
         """A column straddling the ROI edge is legitimate: the outside sliver is the
         axis spine the ROI exists to exclude."""

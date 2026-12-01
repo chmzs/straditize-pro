@@ -195,9 +195,9 @@ export class WorkflowController {
             for (const r of targets) {
               const xlim = r.xlim;
               const ylim = r.ylim;
-              if (!xlim || !ylim) {
+              if (!xlim || !ylim || xlim[1] <= xlim[0] || ylim[1] <= ylim[0]) {
                 throw new Error(
-                  `后端 ROI ${r.id ?? '(无 id)'} 缺少 xlim/ylim，无法分列。请回到步骤 2 重新框定该有效区。`
+                  `ROI ${r.name || r.id || '(未命名)'} 尚未框选（尺寸为 0×0），无法分列。请回到步骤 2 拖拽框定该有效区。`
                 );
               }
               await this.rpcClient.detectColumnsInRoi({
