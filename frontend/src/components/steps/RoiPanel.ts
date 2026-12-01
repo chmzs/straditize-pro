@@ -25,9 +25,11 @@ export function render(data: DiagramData): string {
   //
   // 面板必须把"下一步要画什么"写出来：新建后画布上只剩一个点，不提示的话用户
   // 不知道该抓哪里、也不知道为什么后面分列会报"区域太小"。
+  const hasImage = Boolean(data.imageSrc) || (data.imageWidth ?? 0) > 0;
   const roiW = Math.abs((activeRoi.xlim?.[1] ?? 0) - (activeRoi.xlim?.[0] ?? 0));
   const roiH = Math.abs((activeRoi.ylim?.[1] ?? 0) - (activeRoi.ylim?.[0] ?? 0));
   const isEmptyRoi = roiW === 0 || roiH === 0;
+  const canAdvanceRoi = hasImage && !isEmptyRoi;
 
   return `
     <div class="step-panel" data-step="2">
@@ -40,7 +42,7 @@ export function render(data: DiagramData): string {
       <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 12px; border: 1px solid var(--border-color);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
           <span style="font-size: 11px; font-weight: 700;">${t('step2.container', { count: rois.length })}</span>
-          <button id="btn-create-roi" class="ui-btn ui-btn--quiet ui-btn--xs btn-subaction" style="font-size: 10px; padding: 2px 7px;">+ ${t('step2.newRoi')}</button>
+          <button id="btn-create-roi" class="ui-btn ui-btn--quiet ui-btn--xs btn-subaction" style="font-size: 10px; padding: 2px 7px;">${t('step2.newRoi')}</button>
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px;">
@@ -112,7 +114,7 @@ export function render(data: DiagramData): string {
       </div>
 
       <!-- 推进到 Step 3 -->
-      <button id="btn-apply-roi-next" class="ui-btn ui-btn--primary" style="width: 100%; padding: 8px 12px; font-size: 12px; font-weight: 600;">
+      <button id="btn-apply-roi-next" class="ui-btn ui-btn--primary" style="width: 100%; padding: 8px 12px; font-size: 12px; font-weight: 600;" ${canAdvanceRoi ? '' : 'disabled'}>
         ${t('step2.next')}
       </button>
 

@@ -148,7 +148,7 @@ export function render(data: DiagramData): string {
       </div>
 
       <!-- 推进到 Step 4 -->
-      <button id="btn-apply-ycalib-next" class="ui-btn ui-btn--primary" style="width: 100%; padding: 8px 12px; font-size: 12px; font-weight: 600;">
+      <button id="btn-apply-ycalib-next" class="ui-btn ui-btn--primary" style="width: 100%; padding: 8px 12px; font-size: 12px; font-weight: 600;" ${Boolean(data.imageSrc) || (data.imageWidth ?? 0) > 0 ? '' : 'disabled'}>
         ${t('step3.next')}
       </button>
 

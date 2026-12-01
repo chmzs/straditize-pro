@@ -94,9 +94,31 @@ export class WorkflowController {
     this.updateWorkflowBar();
   }
 
+  private hasDiagramImage(): boolean {
+    const data = this.canvasComponent.data;
+    return Boolean(data.imageSrc) || (data.imageWidth ?? 0) > 0;
+  }
+
+  private hasValidRoi(): boolean {
+    const data = this.canvasComponent.data;
+    const rois = data.rois ?? [];
+    if (rois.length === 0) return false;
+    return rois.some((r) => {
+      const w = Math.abs((r.xlim?.[1] ?? 0) - (r.xlim?.[0] ?? 0));
+      const h = Math.abs((r.ylim?.[1] ?? 0) - (r.ylim?.[0] ?? 0));
+      return w > 0 && h > 0;
+    });
+  }
+
   public async advanceToWorkflowStage(targetStage: WorkflowStage): Promise<void> {
     if (!Number.isInteger(targetStage) || targetStage < STAGE.LOAD || targetStage > STAGE.QA) {
       throw new RangeError(`Invalid workflow stage: ${String(targetStage)}`);
+    }
+    if (targetStage > STAGE.LOAD && !this.hasDiagramImage()) {
+      const msg = '还没有载入图谱，请先在步骤 1 载入图片。';
+      this.callbacks.reportBackendFailure('前置状态缺失', new Error(msg));
+      this.callbacks.setHudNotice(msg, 6000);
+      return;
     }
     if (targetStage >= STAGE.Y_CALIB) {
       await this.callbacks.getRoiCommitPromise();
@@ -117,10 +139,16 @@ export class WorkflowController {
       this.canvasComponent.setToolMode('roi');
       this.canvasComponent.requestRender();
       this.callbacks.setHudNotice(
-        '已进入步骤 2：数据有效区 (ROI) 划分。拖拽手柄界定数据区，或在侧栏新建多 ROI。',
+        '已进入步骤 2：数据有效区 (ROI) 划分。拖拽手柄界定数据有效区。',
         4500
       );
     } else if (targetStage === STAGE.Y_CALIB) {
+      if (!this.hasValidRoi()) {
+        const msg = '当前没有有效的数据区域 (ROI)，请先在步骤 2 框定有效区。';
+        this.callbacks.reportBackendFailure('前置状态缺失', new Error(msg));
+        this.callbacks.setHudNotice(msg, 6000);
+        return;
+      }
       this.currentStage = STAGE.Y_CALIB;
       this.callbacks.onStageChange?.(this.currentStage);
       this.updateWorkflowBar();
@@ -272,6 +300,14 @@ export class WorkflowController {
     this.getInspector()?.setWorkflowStage(this.currentStage);
 
     const stepLabel = t(`workflow.name${this.currentStage}` as MessageKey);
+    const missingImage = !this.hasDiagramImage() && this.currentStage < STAGE.QA;
+    const missingRoi = this.currentStage === STAGE.ROI && !this.hasValidRoi();
+    const nextDisabled = missingImage || missingRoi;
+    const nextTitle = missingImage
+      ? '请先在步骤 1 载入图谱图片'
+      : missingRoi
+        ? '请先在步骤 2 框定非空数据有效区 (ROI)'
+        : '';
     this.workflowActionBar.innerHTML = `
       <div class="workflow-action-bar__context">
         <span class="workflow-action-bar__step">${this.currentStage}</span>
@@ -280,7 +316,7 @@ export class WorkflowController {
       </div>
       <div class="workflow-action-bar__actions">
         ${this.currentStage > 1 ? `<button id="btn-wf-prev" class="ui-btn ui-btn--quiet ui-btn--sm">${t('workflow.prev')}</button>` : ''}
-        ${meta.primaryActionLabel ? `<button id="btn-wf-next" class="ui-btn ui-btn--primary ui-btn--sm">${meta.primaryActionLabel}</button>` : ''}
+        ${meta.primaryActionLabel ? `<button id="btn-wf-next" class="ui-btn ui-btn--primary ui-btn--sm" ${nextDisabled ? 'disabled' : ''} ${nextTitle ? `title="${nextTitle}"` : ''}>${meta.primaryActionLabel}</button>` : ''}
       </div>
     `;
 
