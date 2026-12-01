@@ -976,9 +976,10 @@ ROI 内列分组管理（设计 2026-09-29 v2）。
 
 生成可直接运行的 rbacon R 脚本。
 
-- **参数 (params)**：`{"dates": [...], "core_name": "MyCore", "thickness": 5.0, "cc": 1, "hiatus_depths": null, "slumps": null, "d_r": null, "d_std": null, "acc_mean": null, "mem_mean": 0.7}`
+- **参数 (params)**：`{"dates": [...], "core_name": "MyCore", "thickness": 5.0, "cc": 1, "hiatus_depths": null, "slumps": null, "d_r": null, "d_std": null, "acc_mean": null, "mem_mean": 0.7, "seed": 42}`
 - **返回 (result)**：**纯字符串**（R 脚本全文），不是对象
 - `dates` 元素形如 `{"depth": 10.0, "age": 1200, "error": 30}`
+- `seed`：整数随机种子（默认 `42`，与 Python 侧 ensemble 的 `random_seed` 同源），以 `set.seed(N)` 写入脚本头部以保证 MCMC 可复现。
 - `cc`：`0` = Non-14C（不做 ¹⁴C 校正），`1` = IntCal20，`2` = Marine20，`3` = SHCal20。
   **Python 侧不校验该值**：它原样写进生成的 rbacon 脚本（`Bacon(..., cc=N, ...)`，见
   `age_depth_model.py:1483`），其余整数的含义以 rbacon 文档为准——本层只保证透传，不替 rbacon 解释语义。
