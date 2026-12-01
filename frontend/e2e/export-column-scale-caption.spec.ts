@@ -56,7 +56,7 @@ test.describe('caption：缺列刻度 → 步骤 6', () => {
     allowlists: {
       consoleError: [/导出需要列刻度/],
       rpcError: [/导出需要列刻度/],
-      notice: [/读取 .* 数据集失败/],
+      notice: [/读取 .* 数据集失败/, /数据导出失败/],
     },
   });
 

@@ -120,7 +120,22 @@ test.describe('MetadataModal (FAIR / LiPD v1.3 元数据模块) E2E', () => {
     await expect(page.locator('#meta-pub-funding-grant')).toHaveValue('42071100');
     await page.locator('#meta-btn-cancel').click();
 
-    // 9. 设定首列单位为 "粒/cm³"，并调用真实 export.exportLipd 对账 LiPD JSON-LD
+    // 9. 设定首列单位为 "粒/cm³" 并完成列 X 刻度标定（#255 导出门禁），再调用真实 export.exportLipd 对账 LiPD JSON-LD
+    const diag = await rpc<{ columns?: Array<{ startX?: number; start?: number; endX?: number; end?: number }> }>(
+      page,
+      'straditize.getDiagramData',
+      {}
+    );
+    const col0 = diag.columns?.[0];
+    const x0 = Number(col0?.startX ?? col0?.start ?? 0);
+    const x1 = Number(col0?.endX ?? col0?.end ?? x0 + 50);
+    await rpc(page, 'column.calibrateXTicks', {
+      col_index: 0,
+      ticks: [
+        { px: x0, value: 0 },
+        { px: x1, value: 100 },
+      ],
+    });
     await rpc(page, 'column.update', {
       col_index: 0,
       updates: { unit: '粒/cm³' },

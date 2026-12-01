@@ -2013,7 +2013,8 @@ class CoreMixin:
             old_start = col.get("startX", col.get("start"))
             old_end = col.get("endX", col.get("end"))
             old_stroke = col.get("axis_stroke_px")
-            geometry_changed = False
+            bounds_changed = False
+            zero_changed = False
             for k, v in updates.items():
                 if k in ("name", "species"):
                     col["name"] = v
@@ -2031,12 +2032,14 @@ class CoreMixin:
                     col["start"] = v
                     col["startX"] = v
                     if v != old_start:
-                        geometry_changed = True
+                        bounds_changed = True
+                        zero_changed = True
                 elif k == "endX":
                     col["end"] = v
                     col["endX"] = v
                     if v != old_end:
-                        geometry_changed = True
+                        bounds_changed = True
+                        zero_changed = True
                 elif k in ("plot_type", "plotType"):
                     if v is None:
                         col.pop("plot_type", None)
@@ -2081,12 +2084,13 @@ class CoreMixin:
                             )
                         col["axis_stroke_px"] = stroke
                     if col.get("axis_stroke_px") != old_stroke:
-                        geometry_changed = True
+                        zero_changed = True
                 else:
                     col[k] = v
 
-            if geometry_changed and getattr(self, "image", None) is not None:
-                # #258：列左缘 / 右缘 / 轴粗移动后 0 点或取样窗口已变，作废既有读数以便下次取数按新边界重算。
+            if bounds_changed and getattr(self, "image", None) is not None:
+                # #258：列左缘 / 右缘移动后取样窗口已变，作废既有读数以便下次取数按新边界重算。
+                # 注：仅改 axis_stroke_px 只移动 0 点换算基准、不改变像素取样窗口，故不清空既有控制点/曲线。
                 points = getattr(self, "column_points", None)
                 anchors = getattr(self, "control_points", None)
                 had_data = (
@@ -2105,6 +2109,7 @@ class CoreMixin:
                     invalidated = set(getattr(self, "_points_invalidated", None) or set())
                     invalidated.add(target_idx)
                     self._points_invalidated = invalidated
+            if zero_changed and getattr(self, "image", None) is not None:
                 # 剔除因 0 点右移而落到新 0 点左侧的旧手工点
                 manual_fn = getattr(self, "_manual_store", None)
                 zero_fn = getattr(self, "_zero_point_x", None)

@@ -40,6 +40,21 @@ test.describe('步骤 7：导入自定义深度', () => {
       unit: 'cm',
     });
     await rpc(page, 'samples.set', { samples: [] });
+    // #255：导出门禁要求至少 1 列完成 X 刻度标定
+    const diag = await rpc<{ rois?: Array<{ id: string; x_groups?: Array<{ id: string }> }> }>(
+      page,
+      'straditize.getDiagramData',
+      {}
+    );
+    const roi0 = diag.rois?.[0];
+    const grp0 = roi0?.x_groups?.[0];
+    if (roi0 && grp0) {
+      await rpc(page, 'roi.groupUpdate', {
+        roi_id: roi0.id,
+        group_id: grp0.id,
+        updates: { value_per_px: 1.0 },
+      });
+    }
 
     const button = page.locator('#btn-paste-depths');
     await expect(button, '步骤 7 必须有「导入自定义深度」的入口').toBeVisible();
