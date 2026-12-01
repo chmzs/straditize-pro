@@ -12,6 +12,7 @@ export function createAgeDepthModalHtml(): string {
           <!-- 当前图谱来源。原先挂在右侧「图谱数据源」块里，与中间空白区的上传按钮重复，
                该块已删除；标签移到这里，既保留信息又不占一个操作位。 -->
           <span id="ad-current-source-label" style="color: var(--accent-blue); font-size: var(--font-size-sm);">正在检查...</span>
+          <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-replace-image" style="display: none;" title="选择新的年代-深度图替换当前底图（也支持直接拖入画布）">更换图像</button>
         </div>
         <button class="ui-icon-btn" id="ad-close-btn" aria-label="关闭年代模型窗口" title="关闭">&times;</button>
       </div>

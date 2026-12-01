@@ -217,6 +217,8 @@ export class AgeDepthModal {
 
         const lbl = modal.querySelector('#ad-current-source-label');
         if (lbl) lbl.textContent = label;
+        const replaceBtn = modal.querySelector('#ad-btn-replace-image') as HTMLElement | null;
+        if (replaceBtn) replaceBtn.style.display = 'inline-flex';
 
         this.canvasComp.setInspectionData(null);
         this.tableComp.setInspectionData(null);
@@ -259,6 +261,8 @@ export class AgeDepthModal {
         if (emptyZone) emptyZone.style.display = 'none';
         const lbl = modal.querySelector('#ad-current-source-label');
         if (lbl) lbl.textContent = '已载入工程年代图';
+        const replaceBtn = modal.querySelector('#ad-btn-replace-image') as HTMLElement | null;
+        if (replaceBtn) replaceBtn.style.display = 'inline-flex';
 
         const cs = payload.calibState;
         if (cs && Array.isArray(cs.calib_markers) && cs.calib_markers.length === 4) {
@@ -687,9 +691,26 @@ export class AgeDepthModal {
     // 这里不再监听 #ad-btn-upload-file（元素已不存在，监听只会变成死代码）。
     const fileInput = modal.querySelector('#ad-file-input') as HTMLInputElement | null;
     modal.querySelector('#ad-btn-center-browse')?.addEventListener('click', () => fileInput?.click());
+    modal.querySelector('#ad-btn-replace-image')?.addEventListener('click', () => {
+      const emptyZone = modal.querySelector('#ad-empty-drop-zone') as HTMLElement | null;
+      if (emptyZone) emptyZone.style.display = 'flex';
+      const canvasEl = modal.querySelector('#ad-inspection-canvas') as HTMLElement | null;
+      if (canvasEl) canvasEl.style.display = 'none';
+      const replaceBtn = modal.querySelector('#ad-btn-replace-image') as HTMLElement | null;
+      if (replaceBtn) replaceBtn.style.display = 'none';
+      const lbl = modal.querySelector('#ad-current-source-label');
+      if (lbl) lbl.textContent = '未载入';
+      this.canvasComp?.setInspectionData(null);
+      this.tableComp?.setInspectionData(null);
+      this.canvasComp?.setMappedSamples(null);
+      this.tableComp?.setMappedSamples(null);
+      this.canvasComp?.clearExcludeBoxes();
+      this.canvasComp?.resetCalibration();
+    });
     fileInput?.addEventListener('change', () => {
       const file = fileInput.files?.[0];
       if (file) this.controller?.handleCustomImageFile(file);
+      fileInput.value = '';
     });
 
     // 拖拽载图。空白区文案一直写着「直接将 … 年代图拖拽至此处」，但这里从未有过
