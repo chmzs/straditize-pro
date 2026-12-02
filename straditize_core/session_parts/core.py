@@ -2221,30 +2221,39 @@ class CoreMixin:
 
         peaks_points: list[tuple[int, int]] = []
         valleys_points: list[tuple[int, int]] = []
+        bar_col_indices: set[int] = set()
 
         from .digitize import DigitizeSessionMixin
 
-        for _c_idx, pts in self.column_points.items():
-            if not pts or len(pts) < 5:
-                continue
-            col = self.columns[_c_idx] if _c_idx < len(self.columns) else {}
+        for _c_idx in range(len(self.columns)):
+            col = self.columns[_c_idx]
             col_plot_type = self._resolve_col_plot_type(col)
+            pts = self.column_points.get(_c_idx) or []
+            c_start = float(col.get("start", col.get("startX", 0.0)))
+            is_bar_like = col_plot_type in ("bar", "symbol")
+
+            if is_bar_like:
+                is_bar_diagram = True
+                bar_col_indices.add(int(_c_idx))
+                # 优先使用已有的控制点（保留用户在 Step 7 手工增删的柱体），否则从柱形像素提取中心行
+                existing_cps = (getattr(self, "control_points", None) or {}).get(_c_idx)
+                if existing_cps:
+                    bar_rows = sorted(int(r) for r in existing_cps.keys())
+                elif pts:
+                    bar_rows = sorted(DigitizeSessionMixin._extract_bar_centers_map(pts, c_start).keys())
+                else:
+                    bar_rows = []
+                for _row in bar_rows:
+                    peaks_points.append((int(_row), int(_c_idx)))
+                continue
+
+            if len(pts) < 5:
+                continue
 
             rows = np.array([p["row"] for p in pts], dtype=int)
             xs = np.array([p["x"] for p in pts], dtype=float)
 
             dyn_range = float(np.ptp(xs)) if len(xs) > 0 else 1.0
-            c_start = float(col.get("start", col.get("startX", 0.0)))
-            noise_cutoff = c_start + max(1.5, dyn_range * 0.04)
-            is_bar_like = col_plot_type == "bar"
-
-            if is_bar_like:
-                is_bar_diagram = True
-                centers = DigitizeSessionMixin._extract_bar_centers_map(pts, c_start)
-                for _row in centers.keys():
-                    peaks_points.append((int(_row), int(_c_idx)))
-                continue
-
             prominence = max(1.0, dyn_range * 0.04)
 
             peaks_idx: list[int] = []
@@ -2308,8 +2317,12 @@ class CoreMixin:
                     curr = clusters[-1]
                     cluster_mean = float(np.mean([r for r, c in curr]))
                     cluster_min = min(r for r, c in curr)
+                    same_bar_col = col in bar_col_indices and any(
+                        c == col for _, c in curr
+                    )
                     if (
-                        abs(row - cluster_mean) <= tol
+                        not same_bar_col
+                        and abs(row - cluster_mean) <= tol
                         and (row - cluster_min) <= max_span
                     ):
                         curr.append((row, col))
@@ -2319,11 +2332,14 @@ class CoreMixin:
             out: list[dict[str, Any]] = []
             for cl in clusters:
                 cols = {_c for _r, _c in cl}
-                if len(cols) < min_taxa_support:
+                has_bar_support = bool(cols & bar_col_indices)
+                # 一个 bar 就是一个真实采样层位，即使仅在 1 个 bar 列中出现也不得被 min_taxa_support 过滤
+                if not has_bar_support and len(cols) < min_taxa_support:
                     continue
                 from collections import Counter
 
-                r_list = [_r for _r, _c in cl]
+                bar_r_list = [_r for _r, _c in cl if _c in bar_col_indices]
+                r_list = bar_r_list if bar_r_list else [_r for _r, _c in cl]
                 counts = Counter(r_list)
                 most_common = counts.most_common()
                 # 众数投票机制：优先吸附到最多属种共振的物理整数中心行，杜绝小数均值抖动
