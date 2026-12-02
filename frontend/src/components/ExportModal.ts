@@ -1506,7 +1506,9 @@ export class ExportModal {
         // 下载的就是 textarea 里那串（= 面板显示的 CSV）：无编辑时它就是后端
         // `export.csv` 的原文，逐字节一致；有用户编辑时是该编辑后的重序列化。
         const csvStr = textarea.value;
-        const blob = new Blob([csvStr], { type: 'text/csv;charset=utf-8;' });
+        // 加 UTF-8 BOM（\ufeff）确保 Windows/macOS Excel 双击直开不按 GBK 乱码（如 μm → 渭m）；
+        // 归档包内的 data.csv 仍保持无 BOM 纯 UTF-8，避免影响 R read.csv()。
+        const blob = new Blob(['\ufeff' + csvStr], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;

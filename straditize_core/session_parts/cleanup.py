@@ -492,18 +492,7 @@ class CleanupMixin:
             if r1 <= r0 or c1 <= c0:
                 continue
             # 方案 2.1：仅清除数据轮廓右侧空白区的孤立横线，保留实心面积黑块内部的连通性
-            if cand.get("axis") == "v" and statuses == {REMOVED}:
-                # 竖线（含绿色虚线）扫描常带 1px 抗锯齿毛边：左右各扩 1px 擦除毛边，同时避开列左缘轴线
-                c0_pad = max(0, c0 - 1)
-                c1_pad = min(w, c1 + 1)
-                for col in columns:
-                    cs = int(round(col.get("start", col.get("startX", 0))))
-                    axis_w = int(round(col.get("axis_stroke_px") or 4))
-                    if c0 > cs + axis_w and c0_pad <= cs + axis_w:
-                        c0_pad = cs + axis_w + 1
-                region = (slice(r0, r1), slice(c0_pad, c1_pad))
-            else:
-                region = (slice(r0, r1), slice(c0, c1))
+            region = (slice(r0, r1), slice(c0, c1))
             mask[region] |= raw_ink[region]
             if cand.get("axis") == "h" and columns:
                 y_up = max(0, r0 - 2)

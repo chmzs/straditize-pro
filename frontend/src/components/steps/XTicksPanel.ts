@@ -473,7 +473,7 @@ export function render(data: DiagramData): string {
            <!-- 单列覆盖：组值是初值，逐列差异真实存在（实测 beginner 3/5/5/5），
                 只调某列时不该把整组一起改。留空 = 跟随组。 -->
            <div style="display: flex; align-items: center; gap: 6px; width: 100%; margin-bottom: 6px;">
-             <label for="inp-col-axis-stroke" style="font-size: var(--font-size-sm); color: var(--text-muted);">仅本列:</label>
+             <label for="inp-col-axis-stroke" style="font-size: var(--font-size-sm); color: var(--text-muted);" title="${activeColForGroup ? `仅作用于当前列「${activeColForGroup.name}」，不影响同组其他列` : ''}">仅本列${activeColForGroup ? ` (${activeColForGroup.name})` : ''}:</label>
              <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : '5'}" min="0" max="20" step="1" ${activeColForGroup ? '' : 'disabled'}
                     title="${activeColForGroup ? '只改当前这一列的 0 点位置。留空 = 跟随组值。' : '当前组内暂无列'}"
                     style="width: 66px; font-size: var(--font-size-sm); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />

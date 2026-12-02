@@ -151,7 +151,7 @@ export function render(data: DiagramData): string {
           ${legendHtml ?? statsText}
         </div>
         <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 6px;">
-          画布手动增删层位：<code>Shift+点击</code> 添加 · <code>Alt+点击</code> 删除
+          画布手动增删层位：<code>点击空白区</code> 或 <code>Shift+点击</code> 添加 · <code>Alt+点击</code> 删除
         </div>
 
       <!-- 导入自定义深度：步骤 7 的职责是把「在哪些深度出数」定下来 -->
