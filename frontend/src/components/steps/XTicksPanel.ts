@@ -464,6 +464,9 @@ export function render(data: DiagramData): string {
                    title="Y 轴轴线的描边宽度（像素）。0 点 = 左缘 + 它。填了就不再从像素里猜。目视估读即可（0–20px）。"
                    style="width: 66px; font-size: var(--font-size-sm); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
             <span style="font-size: var(--font-size-xs); color: var(--text-muted);">px</span>
+            <button type="button" id="btn-apply-axis-stroke-all-groups" class="ui-btn ui-btn--secondary ui-btn--xs"
+                    style="font-size: var(--font-size-xs); padding: 1px 6px;"
+                    title="将当前轴线粗细一键应用到本 ROI 的全部分组">应用到全部组</button>
            <!-- 单列覆盖：组值是初值，逐列差异真实存在（实测 beginner 3/5/5/5），
                 只调某列时不该把整组一起改。留空 = 跟随组。 -->
            <div style="display: flex; align-items: center; gap: 6px; width: 100%; margin-bottom: 6px;">
@@ -755,6 +758,37 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
           ctx.onDataChange?.();
         }
       });
+    });
+
+    root.querySelector('#btn-apply-axis-stroke-all-groups')?.addEventListener('click', async () => {
+      const roi = activeRoi();
+      const inputEl = root.querySelector('#inp-axis-stroke') as HTMLInputElement | null;
+      if (!roi || !ctx.rpcClient || !roi.x_groups?.length) return;
+      const raw = (inputEl?.value ?? '').trim();
+      const parsed = raw === '' ? null : Number.parseFloat(raw);
+      if (raw !== '' && (parsed == null || !Number.isFinite(parsed) || parsed < 0 || parsed > 20)) {
+        notifyError('轴线粗细必须是 0–20 之间的数字（或留空恢复默认）。');
+        return;
+      }
+      const next = parsed != null ? parsed : null;
+      try {
+        for (const g of roi.x_groups) {
+          await ctx.rpcClient.roiGroupUpdate(roi.id, g.id, { axis_stroke_px: next });
+          g.axis_stroke_px = next ?? undefined;
+        }
+        if (state.cachedData?.roi && state.cachedData.roi.id === roi.id) {
+          state.cachedData.roi.x_groups = roi.x_groups;
+        }
+        notify(
+          next != null
+            ? `已将全部 ${roi.x_groups.length} 个分组的轴线粗细统一设为 ${next}px。`
+            : `已清空全部 ${roi.x_groups.length} 个分组的轴线粗细覆盖。`,
+          'success'
+        );
+        ctx.onDataChange?.();
+      } catch (err) {
+        notifyError(err instanceof Error ? err.message : String(err));
+      }
     });
 
     // 单列覆盖：只改当前列的 0 点位置（组值仍是初值）。留空 = 清掉覆盖、回到组值。
