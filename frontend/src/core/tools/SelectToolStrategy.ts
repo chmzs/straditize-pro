@@ -290,6 +290,29 @@ export class SelectToolStrategy implements ToolStrategy {
           this.dragInitialColumn,
           { startX: col.startX, endX: col.endX }
         );
+        // 拖动共享分割线时同步提交相邻列被联动的边界，防止邻列仍按旧边界越界识别
+        if (this.draggingBoundary.type === 'start' && colIdx > 0) {
+          const prevCol = ctx.data.columns[colIdx - 1];
+          if (prevCol) {
+            ctx.callbacks.onColumnBoundsCommit?.(
+              prevCol.col_index ?? colIdx - 1,
+              { startX: prevCol.startX, endX: this.dragInitialColumn.startX },
+              { startX: prevCol.startX, endX: prevCol.endX }
+            );
+          }
+        } else if (
+          this.draggingBoundary.type === 'end' &&
+          colIdx < ctx.data.columns.length - 1
+        ) {
+          const nextCol = ctx.data.columns[colIdx + 1];
+          if (nextCol) {
+            ctx.callbacks.onColumnBoundsCommit?.(
+              nextCol.col_index ?? colIdx + 1,
+              { startX: this.dragInitialColumn.endX, endX: nextCol.endX },
+              { startX: nextCol.startX, endX: nextCol.endX }
+            );
+          }
+        }
         ctx.callbacks.onDataChange?.();
       }
       handled = true;

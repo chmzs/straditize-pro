@@ -403,11 +403,16 @@ async function bootstrap() {
         (c, idx) => (c.col_index ?? idx) === colIndex
       );
       const colId = col?.id ?? '';
+      const hadDigitizedData =
+        (col?.curvePoints?.length ?? 0) > 0 || (col?.controlPoints?.length ?? 0) > 0;
       const applyBounds = async (bounds: { startX: number; endX: number }): Promise<void> => {
         await rpcClient.updateColumn(colIndex, {
           startX: bounds.startX,
           endX: bounds.endX,
         });
+        if (hadDigitizedData) {
+          await rpcClient.call('core.digitize', { col_index: colIndex });
+        }
         const fresh = await rpcClient.getDiagramData();
         canvasComponent.loadNewDiagram(fresh);
         sidebar?.updateData(canvasComponent.data);
@@ -417,10 +422,7 @@ async function bootstrap() {
       };
       void (async () => {
         try {
-          await rpcClient.updateColumn(colIndex, {
-            startX: nextBounds.startX,
-            endX: nextBounds.endX,
-          });
+          await applyBounds(nextBounds);
           undoStack.push(
             makeValueUndo(
               `调整列边界 ${col?.name ?? colIndex}`,

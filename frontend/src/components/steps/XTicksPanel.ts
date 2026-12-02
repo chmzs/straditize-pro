@@ -296,7 +296,18 @@ export function render(data: DiagramData): string {
         </div>
 
         <!-- 当前选中组属性与操作卡片 -->
-        <div style="background: var(--bg-card); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 8px;">
+        ${
+          columnPick.active
+            ? `
+          <div id="column-pick-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--accent-blue); border-radius: 4px; background: var(--bg-tertiary);">
+            <span style="flex: 1 1 100%; font-size: var(--font-size-xs); color: var(--accent-blue); font-weight: 600;">选列建新组中：在图上点击属种列（Shift 连选），请先点「确认成组」再设置新组参数</span>
+            <span style="font-size: var(--font-size-xs); color: var(--text-secondary);">已选 ${columnPick.ids.length} 列</span>
+            <button type="button" id="btn-confirm-column-pick" class="ui-btn ui-btn--primary ui-btn--xs" style="font-size: var(--font-size-xs); padding: 2px 10px; margin-left: auto;" ${columnPick.ids.length === 0 ? 'disabled' : ''} title="${columnPick.ids.length === 0 ? '请先在画布上点选至少一列' : '将已选列划入新建组'}">确认成组</button>
+            <button type="button" id="btn-cancel-column-pick" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 2px 10px;">取消</button>
+          </div>`
+            : ''
+        }
+        <div style="background: var(--bg-card); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color); margin-bottom: 8px; ${columnPick.active ? 'pointer-events: none; opacity: 0.45;' : ''}">
           <div style="color: var(--text-primary); font-weight: 600; font-size: var(--font-size-sm); margin-bottom: 6px;">
             当前组: <span style="color: var(--accent-blue);">${currentGroup?.name}</span>
           </div>
@@ -385,17 +396,6 @@ export function render(data: DiagramData): string {
           </div>
 
           <!-- 组内属种与批量划组管理 -->
-          ${
-            columnPick.active
-              ? `
-          <div id="column-pick-bar" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--accent-blue); border-radius: 4px; background: var(--bg-tertiary);">
-            <span style="flex: 1 1 100%; font-size: var(--font-size-xs); color: var(--accent-blue); font-weight: 600;">在图上点击属种列（Shift 连选）</span>
-            <span style="font-size: var(--font-size-xs); color: var(--text-secondary);">已选 ${columnPick.ids.length} 列</span>
-            <button type="button" id="btn-confirm-column-pick" class="ui-btn ui-btn--primary ui-btn--xs" style="font-size: var(--font-size-xs); padding: 2px 10px; margin-left: auto;" ${columnPick.ids.length === 0 ? 'disabled' : ''} title="${columnPick.ids.length === 0 ? '请先在画布上点选至少一列' : '将已选列划入新建组'}">确认成组</button>
-            <button type="button" id="btn-cancel-column-pick" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 2px 10px;">取消</button>
-          </div>`
-              : ''
-          }
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px;">
             <span style="font-size: var(--font-size-xs); color: var(--text-secondary);">包含 ${groupCols.length} 个属种列:</span>
             <button id="btn-toggle-batch-assign" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 1px 6px;">
