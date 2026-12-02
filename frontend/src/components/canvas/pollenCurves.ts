@@ -182,7 +182,7 @@ export function drawPollenCurvesOverlay(env: PollenCurveEnv): PollenCurveResult 
       if (!zero) return;
       ctx.fillStyle = col.color;
       ctx.strokeStyle = col.color;
-      const barThickness = Math.max(1.5, 3.0 / scale);
+      const barThickness = Math.min(2.5, Math.max(1.0, 1.5 / scale));
       dense.forEach((pt) => {
         if (pt.y < view.min - barThickness || pt.y > view.max + barThickness) return;
         const barWidth = Math.max(0, pt.x - zero.x);

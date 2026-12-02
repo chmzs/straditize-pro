@@ -418,7 +418,7 @@ class DigitizeSessionMixin:
 
         self._interpolate_across_hlines(points, c_start)
 
-        if reader_type == "symbol":
+        if reader_type in ("bar", "symbol"):
             sym_centers = self._extract_bar_centers_map(points, c_start)
             control_points = {int(r): float(x_v) for r, x_v in sym_centers.items()}
             ctrl_pts_list = [
