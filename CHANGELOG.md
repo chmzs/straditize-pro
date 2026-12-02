@@ -1,5 +1,15 @@
 # 变更记录（CHANGELOG）
 
+## [2.4.1] - 2026-12-02
+
+### 🐛 问题修复 (Fixed)
+- **修复多列分段/多形态切片出图触发 `par(fig)` 越界崩溃**：`rioja::strat.plot` 内部写死 `par(fig = figCnvt(orig.fig, c(x1, min(x1 + 0.4, 0.9), ...)))`，当右侧切片起点 `xLeft >= 0.90` 时会因 `x2 <= x1` 报错；现将 [strat_plot.py](straditize_core/strat_plot.py) 的 `x_right` 上限收紧至 `0.89`、超列数时按比例缩放间距并钳位每片 `xLeft <= 0.885`，同时修复 [plotting.py](straditize_core/session_parts/plotting.py) 在首列为 `horizon_id` 时属种列索引切片未跳过 `depth`/`age` 的问题。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- **发布流程规范化**：新增 [docs/release-checklist.md](docs/release-checklist.md) 明确发版前复盘、四处版本号同步、`CHANGELOG.md` 体例及 tag/Release 流程。
+- **修复 E2E 测试对齐 `horizon_id` 首列口径**：更新 `step7-paste-depths.spec.ts`、`export-preview-download-rows.spec.ts`、`export.spec.ts`、`journey.spec.ts` 按列名 `depth` 解析导出矩阵（7 条 E2E 实跑通过，GitHub Actions `CI Quality Gate` 全绿）。
+- **新增出图回归测试**：`test_many_columns_and_horizon_id_never_trigger_par_fig_error` 验证 25 列 + `horizon_id` + 右侧分段/多形态切片真 R 渲染通过。
+
 ## [2.4.0] - 2026-12-02
 
 ### 🔧 破坏性变更 (Breaking)
