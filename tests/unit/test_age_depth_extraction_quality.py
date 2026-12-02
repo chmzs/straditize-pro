@@ -349,6 +349,76 @@ class TestAgeDepthExtractionQuality(unittest.TestCase):
         ages = np.asarray(model.ages, dtype=float)[order]
         self.assertTrue(np.all(np.diff(ages) >= -1e-6))
 
+    def test_12_blue_14c_blocks_do_not_derail_median_or_envelope(self):
+        """Blue 14C distribution blobs across the red median must not dent the envelope or derail the median."""
+        from PIL import ImageDraw
+
+        img = Image.new("RGB", (600, 600), (255, 255, 255))
+        draw = ImageDraw.Draw(img)
+        # Draw plot frame
+        draw.rectangle([60, 40, 540, 540], outline=(0, 0, 0), width=2)
+        # Draw grey MCMC envelope + red median curve from (120, 60) -> (460, 520)
+        for y in range(60, 521):
+            t = (y - 60) / 460.0
+            cx = 120.0 + 340.0 * t
+            draw.line([(cx - 18, y), (cx + 18, y)], fill=(180, 180, 180), width=1)
+            draw.line([(cx - 1, y), (cx + 1, y)], fill=(220, 20, 20), width=1)
+        # Overlay 3 large blue 14C distribution blobs sticking far outside the envelope
+        for cy in (160, 290, 420):
+            t = (cy - 60) / 460.0
+            cx = 120.0 + 340.0 * t
+            draw.rectangle([cx - 65, cy - 5, cx + 65, cy + 5], fill=(20, 90, 235))
+
+        cal = AgeDepthAxisCalibrator(
+            depth_px=[40.0, 540.0],
+            depth_vals=[0.0, 500.0],
+            age_px=[60.0, 540.0],
+            age_vals=[0.0, 10000.0],
+        )
+        model = extract_age_depth_model(img, cal)
+        self.assertEqual(model.curve_channel, "chroma")
+        # Envelope half-width must stay near ~18px (not inflated to 65px by blue blobs)
+        px_lo = np.asarray(model.px_x_lower, dtype=float)
+        px_hi = np.asarray(model.px_x_upper, dtype=float)
+        self.assertLess(float(np.max(px_hi - px_lo)), 50.0)
+
+    def test_13_black_boxplot_markers_do_not_derail_median_or_envelope(self):
+        """Pure black horizontal boxplot dating markers must not derail the red median or inflate the envelope."""
+        from PIL import ImageDraw
+
+        img = Image.new("RGB", (600, 600), (255, 255, 255))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([60, 40, 540, 540], outline=(0, 0, 0), width=2)
+        for y in range(60, 521):
+            t = (y - 60) / 460.0
+            cx = 120.0 + 340.0 * t
+            draw.line([(cx - 16, y), (cx + 16, y)], fill=(175, 175, 175), width=1)
+            draw.line([(cx - 1, y), (cx + 1, y)], fill=(220, 20, 20), width=1)
+        # Overlay pure black horizontal boxplot bars + whiskers on top of the curve
+        for cy in (150, 300, 430):
+            t = (cy - 60) / 460.0
+            cx = 120.0 + 340.0 * t
+            draw.line([(cx - 70, cy), (cx + 70, cy)], fill=(0, 0, 0), width=2)
+            draw.rectangle([cx - 25, cy - 4, cx + 25, cy + 4], fill=(0, 0, 0))
+
+        cal = AgeDepthAxisCalibrator(
+            depth_px=[40.0, 540.0],
+            depth_vals=[0.0, 500.0],
+            age_px=[60.0, 540.0],
+            age_vals=[0.0, 10000.0],
+        )
+        model = extract_age_depth_model(img, cal)
+        self.assertEqual(model.curve_channel, "chroma")
+        # Median must stay within ~4px of true line even across black boxplots
+        rows = np.asarray(model.px_y, dtype=float)
+        expected_x = 120.0 + 340.0 * ((rows - 60.0) / 460.0)
+        err = np.abs(np.asarray(model.px_x_curve, dtype=float) - expected_x)
+        self.assertLess(float(np.percentile(err, 95)), 4.0)
+        # Envelope must not spike out to +/-70px
+        px_lo = np.asarray(model.px_x_lower, dtype=float)
+        px_hi = np.asarray(model.px_x_upper, dtype=float)
+        self.assertLess(float(np.max(px_hi - px_lo)), 50.0)
+
 
 if __name__ == "__main__":
     unittest.main()

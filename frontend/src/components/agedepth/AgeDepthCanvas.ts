@@ -1273,38 +1273,12 @@ export class AgeDepthCanvas {
     const ptAt = (idx: number, val: number): [number, number] =>
       isHorizDepth ? [depArr[idx], val] : [val, depArr[idx]];
 
-    // 1. 置信区间包络带 (只在 lower 与 upper 均有控制点覆盖的深度范围内填充与描边)
+    // 1. 置信区间上下界描边（不铺设半透明填充，避免遮挡底图虚线包络与测年点）
     if (this.showEnvelope && depArr.length > 0 && lowerArr && upperArr && lowerCps.length >= 2 && upperCps.length >= 2) {
       const minLowerD = Math.min(...lowerCps.map(getDep));
       const maxLowerD = Math.max(...lowerCps.map(getDep));
       const minUpperD = Math.min(...upperCps.map(getDep));
       const maxUpperD = Math.max(...upperCps.map(getDep));
-
-      const envTop = Math.max(minLowerD, minUpperD);
-      const envBot = Math.min(maxLowerD, maxUpperD);
-      const envIdxs: number[] = [];
-      for (let i = 0; i < depArr.length; i++) {
-        if (depArr[i] >= envTop && depArr[i] <= envBot) envIdxs.push(i);
-      }
-
-      if (envIdxs.length >= 2) {
-        ctx.beginPath();
-        const [sx, sy] = ptAt(envIdxs[0], lowerArr[envIdxs[0]]);
-        ctx.moveTo(sx, sy);
-        for (let k = 1; k < envIdxs.length; k++) {
-          const idx = envIdxs[k];
-          const [lx, ly] = ptAt(idx, lowerArr[idx]);
-          ctx.lineTo(lx, ly);
-        }
-        for (let k = envIdxs.length - 1; k >= 0; k--) {
-          const idx = envIdxs[k];
-          const [ux, uy] = ptAt(idx, upperArr[idx]);
-          ctx.lineTo(ux, uy);
-        }
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.32)';
-        ctx.fill();
-      }
 
       // 下界线 (仅在 lower 控制点有效范围内)
       const lowerIdxs: number[] = [];

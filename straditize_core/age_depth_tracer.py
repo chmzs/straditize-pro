@@ -384,9 +384,23 @@ def _build_response_channels(
         ink_mask = (rgb.max(axis=2) - rgb.min(axis=2)) > 25
         # 专门检测红色特征（常见 Bacon 红线：R 远大于 G 和 B）
         r_sig = np.maximum(0, rgb[..., 0] - np.maximum(rgb[..., 1], rgb[..., 2]))
+        b_sig = np.maximum(0, rgb[..., 2] - np.maximum(rgb[..., 0], rgb[..., 1]))
         has_red_stroke = (r_sig > 35).sum() >= 50
 
-        if ink_mask.sum() >= 50:
+        if has_red_stroke:
+            # 有明确红线时，直接用纯红通道定位中值线，避免黄/绿/蓝等测年符号污染 chroma；
+            # 同时将蓝色 14C 分布块（B >> R,G）从 dark 与 chroma 中屏蔽，防止包络线被蓝块拉凹。
+            chroma = r_sig[ry0:ry1, rx0:rx1].astype(np.float32)
+            blue_roi = b_sig[ry0:ry1, rx0:rx1] > 25
+            if blue_roi.any():
+                blue_dilated = blue_roi.copy()
+                blue_dilated[1:, :] |= blue_roi[:-1, :]
+                blue_dilated[:-1, :] |= blue_roi[1:, :]
+                blue_dilated[:, 1:] |= blue_roi[:, :-1]
+                blue_dilated[:, :-1] |= blue_roi[:, 1:]
+                dark[blue_dilated] = 0.0
+                chroma[blue_dilated] = 0.0
+        elif ink_mask.sum() >= 50:
             direction = centred[ink_mask].mean(axis=0).astype(np.float32)
             norm = float(np.linalg.norm(direction))
             if norm > 1e-6:
@@ -396,10 +410,6 @@ def _build_response_channels(
                 chroma = np.zeros_like(dark)
         else:
             chroma = np.zeros_like(dark)
-
-        if has_red_stroke:
-            red_roi = r_sig[ry0:ry1, rx0:rx1].astype(np.float32)
-            chroma = np.maximum(chroma, red_roi)
     else:
         chroma = np.zeros_like(dark)
 
@@ -534,11 +544,9 @@ def _trace_curve(
     rh, rw = smoothed.shape
     # Collect candidate runs per row from the curve channel.
     candidates: dict[int, list[tuple[float, float, int, int]]] = {}
-    row_peaks = np.zeros(rh, dtype=float)
     for row in range(rh):
         prof = channel[row]
         row_peak = float(prof.max())
-        row_peaks[row] = row_peak
         if row_peak < max(20.0, thr * 0.55):
             # Nothing strong enough: a genuine gap (hiatus) or blank margin.
             continue
@@ -547,7 +555,8 @@ def _trace_curve(
         for r0, r1 in runs:
             seg = prof[r0 : r1 + 1]
             peak = float(seg.max())
-            if peak < 0.8 * row_peak:
+            # 放宽相对峰值门槛至 0.50（原 0.80），避免同一行出现高亮测年符号/黑色箱线时把淡红虚线直接丢弃
+            if peak < 0.50 * row_peak:
                 continue
             weights = np.maximum(seg - thr * 0.5, 0.0)
             w2 = weights ** 2
@@ -559,69 +568,73 @@ def _trace_curve(
                 )
             keep.append((centroid, peak, r0, r1))
         if keep:
-            candidates[row] = keep
+            keep.sort(key=lambda c: c[1], reverse=True)
+            candidates[row] = keep[:6]
 
     if not candidates:
         return [], [], [], []
 
-    # Bootstrap on the candidate with the greatest vertical support. The age-depth
-    # curve spans the plot height, whereas an inline title or legend is a few rows
-    # tall, so support cleanly separates them; darkness alone would happily lock onto
-    # a bold text label sitting near the top of the panel.
-    support_window = int(np.clip(rh // 8, 12, 45))
-    reach_tol = max(8.0, rw * 0.05)
+    # 双向单调动态规划（Viterbi 全局最优路径）：
+    # 年代-深度曲线在像素空间必然单调（左->右或右->左），在「响应得分 − 跳跃惩罚 − 逆行惩罚」下
+    # 分别求非递减与非递增两条全局路径并择优，可跨过黑色箱线/蓝色 14C 遮挡而不偏入旁侧灰影。
+    active_rows = sorted(candidates.keys())
+    max_jump_per_row = max(6.0, rw * 0.05)
+    norm_scale = max(1.0, float(np.percentile([c[1] for r in active_rows for c in candidates[r]], 90)))
 
-    def vertical_support(row: int, centroid: float) -> int:
-        count = 0
-        lo = max(0, row - support_window)
-        hi = min(rh - 1, row + support_window)
-        for other in range(lo, hi + 1):
-            if other == row:
-                continue
-            reach = reach_tol + 0.6 * abs(other - row)
-            for cand in candidates.get(other, ()):
-                if abs(cand[0] - centroid) <= reach:
-                    count += 1
-                    break
-        return count
+    def _run_viterbi(sign: int) -> tuple[float, dict[int, float]]:
+        # sign = +1: x non-decreasing with row; sign = -1: x non-increasing with row
+        n_rows = len(active_rows)
+        dp_scores: list[list[float]] = []
+        dp_prev: list[list[tuple[int, int] | None]] = []
+        best_global_score = -1e18
+        best_global_end: tuple[int, int] | None = None
 
-    best_start: tuple[int, float] | None = None
-    best_score: tuple[int, float] = (-1, -1.0)
-    for row, cands in candidates.items():
-        for cand in cands:
-            score = (vertical_support(row, cand[0]), cand[1])
-            if score > best_score:
-                best_score = score
-                best_start = (row, cand[0])
+        for idx, row in enumerate(active_rows):
+            cands = candidates[row]
+            row_scores: list[float] = []
+            row_back: list[tuple[int, int] | None] = []
+            lookback_start = max(0, idx - 12)
+            for c_i, cand in enumerate(cands):
+                cx, c_peak, _, _ = cand
+                node_score = c_peak / norm_scale
+                best_s = node_score
+                best_p: tuple[int, int] | None = None
+                for p_idx in range(idx - 1, lookback_start - 1, -1):
+                    p_row = active_rows[p_idx]
+                    span = row - p_row
+                    max_reach = max_jump_per_row * span
+                    skip_pen = 0.20 * (idx - p_idx - 1)
+                    for p_ci, p_cand in enumerate(candidates[p_row]):
+                        dx = (cx - p_cand[0]) * sign
+                        # 允许 2px 抗锯齿微小抖动；超出物理走廊或大逆行则跳过
+                        if dx < -2.0 or abs(cx - p_cand[0]) > max_reach:
+                            continue
+                        jump_pen = 0.30 * (abs(cx - p_cand[0]) / max(1.0, max_reach))
+                        cand_s = dp_scores[p_idx][p_ci] + node_score - jump_pen - skip_pen
+                        if cand_s > best_s:
+                            best_s = cand_s
+                            best_p = (p_idx, p_ci)
+                row_scores.append(best_s)
+                row_back.append(best_p)
+                if best_s > best_global_score:
+                    best_global_score = best_s
+                    best_global_end = (idx, c_i)
+            dp_scores.append(row_scores)
+            dp_prev.append(row_back)
 
-    if best_start is None:
+        chosen_path: dict[int, float] = {}
+        cur = best_global_end
+        while cur is not None:
+            r_idx, c_i = cur
+            chosen_path[active_rows[r_idx]] = candidates[active_rows[r_idx]][c_i][0]
+            cur = dp_prev[r_idx][c_i]
+        return best_global_score, chosen_path
+
+    score_inc, path_inc = _run_viterbi(1)
+    score_dec, path_dec = _run_viterbi(-1)
+    chosen = path_inc if score_inc >= score_dec else path_dec
+    if not chosen:
         return [], [], [], []
-    start, start_centroid = best_start
-    chosen: dict[int, float] = {start: start_centroid}
-
-    max_jump = max(6.0, rw * 0.05)
-    for direction in (1, -1):
-        anchor = chosen[start]
-        last_row = start
-        stop = rh if direction > 0 else -1
-        prev_dx = 0.0
-        for row in range(start + direction, stop, direction):
-            if row not in candidates:
-                continue
-            span = max(1, abs(row - last_row))
-            # 引入平滑动量惩罚：预测位置结合惯性，权重设为 0.35 保证抗干扰的同时在曲线转折处能「该拐则拐」
-            pred_x = anchor + prev_dx * span
-            nearest = min(
-                candidates[row],
-                key=lambda c: abs(c[0] - anchor) + 0.35 * abs(c[0] - pred_x),
-            )
-            if abs(nearest[0] - anchor) > max_jump * span:
-                # Too far from the established track: hold position and keep scanning.
-                continue
-            chosen[row] = nearest[0]
-            prev_dx = 0.6 * prev_dx + 0.4 * ((nearest[0] - anchor) / span)
-            anchor = nearest[0]
-            last_row = row
 
     # Measure the envelope around each accepted row using connected outward tracing.
     # Deliberately reads the DARKNESS channel even in chroma mode: the MCMC cloud and
