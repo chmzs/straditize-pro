@@ -746,19 +746,20 @@ export class AgeDepthCanvas {
       }
     };
 
-    // 1. 均值代表线控制点 (kind: 'curve')：按 RDP 几何拐点采样（直段少点、拐角自动加密）
-    const curveIndices = this.rdpVerticalIndices(depArr, curveArr, 0.65, Math.max(40, Math.floor(depArr.length / 8)));
+    // 1. 均值代表线控制点 (kind: 'curve')：按 RDP 几何拐点采样（直段均匀稀疏、真拐角保留）
+    const curveMaxSpan = Math.max(55, Math.floor(depArr.length / 8));
+    const curveIndices = this.rdpVerticalIndices(depArr, curveArr, 2.5, curveMaxSpan);
     pushPts(curveIndices, curveArr, 'curve', 'cp_curve');
 
     // 2. 置信区间下界 (kind: 'lower')：按 RDP 几何拐点采样
-    const envMaxSpan = Math.max(50, Math.floor(depArr.length / 6));
+    const envMaxSpan = Math.max(70, Math.floor(depArr.length / 6));
     if (lowerArr && lowerArr.length === depArr.length) {
-      pushPts(this.rdpVerticalIndices(depArr, lowerArr, 0.85, envMaxSpan), lowerArr, 'lower', 'cp_lower');
+      pushPts(this.rdpVerticalIndices(depArr, lowerArr, 3.0, envMaxSpan), lowerArr, 'lower', 'cp_lower');
     }
 
     // 3. 置信区间上界 (kind: 'upper')：按 RDP 几何拐点采样
     if (upperArr && upperArr.length === depArr.length) {
-      pushPts(this.rdpVerticalIndices(depArr, upperArr, 0.85, envMaxSpan), upperArr, 'upper', 'cp_upper');
+      pushPts(this.rdpVerticalIndices(depArr, upperArr, 3.0, envMaxSpan), upperArr, 'upper', 'cp_upper');
     }
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
   }
@@ -835,16 +836,40 @@ export class AgeDepthCanvas {
   }
 
   public refitCurveFromControlPoints(notify: boolean = true): void {
-    if (!this.inspectionData?.px_points || this.controlPoints.length < 2) return;
+    if (this.controlPoints.length < 2) return;
+    if (!this.inspectionData) {
+      const isHoriz = !this.isUiStdOrientation();
+      const dUnit = (this.container.querySelector('#ad-inp-depth-unit') as HTMLInputElement | null)?.value?.trim() || 'cm';
+      const aUnit = (this.container.querySelector('#ad-inp-age-unit') as HTMLInputElement | null)?.value?.trim() || 'cal yrBP';
+      this.inspectionData = {
+        depths: [],
+        ages: [],
+        age_lower: [],
+        age_upper: [],
+        px_points: isHoriz ? { x: [], y_curve: [] } : { y: [], x_curve: [] },
+        metadata: {
+          curve_type: 'manual',
+          envelope_type: '95_hpd',
+          depth_unit: dUnit,
+          age_unit: aUnit,
+          calibration_curve: 'IntCal20',
+          axis_orientation: isHoriz ? 'x_depth_y_age' : 'x_age_y_depth',
+        },
+      };
+    }
+    if (!this.inspectionData.px_points) {
+      const isHoriz = !this.isUiStdOrientation();
+      this.inspectionData.px_points = isHoriz ? { x: [], y_curve: [] } : { y: [], x_curve: [] };
+    }
     const px = this.inspectionData.px_points;
-    const isHorizDepth = Boolean(px.x && px.y_curve);
+    const isHorizDepth = Boolean(px.x !== undefined || this.inspectionData.metadata?.axis_orientation === 'x_depth_y_age');
     const getDep = (p: ControlPoint) => (isHorizDepth ? p.x : p.y);
 
     const curveCps = this.controlPoints.filter((p) => p.kind === 'curve').sort((a, b) => getDep(a) - getDep(b));
     const lowerCps = this.controlPoints.filter((p) => p.kind === 'lower' || p.kind === 'min').sort((a, b) => getDep(a) - getDep(b));
     const upperCps = this.controlPoints.filter((p) => p.kind === 'upper' || p.kind === 'max').sort((a, b) => getDep(a) - getDep(b));
 
-    if (curveCps.length < 2) return;
+    if (curveCps.length < 2 && lowerCps.length < 2 && upperCps.length < 2) return;
 
     // 动态重算控制点深度范围：加点自适应延伸，删点立即收回（严禁脱离控制点的强制外推）
     let minDep = Infinity;
@@ -904,12 +929,14 @@ export class AgeDepthCanvas {
       isHorizDepth ? this.pxToAgeDepth(dep, val) : this.pxToAgeDepth(val, dep);
 
     // 拟合均值代表线
-    this.fitLineFromPoints(curveCps, newDeps, valsCurve, isHorizDepth);
-    for (let i = 0; i < newDeps.length; i++) {
-      const ad = toAD(newDeps[i], valsCurve[i]);
-      if (ad) {
-        this.inspectionData.depths[i] = ad.depth;
-        this.inspectionData.ages[i] = ad.age;
+    if (curveCps.length >= 2) {
+      this.fitLineFromPoints(curveCps, newDeps, valsCurve, isHorizDepth);
+      for (let i = 0; i < newDeps.length; i++) {
+        const ad = toAD(newDeps[i], valsCurve[i]);
+        if (ad) {
+          this.inspectionData.depths[i] = ad.depth;
+          this.inspectionData.ages[i] = ad.age;
+        }
       }
     }
 
@@ -1143,8 +1170,8 @@ export class AgeDepthCanvas {
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.bgImage, 0, 0);
 
-    if (this.inspectionData?.px_points) {
-      this.renderModelOverlay(ctx, this.inspectionData.px_points);
+    if (this.inspectionData?.px_points || this.controlPoints.length > 0) {
+      this.renderModelOverlay(ctx, this.inspectionData?.px_points ?? {});
     }
 
     this.renderCalibrationOverlay(ctx);
@@ -1553,53 +1580,18 @@ export class AgeDepthCanvas {
 
       if (this.activeFMode === 'add') {
         this.history.push('添加控制点', this.captureState());
-        let targetX = pt.x;
-        let targetY = pt.y;
         const px = this.inspectionData?.px_points;
-        const norm = (k: string) => (k === 'min' ? 'lower' : k === 'max' ? 'upper' : k);
-        const targetKind = norm(this.editTarget);
-        const snapTol = 30 / Math.max(this.viewport.scale, 1e-6);
-        if (px?.x && px.y_curve && px.x.length > 0) {
-          const ys = targetKind === 'lower'
-            ? (px.y_lower || px.y_min)
-            : targetKind === 'upper'
-            ? (px.y_upper || px.y_max)
-            : px.y_curve;
-          if (ys && px.x.length > 0) {
-            const minX = px.x[0];
-            const maxX = px.x[px.x.length - 1];
-            if (pt.x >= minX && pt.x <= maxX) {
-              const colIdx = Math.round(pt.x - minX);
-              if (colIdx >= 0 && colIdx < ys.length && Math.abs(pt.y - ys[colIdx]) <= snapTol) {
-                targetY = ys[colIdx];
-              }
-            }
-          }
-        } else if (px?.y && px.x_curve && px.y.length > 0) {
-          // 智能吸附：如果在有效曲线范围内，吸附到该 Y 处的当前目标曲线拟合值，杜绝拉扯尖刺
-          const xs = targetKind === 'lower'
-            ? (px.x_lower || px.x_min)
-            : targetKind === 'upper'
-            ? (px.x_upper || px.x_max)
-            : px.x_curve;
-          if (xs && px.y.length > 0) {
-            const minY = px.y[0];
-            const maxY = px.y[px.y.length - 1];
-            if (pt.y >= minY && pt.y <= maxY) {
-              const rowIdx = Math.round(pt.y - minY);
-              if (rowIdx >= 0 && rowIdx < xs.length && Math.abs(pt.x - xs[rowIdx]) <= snapTol) {
-                targetX = xs[rowIdx];
-              }
-            }
-          }
-        }
         const newCp: ControlPoint = {
           id: `cp_${this.editTarget}_${Date.now()}`,
-          x: targetX,
-          y: targetY,
+          x: pt.x,
+          y: pt.y,
           kind: this.editTarget,
         };
-        const isHorizDepth = Boolean(px?.x && px.y_curve);
+        const isHorizDepth = Boolean(
+          px?.x !== undefined ||
+            this.inspectionData?.metadata?.axis_orientation === 'x_depth_y_age' ||
+            !this.isUiStdOrientation()
+        );
         this.controlPoints.push(newCp);
         this.controlPoints.sort((a, b) => (isHorizDepth ? a.x - b.x : a.y - b.y));
         this.selectedControlPointIndex = this.controlPoints.indexOf(newCp);
