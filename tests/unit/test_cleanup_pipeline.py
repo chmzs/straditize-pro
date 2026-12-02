@@ -118,3 +118,22 @@ def test_cleanup_geometry_survives_a_diagram_data_refresh() -> None:
     # 3. The composed mask/stat block must come along too.
     assert payload["cleanup"]["stats"]["removed_count"] >= 1
     assert payload["cleanup"]["legend"]["candidate"] == "#f59e0b"
+
+
+def test_detect_line_candidates_preserves_manual_geometries() -> None:
+    """Re-running detect_line_candidates must keep user-added manual lines."""
+    session, roi_id = _session_with_crossed_artifacts()
+    upserted = session.upsert_line_geometry(
+        roi_id=roi_id,
+        geometry={"type": "rect", "x0": 20, "y0": 45, "x1": 180, "y1": 47},
+        axis="h",
+        status="removed",
+    )
+    manual_ids = [
+        c["id"] for c in upserted["candidates"] if c.get("source") == "manual"
+    ]
+    assert manual_ids
+
+    session.detect_line_candidates(roi_id, include_vertical=True)
+    ids = {c["id"] for c in session.line_candidates if c.get("roi_id") == roi_id}
+    assert manual_ids[0] in ids, "重检候选线不得抹掉用户手工添加的删线"

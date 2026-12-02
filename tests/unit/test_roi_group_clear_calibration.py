@@ -73,3 +73,32 @@ def test_clear_group_slope_returns_columns_to_uncalibrated() -> None:
     with pytest.raises(JsonRpcError) as zero_exc:
         session.roi_group_update("roi_1", "roi_1_grp1", {"value_per_px": 0})
     assert zero_exc.value.code == INVALID_PARAMS
+
+
+def test_roi_group_remove_reassigns_columns_including_none_roi_id() -> None:
+    """Deleting a non-default group must reassign all its columns (even roi_id=None) back to fallback."""
+    session = StraditizeSession()
+    session.rois = [
+        {
+            "id": "roi_1",
+            "name": "pollen",
+            "xlim": [10, 200],
+            "ylim": [10, 200],
+            "default_group_id": "roi_1_grp1",
+            "x_groups": [
+                {"id": "roi_1_grp1", "name": "默认组", "unit": "%", "plot_type": "area", "scale_type": "linear"},
+                {"id": "roi_1_grp2", "name": "组 2", "unit": "%", "plot_type": "area", "scale_type": "linear"},
+            ],
+        }
+    ]
+    session.primary_roi_id = "roi_1"
+    session.columns = [
+        {"col_index": 0, "name": "Pinus", "roi_id": "roi_1", "x_group_id": "roi_1_grp2"},
+        {"col_index": 1, "name": "Picea", "roi_id": None, "x_group_id": "roi_1_grp2"},
+    ]
+
+    res = session.roi_group_remove("roi_1", "roi_1_grp2")
+    assert res["fallback_group_id"] == "roi_1_grp1"
+    assert res["reassigned_columns_count"] == 2
+    assert session.columns[0]["x_group_id"] == "roi_1_grp1"
+    assert session.columns[1]["x_group_id"] == "roi_1_grp1"

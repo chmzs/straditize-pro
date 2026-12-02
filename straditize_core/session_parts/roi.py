@@ -545,10 +545,21 @@ class RoiMixin:
             # 手动点选刻度齿的标记记忆：像素与用户输入的读数，随工程包持久化，载入后恢复在画布上。
             "calib_mark",
         )
+        default_gid = roi.get("default_group_id")
+        is_single_or_primary = len(getattr(self, "rois", [])) <= 1 or roi_id == getattr(
+            self, "primary_roi_id", None
+        )
+
+        def _col_in_group(col: dict[str, Any]) -> bool:
+            col_roi = col.get("roi_id")
+            if not (col_roi == roi_id or (col_roi is None and is_single_or_primary)):
+                return False
+            return (col.get("x_group_id") or default_gid) == group_id
+
         # 组形态写入时，只清理未显式设置列级覆盖的列（保留用户显式设置的列级 plot_type）。
         if "plot_type" in updates:
             for col in getattr(self, "columns", []) or []:
-                if col.get("x_group_id") == group_id and not col.get("_explicit_plot_type"):
+                if _col_in_group(col) and not col.get("_explicit_plot_type"):
                     col.pop("plot_type", None)
                     col.pop("plotType", None)
 
@@ -556,7 +567,7 @@ class RoiMixin:
         # 与"组标定"是两个事实源，留着会让 resolve_column_scale 出现两种答案。
         if "value_per_px" in updates:
             for col in getattr(self, "columns", []) or []:
-                if col.get("x_group_id") == group_id:
+                if _col_in_group(col):
                     col["x_ticks"] = None
                     # 标定已由组斜率恢复，"标定被丢弃"的提示必须同批失效，
                     # 否则用户会看到"标定丢了"却实际已经能读数（自相矛盾）。

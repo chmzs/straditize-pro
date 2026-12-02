@@ -165,6 +165,7 @@ export function render(data: DiagramData): string {
     data.roi.default_group_id = activeRoi.default_group_id;
   }
   const groups: ColumnGroup[] = activeRoi?.x_groups || [];
+  const roiCols = cols.filter((c) => !c.roi_id || !activeRoi?.id || c.roi_id === activeRoi.id);
 
   // 当前选中的组 Tab (优先使用用户显式切换的组，否则用活动列的组)
   const currentGroupId =
@@ -270,7 +271,7 @@ export function render(data: DiagramData): string {
           ${groups
             .map((g, gIdx) => {
               const isSelected = g.id === currentGroupId;
-              const gCols = cols.filter((c) => (c.x_group_id || activeRoi?.default_group_id) === g.id);
+              const gCols = roiCols.filter((c) => (c.x_group_id || activeRoi?.default_group_id) === g.id);
               const gCalibrated = gCols.filter((c) => c.x_ticks && c.x_ticks.length === 2).length;
               const isFullCalib = gCols.length > 0 && gCalibrated === gCols.length;
               // 组色与画布「组归属条」同源（`canvas/groupColor.ts` 是唯一取色点，
@@ -413,7 +414,7 @@ export function render(data: DiagramData): string {
                 <button type="button" id="btn-group-select-none" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 0 5px;">全不选</button>
               </div>
               <div id="group-col-checklist" style="max-height: 140px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 3px; background: var(--bg-card);">
-                ${cols
+                ${roiCols
                   .map((c, i) => {
                     const gid = c.x_group_id || activeRoi?.default_group_id;
                     const inThis = gid === currentGroupId;
@@ -1100,7 +1101,10 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         return;
       }
       const activeCol = activeColumn();
-      const name = `组 ${(roi.x_groups?.length || 0) + 1}`;
+      const existingNames = new Set((roi.x_groups || []).map((g) => g.name));
+      let nextSeq = (roi.x_groups?.length || 0) + 1;
+      while (existingNames.has(`组 ${nextSeq}`)) nextSeq++;
+      const name = `组 ${nextSeq}`;
       try {
         // 先建组：组名可在组 Tab 上再改，不在这一步卡住用户。
         const res = await ctx.rpcClient.roiGroupCreate(roi.id, {
@@ -1200,16 +1204,22 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
             for (let i = 1; i < grps.length; i++) {
               const dupGroup = grps[i];
               const cols = (state.cachedData?.columns || []).filter(
-                (c) => c.roi_id === roi.id && c.x_group_id === dupGroup.id
+                (c) =>
+                  (c.roi_id === roi.id || !c.roi_id) &&
+                  (c.x_group_id || roi.default_group_id) === dupGroup.id
               );
               for (const c of cols) {
                 await ctx.rpcClient.updateColumn(columnIndex(c), { x_group_id: keepGroup.id } as any);
                 c.x_group_id = keepGroup.id;
               }
-              await ctx.rpcClient.roiGroupRemove(roi.id, dupGroup.id);
+              const removeRes = await ctx.rpcClient.roiGroupRemove(roi.id, dupGroup.id);
               roi.x_groups = roi.x_groups.filter((g) => g.id !== dupGroup.id);
+              if (removeRes.fallback_group_id) {
+                roi.default_group_id = removeRes.fallback_group_id;
+              }
               if (state.cachedData?.roi && state.cachedData.roi.id === roi.id) {
                 state.cachedData.roi.x_groups = roi.x_groups;
+                state.cachedData.roi.default_group_id = roi.default_group_id;
               }
               mergedCount++;
             }
