@@ -49,6 +49,7 @@
       "age_direction_reason": "",
       "age_increases_downcore": true,
       "age_unit": "cal BP",
+      "axis_orientation": "x_age_y_depth",
       "calibration_curve": "IntCal20",
       "curve_channel": "darkness",
       "curve_channel_reason": "",
@@ -494,6 +495,7 @@
       "age_direction_reason": "",
       "age_increases_downcore": true,
       "age_unit": "cal BP",
+      "axis_orientation": "x_age_y_depth",
       "calibration_curve": "IntCal20",
       "curve_channel": "darkness",
       "curve_channel_reason": "",
@@ -928,9 +930,9 @@
     "name": "manifest.json"
    },
    {
-    "digest": "67ef5445a750",
+    "digest": "2b053c5e8481",
     "name": "stradpro.json",
-    "size": 8285
+    "size": 8330
    },
    {
     "digest": "36238134d819",
