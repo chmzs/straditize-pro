@@ -900,7 +900,7 @@ def _rows_to_model(
     win_smooth = min(5, len(curve_f) // 2 * 2 + 1)
 
     # 包络线形态学净化与平滑：
-    # 1. 采用一维形态学开/闭滤波精准消除 14C 测年点多边形引起的外凸尖刺与残留虚线留白微隙
+    # 1. 采用一维形态学开/闭滤波精准消除黑色箱线/测年点引起的外凸尖刺与残留虚线留白微隙
     win_morph = int(np.clip(len(curve_f) // 35 * 2 + 1, 15, 35))
     if len(curve_f) >= win_morph:
         max_f = grey_opening(max_f, size=win_morph)
