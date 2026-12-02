@@ -17,9 +17,9 @@ const HANDLE_SIZE_SCREEN = 8;
 const MIN_BAND_SCREEN = 8;
 
 const COLOR_CANDIDATE = 'rgba(245, 158, 11, 0.95)';
-const COLOR_CANDIDATE_FILL = 'rgba(245, 158, 11, 0.28)';
+const COLOR_CANDIDATE_FILL = 'rgba(245, 158, 11, 0.16)';
 const COLOR_REMOVED = 'rgba(239, 68, 68, 0.95)';
-const COLOR_REMOVED_FILL = 'rgba(239, 68, 68, 0.30)';
+const COLOR_REMOVED_FILL = 'rgba(239, 68, 68, 0.18)';
 const COLOR_SELECTED = '#ffffff';
 /** 厚度手柄配色：与选中行高亮同色的青色，一眼区别于白色端点手柄。 */
 const COLOR_THICKNESS = '#38bdf8';
@@ -163,8 +163,10 @@ export function draw(ctx: CanvasRenderingContext2D, data: DiagramData, vp: Viewp
     const band = bandOf(geometry, inv);
 
     ctx.save();
-    ctx.fillStyle = isRemoved ? COLOR_REMOVED_FILL : COLOR_CANDIDATE_FILL;
-    ctx.fillRect(band.x, band.y, band.w, band.h);
+    if (vp.showCleanupFill !== false) {
+      ctx.fillStyle = isRemoved ? COLOR_REMOVED_FILL : COLOR_CANDIDATE_FILL;
+      ctx.fillRect(band.x, band.y, band.w, band.h);
+    }
 
     ctx.strokeStyle = isSelected
       ? COLOR_SELECTED

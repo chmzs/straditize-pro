@@ -379,6 +379,12 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
           : '透视遮罩: [关闭]'
       );
     },
+    onToggleCleanupFill: () => {
+      const active = p.canvasComponent.viewport.toggleCleanupFill();
+      p.canvasComponent.requestRender();
+      p.getToolbar()?.updateCleanupFillState(active);
+      p.setHudNotice(active ? '线块填充: [已开启]' : '线块填充: [仅显边框]');
+    },
     onToggleTicks: () => {
       const active = p.canvasComponent.viewport.toggleTicks();
       p.canvasComponent.requestRender();

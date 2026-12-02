@@ -96,6 +96,8 @@ export const zhCN = {
   'toolbar.filterContrast': '高对比',
   'toolbar.binary': '透视',
   'toolbar.binaryTitle': '二值化墨迹透视遮罩 (快捷键: B)',
+  'toolbar.cleanupFill': '填充',
+  'toolbar.cleanupFillTitle': '显示/隐藏干扰线检测块填充（关闭后仅显边框，仅步骤 5 可见）',
   'toolbar.ticks': '刻度',
   'toolbar.ticksTitle': '显示/隐藏单位刻度外推竖线 (仅步骤 6 可见)',
   'toolbar.samples': '层位',

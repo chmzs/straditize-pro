@@ -147,9 +147,12 @@ export class Sidebar {
       this.element.contains(active) &&
       active.getAttribute('data-action') === 'inline-rename';
 
-    // 若用户正在行内改名框中点击/拖选/粘贴，且列卡片列表结构未变，
-    // 仅原地同步 active 高亮，避免销毁 DOM 导致光标跳回开头或拖选中断。
+    // 若用户正在行内改名框中点击/拖选/粘贴，且列卡片列表结构与当前激活列均未变，
+    // 仅原地同步勾选态，避免销毁 DOM 导致光标跳回开头或拖选中断；
+    // 若激活列已切换，仍走完整 render() 以将操作区（删除列/重识别）迁到新列。
     if (editingInline && listEl) {
+      const curActiveDomId =
+        listEl.querySelector<HTMLElement>('.taxa-card.active')?.getAttribute('data-taxa-id') ?? '';
       const domIds = Array.from(listEl.querySelectorAll<HTMLElement>('.taxa-card')).map(
         (el) => el.getAttribute('data-taxa-id') ?? ''
       );
@@ -157,12 +160,12 @@ export class Sidebar {
         ? this.data.columns.filter((c) => c.name.toLowerCase().includes(this.searchQuery.trim().toLowerCase()))
         : this.data.columns;
       if (
+        curActiveDomId === (this.data.activeTaxaId ?? '') &&
         domIds.length === filteredCols.length &&
         domIds.every((id, idx) => id === filteredCols[idx].id)
       ) {
         listEl.querySelectorAll<HTMLElement>('.taxa-card').forEach((card) => {
           const id = card.getAttribute('data-taxa-id');
-          card.classList.toggle('active', id === this.data.activeTaxaId);
           card.classList.toggle('batch-selected', Boolean(id && this.selectedColumnIds.has(id)));
         });
         return;

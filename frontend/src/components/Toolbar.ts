@@ -23,6 +23,7 @@ export interface ToolbarCallbacks {
   onLoadSample: (sampleKey: string) => void;
   onChangeImageMode: (mode: ImageDisplayMode) => void;
   onToggleBinaryOverlay: () => void;
+  onToggleCleanupFill?: () => void;
   onToggleTicks?: () => void;
   onToggleSamples?: () => void;
   onSelectToolMode?: (mode: ToolMode) => void;
@@ -51,6 +52,7 @@ export class Toolbar {
   private currentScaleText: string = '100%';
   private currentImageMode: ImageDisplayMode = 'normal';
   private isBinaryOverlayActive: boolean = false;
+  private isCleanupFillActive: boolean = true;
   private isTicksActive: boolean = true;
   private isSamplesActive: boolean = true;
   private currentWorkflowStep: number = 3;
@@ -344,6 +346,12 @@ export class Toolbar {
             </svg>
             <span>${t('toolbar.binary')}</span>
           </button>
+          <button id="btn-toggle-cleanup-fill" class="ui-btn ui-btn--quiet ui-btn--xs ${this.isCleanupFillActive ? 'active' : ''}" title="${t('toolbar.cleanupFillTitle')}" style="padding: 3px 6px; font-size: 10.5px; display: ${this.currentWorkflowStep === 5 ? 'inline-flex' : 'none'};">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="4" y="5" width="16" height="14" rx="2" fill="currentColor" fill-opacity="0.25"/>
+            </svg>
+            <span>${t('toolbar.cleanupFill')}</span>
+          </button>
           <button id="btn-toggle-ticks" class="ui-btn ui-btn--quiet ui-btn--xs ${this.isTicksActive ? 'active' : ''}" title="${t('toolbar.ticksTitle')}" style="padding: 3px 6px; font-size: 10.5px; display: ${this.currentWorkflowStep === 6 ? 'inline-flex' : 'none'};">
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M3 6h18M3 12h18M3 18h18M8 6v12M13 6v12M18 6v12"/>
@@ -540,6 +548,12 @@ export class Toolbar {
       this.callbacks.onToggleBinaryOverlay();
     });
 
+    // 步骤 5 干扰线检测块填充开关
+    const cleanupFillBtn = this.element.querySelector('#btn-toggle-cleanup-fill');
+    cleanupFillBtn?.addEventListener('click', () => {
+      this.callbacks.onToggleCleanupFill?.();
+    });
+
     // 步骤 6 单位刻度线开关
     const ticksBtn = this.element.querySelector('#btn-toggle-ticks');
     ticksBtn?.addEventListener('click', () => {
@@ -556,6 +570,14 @@ export class Toolbar {
     modeSelect?.addEventListener('change', () => {
       this.callbacks.onChangeImageMode(modeSelect.value as ImageDisplayMode);
     });
+  }
+
+  public updateCleanupFillState(active: boolean): void {
+    this.isCleanupFillActive = active;
+    const btn =
+      (this.element.querySelector('#btn-toggle-cleanup-fill') as HTMLElement | null) ||
+      (this.viewControlsHost?.querySelector('#btn-toggle-cleanup-fill') as HTMLElement | null);
+    btn?.classList.toggle('active', active);
   }
 
   public updateTicksState(active: boolean): void {

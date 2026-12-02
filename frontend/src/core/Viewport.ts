@@ -28,6 +28,7 @@ export class Viewport {
   public showGhosting: boolean = false;       // 原位逆向重叠质检覆盖层 (Ghosting)（默认关闭，避免与真实轮廓线混淆）
   public showTicks: boolean = true;           // 步骤 6+ 蓝色单位刻度外推竖线显示开关
   public showSamples: boolean = true;         // 步骤 7 & 8 采样层位水平线显示开关
+  public showCleanupFill: boolean = true;     // 步骤 5 干扰线检测块填充显示开关
   public binaryThreshold: number = 138;      // 墨迹灰度阈值
 
   private scaleListeners = new Set<(scale: number) => void>();
@@ -77,6 +78,14 @@ export class Viewport {
   public toggleTicks(): boolean {
     this.showTicks = !this.showTicks;
     return this.showTicks;
+  }
+
+  /**
+   * 切换步骤 5 干扰线检测块半透明填充显示
+   */
+  public toggleCleanupFill(): boolean {
+    this.showCleanupFill = !this.showCleanupFill;
+    return this.showCleanupFill;
   }
 
   /**

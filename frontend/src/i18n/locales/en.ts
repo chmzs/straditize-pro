@@ -95,6 +95,8 @@ export const en = {
   'toolbar.filterContrast': 'Contrast',
   'toolbar.binary': 'Binary',
   'toolbar.binaryTitle': 'Binarized ink transparency overlay (B)',
+  'toolbar.cleanupFill': 'Fill',
+  'toolbar.cleanupFillTitle': 'Toggle line-block fill (outline only when off, Step 5 only)',
   'toolbar.ticks': 'Ticks',
   'toolbar.ticksTitle': 'Toggle unit ticks overlay (Step 6 only)',
   'toolbar.samples': 'Horizons',
