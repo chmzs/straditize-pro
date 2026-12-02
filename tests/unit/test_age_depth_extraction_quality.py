@@ -314,6 +314,41 @@ class TestAgeDepthExtractionQuality(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract_age_depth_model(blank, self.calibrator)
 
+    def test_11_x_depth_y_age_bacon_orientation(self):
+        """Standard Bacon layout (X=Depth left-to-right, Y=Age bottom-to-top) extracts cleanly."""
+        img = _render_cloud_diagram()
+        # Transpose (W=900, H=1100) -> (W=1100, H=900) and flip vertically so
+        # X runs shallow->deep (left->right) and Y runs young->old (bottom->top).
+        arr = np.asarray(img).swapaxes(0, 1)[::-1, :, :].copy()
+        bacon_img = Image.fromarray(arr)
+        w, h = bacon_img.size  # 1100, 900
+
+        # Original depth_px=[FRAME_Y0, FRAME_Y1] -> X=[FRAME_Y0, FRAME_Y1]
+        # Original curve starts at FRAME_X1 (0 yr) at shallow depth and ends at FRAME_X0 (20000 yr).
+        # After vertical flip, 0 yr sits at h - 1 - FRAME_X1 and 20000 yr sits at h - 1 - FRAME_X0.
+        cal = AgeDepthAxisCalibrator(
+            depth_px=[float(FRAME_Y0), float(FRAME_Y1)],
+            depth_vals=[0.0, 500.0],
+            age_px=[float(h - 1 - FRAME_X1), float(h - 1 - FRAME_X0)],
+            age_vals=[0.0, 20000.0],
+        )
+        model = extract_age_depth_model(
+            bacon_img,
+            cal,
+            axis_orientation="x_depth_y_age",
+        )
+        self.assertTrue(model.age_increases_downcore)
+        self.assertEqual(model.axis_orientation, "x_depth_y_age")
+        payload = model.to_inspection_data()
+        px = payload["px_points"]
+        self.assertIn("x", px)
+        self.assertIn("y_curve", px)
+        self.assertEqual(len(px["x"]), len(payload["depths"]))
+        self.assertEqual(len(px["y_curve"]), len(payload["ages"]))
+        order = np.argsort(np.asarray(model.depths, dtype=float))
+        ages = np.asarray(model.ages, dtype=float)[order]
+        self.assertTrue(np.all(np.diff(ages) >= -1e-6))
+
 
 if __name__ == "__main__":
     unittest.main()

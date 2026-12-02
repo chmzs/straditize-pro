@@ -285,6 +285,14 @@ export class AgeDepthModal {
         if (replaceBtn) replaceBtn.style.display = 'inline-flex';
 
         const cs = payload.calibState;
+        const restoredOrientation =
+          cs?.axis_orientation || payload.inspection?.metadata?.axis_orientation || 'x_age_y_depth';
+        const orientStdEl = modal.querySelector('#ad-orient-std') as HTMLInputElement | null;
+        const orientRevEl = modal.querySelector('#ad-orient-rev') as HTMLInputElement | null;
+        if (orientStdEl && orientRevEl) {
+          orientStdEl.checked = restoredOrientation !== 'x_depth_y_age';
+          orientRevEl.checked = restoredOrientation === 'x_depth_y_age';
+        }
         if (cs && Array.isArray(cs.calib_markers) && cs.calib_markers.length === 4) {
           this.canvasComp.setCalibMarkers(
             cs.calib_markers.map((m: any) => ({
@@ -303,12 +311,21 @@ export class AgeDepthModal {
         ) {
           const padX = payload.img.naturalWidth * 0.022;
           const padY = payload.img.naturalHeight * 0.022;
-          this.canvasComp.setCalibMarkers([
-            { kind: 'ageA', x: Number(cs.age_px[0]), y: Number(cs.depth_px[1]) + padY },
-            { kind: 'ageB', x: Number(cs.age_px[1]), y: Number(cs.depth_px[1]) + padY },
-            { kind: 'depthA', x: Number(cs.age_px[0]) - padX, y: Number(cs.depth_px[0]) },
-            { kind: 'depthB', x: Number(cs.age_px[0]) - padX, y: Number(cs.depth_px[1]) },
-          ]);
+          if (restoredOrientation === 'x_depth_y_age') {
+            this.canvasComp.setCalibMarkers([
+              { kind: 'ageA', x: Number(cs.depth_px[0]) - padX, y: Number(cs.age_px[0]) },
+              { kind: 'ageB', x: Number(cs.depth_px[0]) - padX, y: Number(cs.age_px[1]) },
+              { kind: 'depthA', x: Number(cs.depth_px[0]), y: Number(cs.age_px[0]) + padY },
+              { kind: 'depthB', x: Number(cs.depth_px[1]), y: Number(cs.age_px[0]) + padY },
+            ]);
+          } else {
+            this.canvasComp.setCalibMarkers([
+              { kind: 'ageA', x: Number(cs.age_px[0]), y: Number(cs.depth_px[1]) + padY },
+              { kind: 'ageB', x: Number(cs.age_px[1]), y: Number(cs.depth_px[1]) + padY },
+              { kind: 'depthA', x: Number(cs.age_px[0]) - padX, y: Number(cs.depth_px[0]) },
+              { kind: 'depthB', x: Number(cs.age_px[0]) - padX, y: Number(cs.depth_px[1]) },
+            ]);
+          }
           this.canvasComp.setCalibPicking(false);
         } else {
           this.canvasComp.seedCalibration(payload.img.naturalWidth, payload.img.naturalHeight);
@@ -714,6 +731,12 @@ export class AgeDepthModal {
         if (id === 'ad-inp-depth-top' || id === 'ad-inp-depth-bottom') {
           syncRangeFromDepthCalib();
         }
+      })
+    );
+    modal.querySelectorAll('input[name="ad-axis-orient"]').forEach((el) =>
+      el.addEventListener('change', () => {
+        this.canvasComp?.updateCalibReadout();
+        this.canvasComp?.renderCanvas();
       })
     );
 

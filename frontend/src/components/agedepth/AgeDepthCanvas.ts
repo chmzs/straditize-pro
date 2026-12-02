@@ -221,7 +221,7 @@ export class AgeDepthCanvas {
     const isNewModel = data !== this.inspectionData;
     this.inspectionData = data;
     if (isNewModel) {
-      if (data?.px_points?.x_curve) {
+      if (data?.px_points && (data.px_points.x_curve || data.px_points.y_curve)) {
         this.initControlPointsFromPx(data.px_points);
       } else {
         this.controlPoints = [];
@@ -578,55 +578,56 @@ export class AgeDepthCanvas {
     return { aL, aR, dT, dB };
   }
 
+  private isUiStdOrientation(): boolean {
+    return (this.container.querySelector('#ad-orient-std') as HTMLInputElement | null)?.checked ?? true;
+  }
+
+  private getAxisCalibBounds(): { x0: number; x1: number; y0: number; y1: number; orientStd: boolean } | null {
+    const m = this.markerMap();
+    if (!m) return null;
+    const orientStd = this.isUiStdOrientation();
+    return orientStd
+      ? { x0: m.ageA.x, x1: m.ageB.x, y0: m.depthA.y, y1: m.depthB.y, orientStd }
+      : { x0: m.depthA.x, x1: m.depthB.x, y0: m.ageA.y, y1: m.ageB.y, orientStd };
+  }
+
   public ageDepthToPx(age: number, depth: number): { x: number; y: number } | null {
-    if (this.calibMarkers.length < 4) return null;
+    const bounds = this.getAxisCalibBounds();
     const calib = this.getCalibValues();
-    if (!calib) return null;
+    if (!bounds || !calib) return null;
     const { aL, aR, dT, dB } = calib;
-    const orientStd = (this.container.querySelector('#ad-orient-std') as HTMLInputElement)?.checked ?? true;
-
-    const x0 = this.calibMarkers[0].x;
-    const x1 = this.calibMarkers[1].x;
-    const y0 = this.calibMarkers[2].y;
-    const y1 = this.calibMarkers[3].y;
-
-    if (orientStd) {
-      const fx = (age - aL) / Math.max(1e-6, aR - aL);
-      const fy = (depth - dT) / Math.max(1e-6, dB - dT);
-      return { x: x0 + fx * (x1 - x0), y: y0 + fy * (y1 - y0) };
-    } else {
-      const fx = (depth - dT) / Math.max(1e-6, dB - dT);
-      const fy = (age - aL) / Math.max(1e-6, aR - aL);
-      return { x: x0 + fx * (x1 - x0), y: y0 + fy * (y1 - y0) };
-    }
+    const da = Math.abs(aR - aL) < 1e-9 ? 1e-9 : (aR - aL);
+    const dd = Math.abs(dB - dT) < 1e-9 ? 1e-9 : (dB - dT);
+    const fa = (age - aL) / da;
+    const fd = (depth - dT) / dd;
+    const fx = bounds.orientStd ? fa : fd;
+    const fy = bounds.orientStd ? fd : fa;
+    return {
+      x: bounds.x0 + fx * (bounds.x1 - bounds.x0),
+      y: bounds.y0 + fy * (bounds.y1 - bounds.y0),
+    };
   }
 
   public pxToAgeDepth(x: number, y: number): { age: number; depth: number } | null {
-    if (this.calibMarkers.length < 4) return null;
+    const bounds = this.getAxisCalibBounds();
     const calib = this.getCalibValues();
-    if (!calib) return null;
+    if (!bounds || !calib) return null;
     const { aL, aR, dT, dB } = calib;
-    const orientStd = (this.container.querySelector('#ad-orient-std') as HTMLInputElement)?.checked ?? true;
+    const dx = Math.abs(bounds.x1 - bounds.x0) < 1e-9 ? 1e-9 : (bounds.x1 - bounds.x0);
+    const dy = Math.abs(bounds.y1 - bounds.y0) < 1e-9 ? 1e-9 : (bounds.y1 - bounds.y0);
+    const fx = (x - bounds.x0) / dx;
+    const fy = (y - bounds.y0) / dy;
 
-    const x0 = this.calibMarkers[0].x;
-    const x1 = this.calibMarkers[1].x;
-    const y0 = this.calibMarkers[2].y;
-    const y1 = this.calibMarkers[3].y;
-
-    const fx = (x - x0) / Math.max(1e-6, x1 - x0);
-    const fy = (y - y0) / Math.max(1e-6, y1 - y0);
-
-    if (orientStd) {
+    if (bounds.orientStd) {
       return {
         age: aL + fx * (aR - aL),
         depth: dT + fy * (dB - dT),
       };
-    } else {
-      return {
-        depth: dT + fx * (dB - dT),
-        age: aL + fy * (aR - aL),
-      };
     }
+    return {
+      depth: dT + fx * (dB - dT),
+      age: aL + fy * (aR - aL),
+    };
   }
 
   public syncPxPointsFromModel(): void {
@@ -635,33 +636,43 @@ export class AgeDepthCanvas {
     const a = this.inspectionData.ages;
     const mi = this.inspectionData.age_lower || this.inspectionData.age_min || a;
     const ma = this.inspectionData.age_upper || this.inspectionData.age_max || a;
+    const orientStd = this.isUiStdOrientation();
 
-    const ys: number[] = [];
-    const xsCurve: number[] = [];
-    const xsLower: number[] = [];
-    const xsUpper: number[] = [];
+    const deps: number[] = [];
+    const valsCurve: number[] = [];
+    const valsLower: number[] = [];
+    const valsUpper: number[] = [];
 
     for (let i = 0; i < d.length; i++) {
       const ptMean = this.ageDepthToPx(a[i], d[i]);
       const ptLower = this.ageDepthToPx(mi[i], d[i]);
       const ptUpper = this.ageDepthToPx(ma[i], d[i]);
       if (ptMean) {
-        ys.push(ptMean.y);
-        xsCurve.push(ptMean.x);
-        xsLower.push(ptLower ? ptLower.x : ptMean.x);
-        xsUpper.push(ptUpper ? ptUpper.x : ptMean.x);
+        deps.push(orientStd ? ptMean.y : ptMean.x);
+        valsCurve.push(orientStd ? ptMean.x : ptMean.y);
+        valsLower.push(ptLower ? (orientStd ? ptLower.x : ptLower.y) : (orientStd ? ptMean.x : ptMean.y));
+        valsUpper.push(ptUpper ? (orientStd ? ptUpper.x : ptUpper.y) : (orientStd ? ptMean.x : ptMean.y));
       }
     }
 
-    if (ys.length > 0) {
-      this.inspectionData.px_points = {
-        y: ys,
-        x_curve: xsCurve,
-        x_lower: xsLower,
-        x_upper: xsUpper,
-        x_min: xsLower,
-        x_max: xsUpper,
-      };
+    if (deps.length > 0) {
+      this.inspectionData.px_points = orientStd
+        ? {
+            y: deps,
+            x_curve: valsCurve,
+            x_lower: valsLower,
+            x_upper: valsUpper,
+            x_min: valsLower,
+            x_max: valsUpper,
+          }
+        : {
+            x: deps,
+            y_curve: valsCurve,
+            y_lower: valsLower,
+            y_upper: valsUpper,
+            y_min: valsLower,
+            y_max: valsUpper,
+          };
       // 双向绑定：表格驱动画布控制点同步更新
       this.initControlPointsFromPx(this.inspectionData.px_points);
     }
@@ -704,52 +715,50 @@ export class AgeDepthCanvas {
     return out;
   }
 
-  public initControlPointsFromPx(px: {
-    y: number[];
-    x_curve: number[];
-    x_lower?: number[];
-    x_upper?: number[];
-    x_min?: number[];
-    x_max?: number[];
-  }): void {
+  public initControlPointsFromPx(
+    px: NonNullable<AgeDepthModelInspectionData['px_points']>
+  ): void {
     this.controlPoints = [];
+    const isHorizDepth = Boolean(px.x && px.y_curve);
+    const depArr = (isHorizDepth ? px.x : px.y) || [];
+    const curveArr = (isHorizDepth ? px.y_curve : px.x_curve) || [];
+    const lowerArr = isHorizDepth ? (px.y_lower || px.y_min) : (px.x_lower || px.x_min);
+    const upperArr = isHorizDepth ? (px.y_upper || px.y_max) : (px.x_upper || px.x_max);
 
-    // 1. 均值代表线控制点 (kind: 'curve')：按 RDP 几何拐点采样（直段少点、拐角自动加密）
-    const curveIndices = this.rdpVerticalIndices(px.y, px.x_curve, 0.65, Math.max(40, Math.floor(px.y.length / 8)));
-    for (const i of curveIndices) {
-      this.controlPoints.push({
-        id: `cp_curve_${i}`,
-        x: px.x_curve[i],
-        y: px.y[i],
-        kind: 'curve',
-      });
+    if (depArr.length === 0 || curveArr.length === 0) {
+      this.callbacks.onControlPointsChanged?.(this.controlPoints);
+      return;
     }
 
-    // 2. 置信区间下界 (kind: 'lower')：按 RDP 几何拐点采样
-    const lowerXs = px.x_lower || px.x_min;
-    const envMaxSpan = Math.max(50, Math.floor(px.y.length / 6));
-    if (lowerXs && lowerXs.length === px.y.length) {
-      for (const i of this.rdpVerticalIndices(px.y, lowerXs, 0.85, envMaxSpan)) {
+    const pushPts = (
+      indices: number[],
+      vals: number[],
+      kind: ControlPoint['kind'],
+      prefix: string
+    ) => {
+      for (const i of indices) {
         this.controlPoints.push({
-          id: `cp_lower_${i}`,
-          x: lowerXs[i],
-          y: px.y[i],
-          kind: 'lower',
+          id: `${prefix}_${i}`,
+          x: isHorizDepth ? depArr[i] : vals[i],
+          y: isHorizDepth ? vals[i] : depArr[i],
+          kind,
         });
       }
+    };
+
+    // 1. 均值代表线控制点 (kind: 'curve')：按 RDP 几何拐点采样（直段少点、拐角自动加密）
+    const curveIndices = this.rdpVerticalIndices(depArr, curveArr, 0.65, Math.max(40, Math.floor(depArr.length / 8)));
+    pushPts(curveIndices, curveArr, 'curve', 'cp_curve');
+
+    // 2. 置信区间下界 (kind: 'lower')：按 RDP 几何拐点采样
+    const envMaxSpan = Math.max(50, Math.floor(depArr.length / 6));
+    if (lowerArr && lowerArr.length === depArr.length) {
+      pushPts(this.rdpVerticalIndices(depArr, lowerArr, 0.85, envMaxSpan), lowerArr, 'lower', 'cp_lower');
     }
 
     // 3. 置信区间上界 (kind: 'upper')：按 RDP 几何拐点采样
-    const upperXs = px.x_upper || px.x_max;
-    if (upperXs && upperXs.length === px.y.length) {
-      for (const i of this.rdpVerticalIndices(px.y, upperXs, 0.85, envMaxSpan)) {
-        this.controlPoints.push({
-          id: `cp_upper_${i}`,
-          x: upperXs[i],
-          y: px.y[i],
-          kind: 'upper',
-        });
-      }
+    if (upperArr && upperArr.length === depArr.length) {
+      pushPts(this.rdpVerticalIndices(depArr, upperArr, 0.85, envMaxSpan), upperArr, 'upper', 'cp_upper');
     }
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
   }
@@ -793,31 +802,34 @@ export class AgeDepthCanvas {
    */
   private fitLineFromPoints(
     cps: ControlPoint[],
-    ys: number[],
-    targetXs: number[]
+    deps: number[],
+    targetVals: number[],
+    isHorizDepth: boolean = false
   ): void {
-    if (cps.length === 0 || ys.length === 0) return;
+    if (cps.length === 0 || deps.length === 0) return;
+    const getDep = (p: ControlPoint) => (isHorizDepth ? p.x : p.y);
+    const getVal = (p: ControlPoint) => (isHorizDepth ? p.y : p.x);
     if (cps.length === 1) {
-      targetXs.fill(cps[0].x);
+      targetVals.fill(getVal(cps[0]));
       return;
     }
-    const sorted = [...cps].sort((a, b) => a.y - b.y);
+    const sorted = [...cps].sort((a, b) => getDep(a) - getDep(b));
     const n = sorted.length;
-    const y0 = sorted[0].y;
-    const yLast = sorted[n - 1].y;
+    const d0 = getDep(sorted[0]);
+    const dLast = getDep(sorted[n - 1]);
 
-    for (let i = 0; i < ys.length; i++) {
-      const cy = ys[i];
-      if (cy <= y0) {
-        targetXs[i] = sorted[0].x;
-      } else if (cy >= yLast) {
-        targetXs[i] = sorted[n - 1].x;
+    for (let i = 0; i < deps.length; i++) {
+      const cd = deps[i];
+      if (cd <= d0) {
+        targetVals[i] = getVal(sorted[0]);
+      } else if (cd >= dLast) {
+        targetVals[i] = getVal(sorted[n - 1]);
       } else {
         let j = 0;
-        while (j < n - 1 && sorted[j + 1].y < cy) j++;
-        const dy = Math.max(1e-6, sorted[j + 1].y - sorted[j].y);
-        const frac = (cy - sorted[j].y) / dy;
-        targetXs[i] = sorted[j].x + frac * (sorted[j + 1].x - sorted[j].x);
+        while (j < n - 1 && getDep(sorted[j + 1]) < cd) j++;
+        const dd = Math.max(1e-6, getDep(sorted[j + 1]) - getDep(sorted[j]));
+        const frac = (cd - getDep(sorted[j])) / dd;
+        targetVals[i] = getVal(sorted[j]) + frac * (getVal(sorted[j + 1]) - getVal(sorted[j]));
       }
     }
   }
@@ -825,66 +837,76 @@ export class AgeDepthCanvas {
   public refitCurveFromControlPoints(notify: boolean = true): void {
     if (!this.inspectionData?.px_points || this.controlPoints.length < 2) return;
     const px = this.inspectionData.px_points;
+    const isHorizDepth = Boolean(px.x && px.y_curve);
+    const getDep = (p: ControlPoint) => (isHorizDepth ? p.x : p.y);
 
-    const curveCps = this.controlPoints.filter((p) => p.kind === 'curve').sort((a, b) => a.y - b.y);
-    const lowerCps = this.controlPoints.filter((p) => p.kind === 'lower' || p.kind === 'min').sort((a, b) => a.y - b.y);
-    const upperCps = this.controlPoints.filter((p) => p.kind === 'upper' || p.kind === 'max').sort((a, b) => a.y - b.y);
+    const curveCps = this.controlPoints.filter((p) => p.kind === 'curve').sort((a, b) => getDep(a) - getDep(b));
+    const lowerCps = this.controlPoints.filter((p) => p.kind === 'lower' || p.kind === 'min').sort((a, b) => getDep(a) - getDep(b));
+    const upperCps = this.controlPoints.filter((p) => p.kind === 'upper' || p.kind === 'max').sort((a, b) => getDep(a) - getDep(b));
 
     if (curveCps.length < 2) return;
 
-    // 动态重算控制点 Y 范围：加点自适应延伸，删点立即收回（严禁脱离控制点的强制外推）
-    let minY = Infinity;
-    let maxY = -Infinity;
+    // 动态重算控制点深度范围：加点自适应延伸，删点立即收回（严禁脱离控制点的强制外推）
+    let minDep = Infinity;
+    let maxDep = -Infinity;
     for (const cp of this.controlPoints) {
-      if (cp.y < minY) minY = cp.y;
-      if (cp.y > maxY) maxY = cp.y;
+      const d = getDep(cp);
+      if (d < minDep) minDep = d;
+      if (d > maxDep) maxDep = d;
     }
-    if (!Number.isFinite(minY) || !Number.isFinite(maxY) || minY >= maxY) return;
+    if (!Number.isFinite(minDep) || !Number.isFinite(maxDep) || minDep >= maxDep) return;
 
-    const startY = Math.round(minY);
-    const endY = Math.round(maxY);
-    const newYs: number[] = [];
-    for (let y = startY; y <= endY; y++) {
-      newYs.push(y);
-    }
-    px.y = newYs;
-    px.x_curve = new Array(newYs.length).fill(0);
-    if (lowerCps.length >= 2) {
-      px.x_lower = new Array(newYs.length).fill(0);
-      px.x_min = px.x_lower;
-    } else {
-      delete px.x_lower;
-      delete px.x_min;
-    }
-    if (upperCps.length >= 2) {
-      px.x_upper = new Array(newYs.length).fill(0);
-      px.x_max = px.x_upper;
-    } else {
-      delete px.x_upper;
-      delete px.x_max;
+    const startDep = Math.round(minDep);
+    const endDep = Math.round(maxDep);
+    const newDeps: number[] = [];
+    for (let d = startDep; d <= endDep; d++) {
+      newDeps.push(d);
     }
 
-    this.inspectionData.depths = new Array(newYs.length).fill(0);
-    this.inspectionData.ages = new Array(newYs.length).fill(0);
-    if (px.x_lower) {
-      this.inspectionData.age_lower = new Array(newYs.length).fill(0);
+    const valsCurve = new Array(newDeps.length).fill(0);
+    const valsLower = lowerCps.length >= 2 ? new Array(newDeps.length).fill(0) : null;
+    const valsUpper = upperCps.length >= 2 ? new Array(newDeps.length).fill(0) : null;
+
+    if (isHorizDepth) {
+      px.x = newDeps;
+      px.y_curve = valsCurve;
+      if (valsLower) { px.y_lower = valsLower; px.y_min = valsLower; }
+      else { delete px.y_lower; delete px.y_min; }
+      if (valsUpper) { px.y_upper = valsUpper; px.y_max = valsUpper; }
+      else { delete px.y_upper; delete px.y_max; }
+    } else {
+      px.y = newDeps;
+      px.x_curve = valsCurve;
+      if (valsLower) { px.x_lower = valsLower; px.x_min = valsLower; }
+      else { delete px.x_lower; delete px.x_min; }
+      if (valsUpper) { px.x_upper = valsUpper; px.x_max = valsUpper; }
+      else { delete px.x_upper; delete px.x_max; }
+    }
+
+    this.inspectionData.depths = new Array(newDeps.length).fill(0);
+    this.inspectionData.ages = new Array(newDeps.length).fill(0);
+    if (valsLower) {
+      this.inspectionData.age_lower = new Array(newDeps.length).fill(0);
       this.inspectionData.age_min = this.inspectionData.age_lower;
     } else {
       delete (this.inspectionData as any).age_lower;
       delete (this.inspectionData as any).age_min;
     }
-    if (px.x_upper) {
-      this.inspectionData.age_upper = new Array(newYs.length).fill(0);
+    if (valsUpper) {
+      this.inspectionData.age_upper = new Array(newDeps.length).fill(0);
       this.inspectionData.age_max = this.inspectionData.age_upper;
     } else {
       delete (this.inspectionData as any).age_upper;
       delete (this.inspectionData as any).age_max;
     }
 
+    const toAD = (dep: number, val: number) =>
+      isHorizDepth ? this.pxToAgeDepth(dep, val) : this.pxToAgeDepth(val, dep);
+
     // 拟合均值代表线
-    this.fitLineFromPoints(curveCps, px.y, px.x_curve);
-    for (let i = 0; i < px.y.length; i++) {
-      const ad = this.pxToAgeDepth(px.x_curve[i], px.y[i]);
+    this.fitLineFromPoints(curveCps, newDeps, valsCurve, isHorizDepth);
+    for (let i = 0; i < newDeps.length; i++) {
+      const ad = toAD(newDeps[i], valsCurve[i]);
       if (ad) {
         this.inspectionData.depths[i] = ad.depth;
         this.inspectionData.ages[i] = ad.age;
@@ -892,10 +914,10 @@ export class AgeDepthCanvas {
     }
 
     // 拟合 95% 置信区间下界
-    if (lowerCps.length >= 2 && px.x_lower) {
-      this.fitLineFromPoints(lowerCps, px.y, px.x_lower);
-      for (let i = 0; i < px.y.length; i++) {
-        const ad = this.pxToAgeDepth(px.x_lower[i], px.y[i]);
+    if (valsLower) {
+      this.fitLineFromPoints(lowerCps, newDeps, valsLower, isHorizDepth);
+      for (let i = 0; i < newDeps.length; i++) {
+        const ad = toAD(newDeps[i], valsLower[i]);
         if (ad && this.inspectionData.age_lower) {
           this.inspectionData.age_lower[i] = ad.age;
         }
@@ -903,10 +925,10 @@ export class AgeDepthCanvas {
     }
 
     // 拟合 95% 置信区间上界
-    if (upperCps.length >= 2 && px.x_upper) {
-      this.fitLineFromPoints(upperCps, px.y, px.x_upper);
-      for (let i = 0; i < px.y.length; i++) {
-        const ad = this.pxToAgeDepth(px.x_upper[i], px.y[i]);
+    if (valsUpper) {
+      this.fitLineFromPoints(upperCps, newDeps, valsUpper, isHorizDepth);
+      for (let i = 0; i < newDeps.length; i++) {
+        const ad = toAD(newDeps[i], valsUpper[i]);
         if (ad && this.inspectionData.age_upper) {
           this.inspectionData.age_upper[i] = ad.age;
         }
@@ -1038,10 +1060,11 @@ export class AgeDepthCanvas {
       return Number.isFinite(v) ? v : null;
     };
 
+    const orientStd = this.isUiStdOrientation();
     const ageVals = [readNum('ad-inp-age-left'), readNum('ad-inp-age-right')];
     const depthVals = [readNum('ad-inp-depth-top'), readNum('ad-inp-depth-bottom')];
-    const agePxSpan = Math.abs(m.ageB.x - m.ageA.x);
-    const depthPxSpan = Math.abs(m.depthB.y - m.depthA.y);
+    const agePxSpan = orientStd ? Math.abs(m.ageB.x - m.ageA.x) : Math.abs(m.ageB.y - m.ageA.y);
+    const depthPxSpan = orientStd ? Math.abs(m.depthB.y - m.depthA.y) : Math.abs(m.depthB.x - m.depthA.x);
 
     const parts: string[] = [];
     if (ageVals[0] !== null && ageVals[1] !== null && agePxSpan > 1e-6) {
@@ -1203,33 +1226,42 @@ export class AgeDepthCanvas {
     const lowerCps = this.controlPoints.filter((p) => p.kind === 'lower' || p.kind === 'min');
     const upperCps = this.controlPoints.filter((p) => p.kind === 'upper' || p.kind === 'max');
 
-    const lowerXs = px.x_lower || px.x_min;
-    const upperXs = px.x_upper || px.x_max;
+    const isHorizDepth = Boolean(px.x && px.y_curve);
+    const depArr = (isHorizDepth ? px.x : px.y) || [];
+    const curveArr = (isHorizDepth ? px.y_curve : px.x_curve) || [];
+    const lowerArr = isHorizDepth ? (px.y_lower || px.y_min) : (px.x_lower || px.x_min);
+    const upperArr = isHorizDepth ? (px.y_upper || px.y_max) : (px.x_upper || px.x_max);
+    const getDep = (p: ControlPoint) => (isHorizDepth ? p.x : p.y);
+    const ptAt = (idx: number, val: number): [number, number] =>
+      isHorizDepth ? [depArr[idx], val] : [val, depArr[idx]];
 
-    // 1. 置信区间包络带 (只在 lower 与 upper 均有控制点覆盖的 Y 范围内填充与描边)
-    if (this.showEnvelope && px.y && lowerXs && upperXs && lowerCps.length >= 2 && upperCps.length >= 2) {
-      const minLowerY = Math.min(...lowerCps.map((p) => p.y));
-      const maxLowerY = Math.max(...lowerCps.map((p) => p.y));
-      const minUpperY = Math.min(...upperCps.map((p) => p.y));
-      const maxUpperY = Math.max(...upperCps.map((p) => p.y));
+    // 1. 置信区间包络带 (只在 lower 与 upper 均有控制点覆盖的深度范围内填充与描边)
+    if (this.showEnvelope && depArr.length > 0 && lowerArr && upperArr && lowerCps.length >= 2 && upperCps.length >= 2) {
+      const minLowerD = Math.min(...lowerCps.map(getDep));
+      const maxLowerD = Math.max(...lowerCps.map(getDep));
+      const minUpperD = Math.min(...upperCps.map(getDep));
+      const maxUpperD = Math.max(...upperCps.map(getDep));
 
-      const envTop = Math.max(minLowerY, minUpperY);
-      const envBot = Math.min(maxLowerY, maxUpperY);
+      const envTop = Math.max(minLowerD, minUpperD);
+      const envBot = Math.min(maxLowerD, maxUpperD);
       const envIdxs: number[] = [];
-      for (let i = 0; i < px.y.length; i++) {
-        if (px.y[i] >= envTop && px.y[i] <= envBot) envIdxs.push(i);
+      for (let i = 0; i < depArr.length; i++) {
+        if (depArr[i] >= envTop && depArr[i] <= envBot) envIdxs.push(i);
       }
 
       if (envIdxs.length >= 2) {
         ctx.beginPath();
-        ctx.moveTo(lowerXs[envIdxs[0]], px.y[envIdxs[0]]);
+        const [sx, sy] = ptAt(envIdxs[0], lowerArr[envIdxs[0]]);
+        ctx.moveTo(sx, sy);
         for (let k = 1; k < envIdxs.length; k++) {
           const idx = envIdxs[k];
-          ctx.lineTo(lowerXs[idx], px.y[idx]);
+          const [lx, ly] = ptAt(idx, lowerArr[idx]);
+          ctx.lineTo(lx, ly);
         }
         for (let k = envIdxs.length - 1; k >= 0; k--) {
           const idx = envIdxs[k];
-          ctx.lineTo(upperXs[idx], px.y[idx]);
+          const [ux, uy] = ptAt(idx, upperArr[idx]);
+          ctx.lineTo(ux, uy);
         }
         ctx.closePath();
         ctx.fillStyle = 'rgba(245, 158, 11, 0.32)';
@@ -1238,46 +1270,52 @@ export class AgeDepthCanvas {
 
       // 下界线 (仅在 lower 控制点有效范围内)
       const lowerIdxs: number[] = [];
-      for (let i = 0; i < px.y.length; i++) {
-        if (px.y[i] >= minLowerY && px.y[i] <= maxLowerY) lowerIdxs.push(i);
+      for (let i = 0; i < depArr.length; i++) {
+        if (depArr[i] >= minLowerD && depArr[i] <= maxLowerD) lowerIdxs.push(i);
       }
       if (lowerIdxs.length >= 2) {
         strokeWithHalo(ctx, () => {
-          ctx.moveTo(lowerXs[lowerIdxs[0]], px.y[lowerIdxs[0]]);
+          const [lx0, ly0] = ptAt(lowerIdxs[0], lowerArr[lowerIdxs[0]]);
+          ctx.moveTo(lx0, ly0);
           for (let k = 1; k < lowerIdxs.length; k++) {
-            ctx.lineTo(lowerXs[lowerIdxs[k]], px.y[lowerIdxs[k]]);
+            const [lx, ly] = ptAt(lowerIdxs[k], lowerArr[lowerIdxs[k]]);
+            ctx.lineTo(lx, ly);
           }
         }, CURVE_COLORS.lower, 1.5 * inv);
       }
 
       // 上界线 (仅在 upper 控制点有效范围内)
       const upperIdxs: number[] = [];
-      for (let i = 0; i < px.y.length; i++) {
-        if (px.y[i] >= minUpperY && px.y[i] <= maxUpperY) upperIdxs.push(i);
+      for (let i = 0; i < depArr.length; i++) {
+        if (depArr[i] >= minUpperD && depArr[i] <= maxUpperD) upperIdxs.push(i);
       }
       if (upperIdxs.length >= 2) {
         strokeWithHalo(ctx, () => {
-          ctx.moveTo(upperXs[upperIdxs[0]], px.y[upperIdxs[0]]);
+          const [ux0, uy0] = ptAt(upperIdxs[0], upperArr[upperIdxs[0]]);
+          ctx.moveTo(ux0, uy0);
           for (let k = 1; k < upperIdxs.length; k++) {
-            ctx.lineTo(upperXs[upperIdxs[k]], px.y[upperIdxs[k]]);
+            const [ux, uy] = ptAt(upperIdxs[k], upperArr[upperIdxs[k]]);
+            ctx.lineTo(ux, uy);
           }
         }, CURVE_COLORS.upper, 1.5 * inv);
       }
     }
 
     // 2. 均值代表线 (仅在 curve 控制点有效范围内绘制)
-    if (this.showCurve && px.y && px.x_curve && curveCps.length >= 2) {
-      const minCurveY = Math.min(...curveCps.map((p) => p.y));
-      const maxCurveY = Math.max(...curveCps.map((p) => p.y));
+    if (this.showCurve && depArr.length > 0 && curveArr.length > 0 && curveCps.length >= 2) {
+      const minCurveD = Math.min(...curveCps.map(getDep));
+      const maxCurveD = Math.max(...curveCps.map(getDep));
       const cIdxs: number[] = [];
-      for (let i = 0; i < px.y.length; i++) {
-        if (px.y[i] >= minCurveY && px.y[i] <= maxCurveY) cIdxs.push(i);
+      for (let i = 0; i < depArr.length; i++) {
+        if (depArr[i] >= minCurveD && depArr[i] <= maxCurveD) cIdxs.push(i);
       }
       if (cIdxs.length >= 2) {
         strokeWithHalo(ctx, () => {
-          ctx.moveTo(px.x_curve[cIdxs[0]], px.y[cIdxs[0]]);
+          const [cx0, cy0] = ptAt(cIdxs[0], curveArr[cIdxs[0]]);
+          ctx.moveTo(cx0, cy0);
           for (let k = 1; k < cIdxs.length; k++) {
-            ctx.lineTo(px.x_curve[cIdxs[k]], px.y[cIdxs[k]]);
+            const [cx, cy] = ptAt(cIdxs[k], curveArr[cIdxs[k]]);
+            ctx.lineTo(cx, cy);
           }
         }, CURVE_COLORS.mean, 2.5 * inv);
       }
@@ -1361,42 +1399,20 @@ export class AgeDepthCanvas {
     }
 
     if (this.datingPoints.length > 0 && this.calibMarkers.length >= 4) {
-      const calib = this.getCalibValues();
-      if (calib) {
-        const { aL, aR, dT, dB } = calib;
-        const orientStd = (this.container.querySelector('#ad-orient-std') as HTMLInputElement)?.checked ?? true;
-
-        const x0 = this.calibMarkers[0].x;
-        const x1 = this.calibMarkers[1].x;
-        const y0 = this.calibMarkers[2].y;
-        const y1 = this.calibMarkers[3].y;
-
-        for (const dp of this.datingPoints) {
-          let pxX = 0;
-          let pxY = 0;
-          if (orientStd) {
-            const fx = (dp.age - aL) / Math.max(1, aR - aL);
-            const fy = (dp.depth - dT) / Math.max(1, dB - dT);
-            pxX = x0 + fx * (x1 - x0);
-            pxY = y0 + fy * (y1 - y0);
-          } else {
-            const fx = (dp.depth - dT) / Math.max(1, dB - dT);
-            const fy = (dp.age - aL) / Math.max(1, aR - aL);
-            pxX = x0 + fx * (x1 - x0);
-            pxY = y0 + fy * (y1 - y0);
-          }
-          ctx.beginPath();
-          ctx.arc(pxX, pxY, 6.0 * inv, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(pxX, pxY, 3.5 * inv, 0, Math.PI * 2);
-          ctx.fillStyle = '#10b981';
-          ctx.fill();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 1.2 * inv;
-          ctx.stroke();
-        }
+      for (const dp of this.datingPoints) {
+        const mapped = this.ageDepthToPx(dp.age, dp.depth);
+        if (!mapped) continue;
+        ctx.beginPath();
+        ctx.arc(mapped.x, mapped.y, 6.0 * inv, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(mapped.x, mapped.y, 3.5 * inv, 0, Math.PI * 2);
+        ctx.fillStyle = '#10b981';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2 * inv;
+        ctx.stroke();
       }
     }
 
@@ -1505,26 +1521,9 @@ export class AgeDepthCanvas {
       }
 
       if (this.activeFMode === 'pickDate') {
-        const calib = this.getCalibValues();
-        let pickedDepth = 0;
-        let pickedAge = 0;
-        if (calib && this.calibMarkers.length >= 4) {
-          const { aL, aR, dT, dB } = calib;
-          const orientStd = (this.container.querySelector('#ad-orient-std') as HTMLInputElement)?.checked ?? true;
-          const x0 = this.calibMarkers[0].x;
-          const x1 = this.calibMarkers[1].x;
-          const y0 = this.calibMarkers[2].y;
-          const y1 = this.calibMarkers[3].y;
-          const fx = (pt.x - x0) / Math.max(1, x1 - x0);
-          const fy = (pt.y - y0) / Math.max(1, y1 - y0);
-          if (orientStd) {
-            pickedAge = Math.round(aL + fx * (aR - aL));
-            pickedDepth = Math.round((dT + fy * (dB - dT)) * 10) / 10;
-          } else {
-            pickedDepth = Math.round((dT + fx * (dB - dT)) * 10) / 10;
-            pickedAge = Math.round(aL + fy * (aR - aL));
-          }
-        }
+        const mapped = this.pxToAgeDepth(pt.x, pt.y);
+        const pickedDepth = mapped ? Math.round(mapped.depth * 10) / 10 : 0;
+        const pickedAge = mapped ? Math.round(mapped.age) : 0;
         this.history.push('拾取测年点', this.captureState());
         const newPoint: DatingPoint = {
           id: `14C_${this.datingPoints.length + 1}`,
@@ -1544,25 +1543,41 @@ export class AgeDepthCanvas {
       if (this.activeFMode === 'add') {
         this.history.push('添加控制点', this.captureState());
         let targetX = pt.x;
-        // 智能吸附：如果在有效曲线范围内，吸附到该 Y 处的当前目标曲线拟合值，杜绝拉扯尖刺
-        if (this.inspectionData?.px_points?.y && this.inspectionData.px_points.y.length > 0) {
-          const px = this.inspectionData.px_points;
-          const norm = (k: string) => (k === 'min' ? 'lower' : k === 'max' ? 'upper' : k);
-          const xs = norm(this.editTarget) === 'lower'
+        let targetY = pt.y;
+        const px = this.inspectionData?.px_points;
+        const norm = (k: string) => (k === 'min' ? 'lower' : k === 'max' ? 'upper' : k);
+        const targetKind = norm(this.editTarget);
+        const snapTol = 30 / Math.max(this.viewport.scale, 1e-6);
+        if (px?.x && px.y_curve && px.x.length > 0) {
+          const ys = targetKind === 'lower'
+            ? (px.y_lower || px.y_min)
+            : targetKind === 'upper'
+            ? (px.y_upper || px.y_max)
+            : px.y_curve;
+          if (ys && px.x.length > 0) {
+            const minX = px.x[0];
+            const maxX = px.x[px.x.length - 1];
+            if (pt.x >= minX && pt.x <= maxX) {
+              const colIdx = Math.round(pt.x - minX);
+              if (colIdx >= 0 && colIdx < ys.length && Math.abs(pt.y - ys[colIdx]) <= snapTol) {
+                targetY = ys[colIdx];
+              }
+            }
+          }
+        } else if (px?.y && px.x_curve && px.y.length > 0) {
+          // 智能吸附：如果在有效曲线范围内，吸附到该 Y 处的当前目标曲线拟合值，杜绝拉扯尖刺
+          const xs = targetKind === 'lower'
             ? (px.x_lower || px.x_min)
-            : norm(this.editTarget) === 'upper'
+            : targetKind === 'upper'
             ? (px.x_upper || px.x_max)
             : px.x_curve;
-          if (xs && px.y && px.y.length > 0) {
+          if (xs && px.y.length > 0) {
             const minY = px.y[0];
             const maxY = px.y[px.y.length - 1];
             if (pt.y >= minY && pt.y <= maxY) {
               const rowIdx = Math.round(pt.y - minY);
-              if (rowIdx >= 0 && rowIdx < xs.length) {
-                const curveX = xs[rowIdx];
-                if (Math.abs(pt.x - curveX) <= 30 / Math.max(this.viewport.scale, 1e-6)) {
-                  targetX = curveX;
-                }
+              if (rowIdx >= 0 && rowIdx < xs.length && Math.abs(pt.x - xs[rowIdx]) <= snapTol) {
+                targetX = xs[rowIdx];
               }
             }
           }
@@ -1570,11 +1585,12 @@ export class AgeDepthCanvas {
         const newCp: ControlPoint = {
           id: `cp_${this.editTarget}_${Date.now()}`,
           x: targetX,
-          y: pt.y,
+          y: targetY,
           kind: this.editTarget,
         };
+        const isHorizDepth = Boolean(px?.x && px.y_curve);
         this.controlPoints.push(newCp);
-        this.controlPoints.sort((a, b) => a.y - b.y);
+        this.controlPoints.sort((a, b) => (isHorizDepth ? a.x - b.x : a.y - b.y));
         this.selectedControlPointIndex = this.controlPoints.indexOf(newCp);
         this.refitCurveFromControlPoints();
         this.renderCanvas();

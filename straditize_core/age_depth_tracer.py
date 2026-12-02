@@ -820,6 +820,7 @@ def _rows_to_model(
     cal_curve: str,
     notes: str,
     roi_source: str,
+    axis_orientation: str = "x_age_y_depth",
 ) -> AgeDepthModel:
     """段 9-12：离群剔除 → 插值 → 单位换算 → 单调化，并组装 AgeDepthModel。
 
@@ -933,10 +934,6 @@ def _rows_to_model(
     # with identical axis directions can trace opposite directions. So the default reads the
     # curve itself -- robustly, by the sign of the median pairwise slope over the whole trace
     # -- and the caller may force either direction or let the curve decide (the default).
-    depth_increases_downward = calibrator.depth_cal.px2data(
-        1.0
-    ) >= calibrator.depth_cal.px2data(0.0)
-
     # Median of pairwise slopes over a subsample: insensitive to local wiggles and to the
     # flat segments an envelope-boundary trace leaves behind, unlike a bare endpoint sign.
     observed_direction, observed_reason = _observed_age_direction(
@@ -957,7 +954,10 @@ def _rows_to_model(
                 f"({observed_reason})"
             )
 
-    ascending = depth_increases_downward == resolved_direction
+    # ``depths_sorted`` is already ordered from shallowest to deepest physical depth,
+    # so age increases along ``depths_sorted`` iff ``resolved_direction`` is True,
+    # regardless of which way depth pixels run on screen.
+    ascending = bool(resolved_direction)
 
     if enforce_monotonic and ages_sorted.size >= 3:
         # Guard against a misdeclared age direction. Isotonic regression happily "fixes"
@@ -1021,11 +1021,18 @@ def _rows_to_model(
         age_unit=calibrator.age_unit,
         cal_curve=cal_curve,
         notes=notes,
+        axis_orientation=axis_orientation,
     )
-    model.px_y = abs_rows
-    model.px_x_curve = abs_curve
-    model.px_x_lower = abs_min
-    model.px_x_upper = abs_max
+    if axis_orientation == "x_depth_y_age":
+        model.px_x = abs_rows
+        model.px_y_curve = abs_curve
+        model.px_y_lower = abs_min
+        model.px_y_upper = abs_max
+    else:
+        model.px_y = abs_rows
+        model.px_x_curve = abs_curve
+        model.px_x_lower = abs_min
+        model.px_x_upper = abs_max
     # Which response located the median, for diagnostics and for the UI to report honestly
     # when a figure fell back to darkness despite carrying colour.
     model.curve_channel = "chroma" if use_chroma else "darkness"
@@ -1059,6 +1066,7 @@ def extract_age_depth_model(
     age_increases_downcore: bool | None = None,
     curve_channel: str = "auto",
     retain_frac: float = 0.30,
+    axis_orientation: str = "x_age_y_depth",
 ) -> AgeDepthModel:
     """Extracts the central best-fit line and the uncertainty envelope from an age-depth diagram.
 
@@ -1134,15 +1142,35 @@ def extract_age_depth_model(
         span. Only a fallback: the primary search region comes from the axis rule extents
         and is deliberately independent of the calibration points.
     """
+    if axis_orientation not in ("x_age_y_depth", "x_depth_y_age"):
+        raise ValueError(
+            f"axis_orientation must be 'x_age_y_depth' or 'x_depth_y_age', got {axis_orientation!r}."
+        )
+
+    work_image: Image.Image | np.ndarray = image
+    work_roi_box = roi_box
+    work_exclude_mask = exclude_mask
+    if axis_orientation == "x_depth_y_age":
+        # Transpose spatial axes so the row-wise tracer operates along depth (X -> row)
+        # and traces age along columns (Y -> col) without duplicating CV logic.
+        if isinstance(image, Image.Image):
+            work_image = np.array(image.convert("RGB")).swapaxes(0, 1)
+        else:
+            work_image = np.asarray(image).swapaxes(0, 1)
+        if roi_box is not None:
+            work_roi_box = (roi_box[1], roi_box[0], roi_box[3], roi_box[2])
+        if exclude_mask is not None:
+            work_exclude_mask = np.asarray(exclude_mask, dtype=bool).T
+
     window = _prepare_search_window(
-        image, calibrator, roi_box, depth_range, retain_frac
+        work_image, calibrator, work_roi_box, depth_range, retain_frac
     )
     img_arr = window.img_arr
     gray_full = window.gray_full
     rx0, ry0, rx1, ry1 = window.rx0, window.ry0, window.rx1, window.ry1
     roi_source = window.roi_source
     h, w = img_arr.shape[:2]
-    response = _build_response_channels(window, exclude_mask)
+    response = _build_response_channels(window, work_exclude_mask)
     dark = response.dark
     chroma = response.chroma
     smoothed = response.smoothed
@@ -1192,4 +1220,5 @@ def extract_age_depth_model(
         cal_curve=cal_curve,
         notes=notes,
         roi_source=roi_source,
+        axis_orientation=axis_orientation,
     )

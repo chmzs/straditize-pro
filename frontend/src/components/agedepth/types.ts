@@ -16,12 +16,18 @@ export interface AgeDepthModelInspectionData {
   /** Window thickness (depth_unit) the rates were regressed over. */
   sed_window_depth?: number | null;
   px_points?: {
-    y: number[];
-    x_curve: number[];
+    y?: number[];
+    x_curve?: number[];
     x_lower?: number[];
     x_upper?: number[];
     x_min?: number[];
     x_max?: number[];
+    x?: number[];
+    y_curve?: number[];
+    y_lower?: number[];
+    y_upper?: number[];
+    y_min?: number[];
+    y_max?: number[];
   };
   metadata: {
     curve_type: string;
@@ -35,6 +41,7 @@ export interface AgeDepthModelInspectionData {
     /** Resolved age direction, deducted from the calibration unless the user forced one. */
     age_increases_downcore?: boolean;
     age_direction_reason?: string;
+    axis_orientation?: 'x_age_y_depth' | 'x_depth_y_age';
   };
 }
 

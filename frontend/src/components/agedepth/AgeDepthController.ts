@@ -255,8 +255,11 @@ export class AgeDepthController {
       return;
     }
 
-    const depthPx = [m.depthA.y, m.depthB.y];
-    const agePx = [m.ageA.x, m.ageB.x];
+    const orientStd =
+      (this.container.querySelector('#ad-orient-std') as HTMLInputElement | null)?.checked ?? true;
+    const axisOrientation = orientStd ? 'x_age_y_depth' : 'x_depth_y_age';
+    const depthPx = orientStd ? [m.depthA.y, m.depthB.y] : [m.depthA.x, m.depthB.x];
+    const agePx = orientStd ? [m.ageA.x, m.ageB.x] : [m.ageA.y, m.ageB.y];
 
     // The age direction is read off the calibration by the backend unless the user forces
     // it. Sending `true` here (the old behaviour) asserted "BP-style, increasing downcore"
@@ -298,6 +301,7 @@ export class AgeDepthController {
         rate_columns: ['sed_rate_depth_per_yr'],
         curve_channel: (this.container.querySelector('#ad-sel-channel') as HTMLSelectElement | null)?.value || 'auto',
         calib_markers: params.calibMarkers.map((mk) => ({ kind: mk.kind, x: mk.x, y: mk.y })),
+        axis_orientation: axisOrientation,
       });
 
       if (res && res !== true && res.inspection) {
