@@ -150,6 +150,9 @@ export function render(data: DiagramData): string {
         <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 6px;${legendHtml ? ' display: flex; flex-wrap: wrap; gap: 10px;' : ''}">
           ${legendHtml ?? statsText}
         </div>
+        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 6px;">
+          画布手动增删层位：<code>Shift+点击</code> 添加 · <code>Alt+点击</code> 删除
+        </div>
 
       <!-- 导入自定义深度：步骤 7 的职责是把「在哪些深度出数」定下来 -->
       <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 10px; border: 1px solid var(--border-color);">

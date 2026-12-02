@@ -1587,6 +1587,10 @@ class DigitizeSessionMixin:
                 manual[row] = {"x": float(x_raw), "kind": "manual"}
             else:
                 manual.pop(row, None)
+        # 整列替换语义：已从控制点列表删除的手工锚点必须同步移出 manual_points，
+        # 否则后续重新数字化（digitize / redigitize_all）会将其重新合入。
+        for stale_row in [r for r in manual if r not in ctrls]:
+            manual.pop(stale_row, None)
 
         if not ctrls:
             raise JsonRpcError(

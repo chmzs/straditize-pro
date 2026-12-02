@@ -283,3 +283,42 @@ def test_legacy_pack_without_is_manual_defaults_to_false(tmp_path: Path) -> None
     assert reassaved["success"] is True
     pts = _read_tar_json(tmp_path / "legacy2.tar")["columns"][COLUMN]["points"]
     assert all(pt.get("isManual") is False for pt in pts), "再保存时也必须显式写 false"
+
+
+def test_deleted_manual_point_does_not_resurrect_after_redigitize() -> None:
+    """回归：手工新增的控制点随后被删除（column.setControlPoints 不再包含它），
+    重跑 core.digitize 时不能把它重新带回来。
+    """
+    session, dispatcher = _session()
+    row = _manual_row(session)
+    x_val = _manual_x(session, row)
+
+    _ok(
+        _rpc(dispatcher, "point.add", col_index=COLUMN, y=row, x=x_val, kind="manual"),
+        "新增手工点",
+    )
+    payload = _ok(_rpc(dispatcher, "straditize.getDiagramData"), "加点后读取载荷")
+    pts = _points(payload, COLUMN)
+    assert _find_point(pts, row) is not None, "前置：手工点应在控制点列表中"
+
+    # 模拟前端删除该手工点后通过 column.setControlPoints 整列回写
+    remaining = [
+        {"row": p["y"], "x": p["x"], "manual": bool(p.get("isManual", False))}
+        for p in pts
+        if int(p["y"]) != row
+    ]
+    _ok(
+        _rpc(
+            dispatcher,
+            "column.setControlPoints",
+            col_index=COLUMN,
+            points=remaining,
+        ),
+        "删除手工点并整列回写",
+    )
+
+    _ok(_rpc(dispatcher, "core.digitize", col_index=COLUMN), "重跑数字化")
+    after = _ok(_rpc(dispatcher, "straditize.getDiagramData"), "重跑后读取载荷")
+    assert _find_point(_points(after, COLUMN), row) is None, (
+        "已删除的手工点不得在重新数字化后复活"
+    )

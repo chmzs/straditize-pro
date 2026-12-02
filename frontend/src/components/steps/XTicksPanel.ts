@@ -178,6 +178,9 @@ export function render(data: DiagramData): string {
 
   // 统计各组包含的列
   const groupCols = cols.filter((c) => (c.x_group_id || activeRoi?.default_group_id) === currentGroupId);
+  // 仅本列作用域必须锁定在当前选中的组内，避免切换组 Tab 后继续显示/编辑上一组活动列的轴粗覆盖。
+  const activeColForGroup =
+    groupCols.find((c) => c.id === data.activeTaxaId) || groupCols[0] || null;
   // 「删除本组」恒常渲染，但默认组 / 只有一个组时不可用：位置固定，禁用态即状态。
   const canDeleteGroup = groups.length > 1 && currentGroupId !== activeRoi?.default_group_id;
 
@@ -185,10 +188,10 @@ export function render(data: DiagramData): string {
   // 组上的正数来自分列实测（`measure_axis_stroke`）或用户手填；列上的正数只可能是
   // 用户显式覆盖。两者都必须让用户看得见——静默用一个猜的值会让绿线（0 点）偏掉几像素。
   const axisStrokeColOverride =
-    activeCol?.axis_stroke_px != null && Number(activeCol.axis_stroke_px) >= 0
-      ? Number(activeCol.axis_stroke_px)
+    activeColForGroup?.axis_stroke_px != null && Number(activeColForGroup.axis_stroke_px) >= 0
+      ? Number(activeColForGroup.axis_stroke_px)
       : null;
-  const axisStrokePx = resolveAxisStroke(activeCol, currentGroup);
+  const axisStrokePx = resolveAxisStroke(activeColForGroup ?? undefined, currentGroup);
   const axisStrokeMeasured =
     (currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0) ||
     axisStrokeColOverride != null;
@@ -471,8 +474,8 @@ export function render(data: DiagramData): string {
                 只调某列时不该把整组一起改。留空 = 跟随组。 -->
            <div style="display: flex; align-items: center; gap: 6px; width: 100%; margin-bottom: 6px;">
              <label for="inp-col-axis-stroke" style="font-size: var(--font-size-sm); color: var(--text-muted);">仅本列:</label>
-             <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : '5'}" min="0" max="20" step="1"
-                    title="只改当前这一列的 0 点位置。留空 = 跟随组值。"
+             <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : '5'}" min="0" max="20" step="1" ${activeColForGroup ? '' : 'disabled'}
+                    title="${activeColForGroup ? '只改当前这一列的 0 点位置。留空 = 跟随组值。' : '当前组内暂无列'}"
                     style="width: 66px; font-size: var(--font-size-sm); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
              <span style="font-size: var(--font-size-xs); color: var(--text-muted);">px（留空 = 跟随组）</span>
              <!-- 「留空」是隐性操作：用户看不出它等于清除覆盖。给一个显式入口。 -->
@@ -1014,6 +1017,19 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         const gId = (el as HTMLElement).dataset.groupId;
         if (gId) {
           state.selectedGroupId = gId;
+          const roi = activeRoi();
+          const defGrpId = roi?.default_group_id || `${roi?.id || 'roi_1'}_grp1`;
+          const curActive = activeColumn();
+          const curActiveGroup = curActive ? (curActive.x_group_id || defGrpId) : null;
+          if (curActiveGroup !== gId) {
+            const firstInGroup = (state.cachedData?.columns || []).find(
+              (c) => (!c.roi_id || !roi?.id || c.roi_id === roi.id) && (c.x_group_id || defGrpId) === gId
+            );
+            if (firstInGroup && firstInGroup.id !== state.cachedData?.activeTaxaId) {
+              ctx.onSelectTaxa?.(firstInGroup.id, { skipScroll: true });
+              return;
+            }
+          }
           ctx.onDataChange?.();
         }
       });
