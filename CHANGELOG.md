@@ -1,5 +1,30 @@
 # 变更记录（CHANGELOG）
 
+## [2.4.2] - 2026-12-03
+
+### ✨ 新增功能 (Added)
+- **步骤 6 组级轴线粗统一应用**：[XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 新增「应用至全部组」按钮，一键将当前组实测 `axis_stroke_px` 同步至当前 ROI 所有分组。
+- **年代-深度模块完整支持 `X=深度, Y=年代`（标准 Bacon 布局）**：
+  - 后端 [age_depth_model.py](straditize_core/age_depth_model.py)、[agedepth.py](straditize_core/session_parts/agedepth.py) 与 [age_depth_tracer.py](straditize_core/age_depth_tracer.py) 透传并持久化 `axis_orientation`（`x_age_y_depth` / `x_depth_y_age`），`to_inspection_data()` 与 `mapped_samples` 按朝向输出对应像素轨道；
+  - 前端 [AgeDepthController.ts](frontend/src/components/agedepth/AgeDepthController.ts)、[AgeDepthCanvas.ts](frontend/src/components/agedepth/AgeDepthCanvas.ts) 与 [AgeDepthModal.ts](frontend/src/components/AgeDepthModal.ts) 打通朝向切换、标定坐标互转、RDP 控制点重拟合、测年点拾取及工程还原，标定清单动态提示横/纵轴向与不限顺序说明。
+
+### ⚡ 体验与优化 (Changed)
+- **独立导出 CSV 增加 UTF-8 BOM**：[ExportModal.ts](frontend/src/components/ExportModal.ts) 单独下载的 `*_matrix.csv` 添加 `\ufeff` 前缀，避免 Windows Excel 双击直开时 `μm`/中文列名乱码；归档包内 `data.csv` 保持纯 UTF-8 以兼容 R `read.csv()`。
+- **步骤 7 画布层位防误触**：[SelectToolStrategy.ts](frontend/src/core/tools/SelectToolStrategy.ts) 移除空白区裸左键自动插层位，统一改为 `Shift+点击` 添加、`Alt+点击` 删除。
+- **分组与编辑体验优化**：[XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 选列期间锁定属性卡防误改默认组，且「仅本列」轴粗覆盖限定在当前组并标注列名；[Sidebar.ts](frontend/src/components/Sidebar.ts) 行内改名输入时若列清单未变仅原地同步高亮，消除光标回跳开头与拖选/粘贴中断问题。
+
+### 🐛 问题修复 (Fixed)
+- **修复 `bar` 图形提取与共识层位合并问题**：
+  - [digitize.py](straditize_core/session_parts/digitize.py) `bar` 列统一改用 `_extract_bar_centers_map` 提取柱心控制点，消除每根柱子生成两个拐点与零值谷底蓝点；[pollenCurves.ts](frontend/src/components/canvas/pollenCurves.ts) 上限化 `barThickness`；
+  - [core.py](straditize_core/session_parts/core.py) 共识层位识别支持「一个 bar 就是一个层位」：优先读取 `bar`/`symbol` 列既有控制点、禁止同列不同柱体合并、不受 `min_taxa_support` 过滤，并将簇中心锚定至 bar 柱心。
+- **修复误标 `5×` 改回 `1×` 与手工点删后复活**：[digitize.py](straditize_core/session_parts/digitize.py) 在非放大倍率下清除残留 `area_exaggerated` 并继承组级 `plot_type`，且 `set_control_points` 同步清理已删除的手工点记录防止重数字化复活。
+- **修复多 ROI 合并、跨步状态与边界提交**：[roi.py](straditize_core/session_parts/roi.py) 修复 `merge_groups` 的 `roi_id` / `default_group_id` 同步；[SelectToolStrategy.ts](frontend/src/core/tools/SelectToolStrategy.ts) 与 [main.ts](frontend/src/main.ts) 修复拖动列分割线后漏提交相邻列与未重数字化问题；[WorkflowController.ts](frontend/src/services/WorkflowController.ts) 与 [CleanupManager.ts](frontend/src/services/CleanupManager.ts) 修复步骤回退保留清理状态及默认关闭二值叠层。
+- **修复年代深度反演单调方向耦合**：[age_depth_tracer.py](straditize_core/age_depth_tracer.py) 修复 `ascending` 与 `depth_increases_downward` 耦合导致的反向报错。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- **补齐回归测试与基线**：新增 `test_11_x_depth_y_age_bacon_orientation`、`test_bar_column_preserves_every_bar_as_horizon`、`test_deleted_manual_point_does_not_resurrect_after_redigitize`、`test_cleanup_pipeline.py` 与 `test_roi_group_clear_calibration.py`，同步更新 `project_save_golden.json` 与 `digitize_golden.json`。
+- **全量门禁通过**：`pixi run lint`（ruff + consistency_check + check_rpc_spec_drift + check_tracked_ignored）、`npm --prefix frontend run build`、`npm --prefix frontend test` 及后端 pytest 套件全部通过。
+
 ## [2.4.1] - 2026-12-02
 
 ### 🐛 问题修复 (Fixed)

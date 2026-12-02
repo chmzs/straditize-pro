@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "straditize-pro"
-version = "2.4.1"
+version = "2.4.2"
 description = "Modern Geological & Stratigraphic Diagram Digitizer Core"
 readme = "README.md"
 requires-python = ">=3.12"
