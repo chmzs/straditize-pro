@@ -781,14 +781,15 @@ ROI 内列分组管理（设计 2026-09-29 v2）。
     "age_is_calendar_year": true,
     "curve_channel": "auto",
     "rate_columns": [],
-    "calib_markers": [{"kind": "ageA", "x": 142.0, "y": 880.0}]
+    "calib_markers": [{"kind": "ageA", "x": 142.0, "y": 880.0}],
+    "axis_orientation": "x_age_y_depth"
   }
   ```
 
   | 字段 | 类型 | 必填 | 说明 |
   | :--- | :--- | :--- | :--- |
-  | `depth_px` / `depth_vals` | number[2] | ✅ | 深度轴两点标定（像素 y ↔ 深度值） |
-  | `age_px` / `age_vals` | number[2] | ✅ | 年龄轴两点标定（像素 x ↔ 年龄值） |
+  | `depth_px` / `depth_vals` | number[2] | ✅ | 深度轴两点标定（`x_age_y_depth` 为像素 y ↔ 深度值；`x_depth_y_age` 为像素 x ↔ 深度值） |
+  | `age_px` / `age_vals` | number[2] | ✅ | 年龄轴两点标定（`x_age_y_depth` 为像素 x ↔ 年龄值；`x_depth_y_age` 为像素 y ↔ 年龄值） |
   | `roi_box` | number[4] \| null | | `[x0,y0,x1,y1]` 搜索窗；省略时由坐标轴框线自动推定 |
   | `depth_range` | number[2] \| null | | 只提取该深度段（科学单位）。输出恒为**原生逐行采样**：重采样步长参数已删除——它只稀释输出网格、不影响速率与插值源（两者一直用原生采样），保留入口徒增误解 |
   | `depth_log` / `age_log` | bool | | 轴是否取对数 |
@@ -798,6 +799,7 @@ ROI 内列分组管理（设计 2026-09-29 v2）。
   | `curve_channel` | `"auto"` \| `"chroma"` \| `"darkness"` | | 定位中值线的响应通道 |
   | `rate_columns` | string[] | | 需输出沉积速率的列，白名单外忽略 |
   | `calib_markers` | object[] \| null | | 四点标定标记，仅存档进 `calib_state` |
+  | `axis_orientation` | `"x_age_y_depth"` \| `"x_depth_y_age"` | | 坐标轴方向；默认 `"x_age_y_depth"`（X=年龄、Y=深度），`"x_depth_y_age"` 为 X=深度、Y=年龄 |
 
 - **`age_increases_downcore` 三态语义（2026-10-28 起）**：
 
@@ -868,6 +870,7 @@ ROI 内列分组管理（设计 2026-09-29 v2）。
   | `roi_source` | string | 搜索窗来源，如 `"axis rule extents (117, 69, 737, 979)"` |
   | `age_increases_downcore` | bool | 最终采用的年代方向 |
   | `age_direction_reason` | string | 方向判定理由（含中位斜率与采样对一致率） |
+  | `axis_orientation` | `"x_age_y_depth"` \| `"x_depth_y_age"` | 坐标轴方向；`"x_depth_y_age"` 时 `px_points` 返回 `x`/`y_curve`/`y_lower`/`y_upper` |
 
 - **`decimation_step` 语义**：`inspection` 与 `px_points` 内所有并行数组以**同一 stride** 抽稀，
   故可用同一索引 `i` 访问全部字段。任何一方单独抽稀都会让读数错位。

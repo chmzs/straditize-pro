@@ -735,6 +735,7 @@ export class AgeDepthModal {
     );
     modal.querySelectorAll('input[name="ad-axis-orient"]').forEach((el) =>
       el.addEventListener('change', () => {
+        this.canvasComp?.updateCalibChecklist();
         this.canvasComp?.updateCalibReadout();
         this.canvasComp?.renderCanvas();
       })

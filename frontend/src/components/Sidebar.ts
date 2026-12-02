@@ -142,16 +142,41 @@ export class Sidebar {
     const prevScrollTop = listEl ? listEl.scrollTop : 0;
 
     const active = document.activeElement;
-    const snapshot =
+    const editingInline =
       active instanceof HTMLInputElement &&
       this.element.contains(active) &&
-      active.getAttribute('data-action') === 'inline-rename'
-        ? {
-            colId: active.getAttribute('data-col-id') ?? '',
-            value: active.value,
-            caret: active.selectionStart,
-          }
-        : null;
+      active.getAttribute('data-action') === 'inline-rename';
+
+    // 若用户正在行内改名框中点击/拖选/粘贴，且列卡片列表结构未变，
+    // 仅原地同步 active 高亮，避免销毁 DOM 导致光标跳回开头或拖选中断。
+    if (editingInline && listEl) {
+      const domIds = Array.from(listEl.querySelectorAll<HTMLElement>('.taxa-card')).map(
+        (el) => el.getAttribute('data-taxa-id') ?? ''
+      );
+      const filteredCols = this.searchQuery.trim()
+        ? this.data.columns.filter((c) => c.name.toLowerCase().includes(this.searchQuery.trim().toLowerCase()))
+        : this.data.columns;
+      if (
+        domIds.length === filteredCols.length &&
+        domIds.every((id, idx) => id === filteredCols[idx].id)
+      ) {
+        listEl.querySelectorAll<HTMLElement>('.taxa-card').forEach((card) => {
+          const id = card.getAttribute('data-taxa-id');
+          card.classList.toggle('active', id === this.data.activeTaxaId);
+          card.classList.toggle('batch-selected', Boolean(id && this.selectedColumnIds.has(id)));
+        });
+        return;
+      }
+    }
+
+    const snapshot = editingInline
+      ? {
+          colId: active.getAttribute('data-col-id') ?? '',
+          value: active.value,
+          selStart: active.selectionStart,
+          selEnd: active.selectionEnd,
+        }
+      : null;
 
     this.render();
 
@@ -171,7 +196,9 @@ export class Sidebar {
       // focus() 同步派发 focusin —— 那正是下面那个监听器会再次触发重渲染的时刻，
       // 所以标志必须在 focus() 之前立起来。
       again.focus();
-      if (snapshot.caret !== null) again.setSelectionRange(snapshot.caret, snapshot.caret);
+      if (snapshot.selStart !== null && snapshot.selEnd !== null) {
+        again.setSelectionRange(snapshot.selStart, snapshot.selEnd);
+      }
     } finally {
       this.restoringInlineEdit = false;
     }
@@ -531,7 +558,7 @@ export class Sidebar {
       const target = e.target as HTMLInputElement;
       if (target && target.getAttribute('data-action') === 'inline-rename') {
         const colId = target.getAttribute('data-col-id');
-        if (colId) {
+        if (colId && colId !== this.data.activeTaxaId) {
           this.callbacks.onSelectTaxa(colId);
         }
       }

@@ -161,6 +161,7 @@ class AgeDepthModel:
         analysis_age_upper: np.ndarray | None = None,
         analysis_age_min: np.ndarray | None = None,
         analysis_age_max: np.ndarray | None = None,
+        axis_orientation: str = "x_age_y_depth",
         **kwargs: Any,
     ):
         """Builds a model over ``depths``/``ages``, with 95% confidence bounds ``age_lower``/``age_upper``.
@@ -207,10 +208,19 @@ class AgeDepthModel:
         self.age_unit = age_unit
         self.cal_curve = cal_curve
         self.notes = notes
+        if axis_orientation not in ("x_age_y_depth", "x_depth_y_age"):
+            raise ValueError(
+                f"axis_orientation must be 'x_age_y_depth' or 'x_depth_y_age', got {axis_orientation!r}."
+            )
+        self.axis_orientation = axis_orientation
         self.px_y: np.ndarray | None = None
         self.px_x_curve: np.ndarray | None = None
         self._px_x_lower: np.ndarray | None = None
         self._px_x_upper: np.ndarray | None = None
+        self.px_x: np.ndarray | None = None
+        self.px_y_curve: np.ndarray | None = None
+        self.px_y_lower: np.ndarray | None = None
+        self.px_y_upper: np.ndarray | None = None
         #: Which response channel located the median line ("chroma" or "darkness").
         self.curve_channel: str = "darkness"
         self.curve_channel_reason: str = ""
@@ -339,11 +349,20 @@ class AgeDepthModel:
         the stride factor on any diagram taller than 400 rows.
         """
         step = 1
-        if self.px_y is not None and len(self.px_y) > 0:
-            step = max(1, len(self.px_y) // 400)
-
         px_dict = None
-        if self.px_y is not None and len(self.px_y) > 0:
+        if self.axis_orientation == "x_depth_y_age":
+            if self.px_x is not None and len(self.px_x) > 0:
+                step = max(1, len(self.px_x) // 400)
+                px_dict = {
+                    "x": _report_list(self.px_x[::step]),
+                    "y_curve": _report_list(self.px_y_curve[::step]) if self.px_y_curve is not None else None,
+                    "y_lower": _report_list(self.px_y_lower[::step]) if self.px_y_lower is not None else None,
+                    "y_upper": _report_list(self.px_y_upper[::step]) if self.px_y_upper is not None else None,
+                    "y_min": _report_list(self.px_y_lower[::step]) if self.px_y_lower is not None else None,
+                    "y_max": _report_list(self.px_y_upper[::step]) if self.px_y_upper is not None else None,
+                }
+        elif self.px_y is not None and len(self.px_y) > 0:
+            step = max(1, len(self.px_y) // 400)
             px_dict = {
                 "y": _report_list(self.px_y[::step]),
                 "x_curve": _report_list(self.px_x_curve[::step]),
@@ -395,6 +414,7 @@ class AgeDepthModel:
                 "roi_source": self.roi_source,
                 "age_increases_downcore": self.age_increases_downcore,
                 "age_direction_reason": self.age_direction_reason,
+                "axis_orientation": self.axis_orientation,
             },
         }
 

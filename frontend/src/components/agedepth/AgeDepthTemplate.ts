@@ -160,10 +160,10 @@ export function createAgeDepthModalHtml(): string {
               </button>
 
               <ol id="ad-calib-checklist" style="margin: 8px 0 0 0; padding-left: 18px; font-size: 10px; line-height: 1.7; color: var(--text-muted);">
-                <li data-kind="ageA">年龄轴端点 1（左/旧端刻度）</li>
-                <li data-kind="ageB">年龄轴端点 2（右/新端刻度）</li>
-                <li data-kind="depthA">深度轴端点 1（顶端刻度）</li>
-                <li data-kind="depthB">深度轴端点 2（底端刻度）</li>
+                <li data-kind="ageA">年龄轴端点 1（横轴刻度，顺序不限）</li>
+                <li data-kind="ageB">年龄轴端点 2（横轴刻度，顺序不限）</li>
+                <li data-kind="depthA">深度轴端点 1（纵轴刻度，顺序不限）</li>
+                <li data-kind="depthB">深度轴端点 2（纵轴刻度，顺序不限）</li>
               </ol>
 
               <div id="ad-calib-hint" style="margin-top: 6px; font-size: 10px; color: var(--accent-amber); line-height: 1.5;"></div>

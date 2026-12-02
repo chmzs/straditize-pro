@@ -375,6 +375,7 @@ class AgeDepthSessionMixin:
         rate_columns: list[str] | None = None,
         curve_channel: str = "auto",
         calib_markers: list[dict[str, Any]] | None = None,
+        axis_orientation: str = "x_age_y_depth",
     ) -> dict[str, Any]:
         """Extracts age-depth curves and the 95% confidence envelope with inspection data."""
         if self.age_depth_image is None:
@@ -420,6 +421,7 @@ class AgeDepthSessionMixin:
             exclude_mask=exclude_mask,
             age_increases_downcore=age_increases_downcore,
             curve_channel=curve_channel,
+            axis_orientation=axis_orientation,
         )
         self.age_depth_model = model
         self.age_depth_is_calendar_year = bool(age_is_calendar_year)
@@ -438,6 +440,7 @@ class AgeDepthSessionMixin:
             "calib_markers": [dict(m) for m in calib_markers]
             if calib_markers
             else None,
+            "axis_orientation": axis_orientation,
             "notes": notes,
         }
         self.age_depth_rate_columns = [
@@ -511,12 +514,20 @@ class AgeDepthSessionMixin:
                 except (TypeError, ValueError, ZeroDivisionError):
                     return None
 
-            mapped_samples["px_y"] = [
-                _to_px(calibrator.depth2px, d) for d in mapped_samples["depths"]
-            ]
-            mapped_samples["px_x_curve"] = [
-                _to_px(calibrator.age2px, a) for a in calib_year_ages
-            ]
+            if axis_orientation == "x_depth_y_age":
+                mapped_samples["px_x_curve"] = [
+                    _to_px(calibrator.depth2px, d) for d in mapped_samples["depths"]
+                ]
+                mapped_samples["px_y"] = [
+                    _to_px(calibrator.age2px, a) for a in calib_year_ages
+                ]
+            else:
+                mapped_samples["px_y"] = [
+                    _to_px(calibrator.depth2px, d) for d in mapped_samples["depths"]
+                ]
+                mapped_samples["px_x_curve"] = [
+                    _to_px(calibrator.age2px, a) for a in calib_year_ages
+                ]
             # Attach the windowed regression rate with its standard error. The pointwise
             # derivative already present in ``rate`` has no uncertainty and lapses to null
             # wherever isotonic pooling flattened the curve; this is the estimate a user can
@@ -649,6 +660,11 @@ class AgeDepthSessionMixin:
         )
         notes = meta.get("notes", prev_meta.get("notes", "User edited age-depth table"))
 
+        cs = getattr(self, "age_depth_calib_state", None)
+        axis_orientation = meta.get("axis_orientation") or (
+            cs.get("axis_orientation") if isinstance(cs, dict) else None
+        ) or prev_meta.get("axis_orientation", "x_age_y_depth")
+
         model = AgeDepthModel(
             depths=sorted_depths,
             ages=sorted_ages,
@@ -660,9 +676,9 @@ class AgeDepthSessionMixin:
             age_unit=age_unit,
             cal_curve=cal_curve,
             notes=notes,
+            axis_orientation=axis_orientation,
         )
 
-        cs = getattr(self, "age_depth_calib_state", None)
         if (
             cs
             and "depth_px" in cs
@@ -680,12 +696,32 @@ class AgeDepthSessionMixin:
                 depth_log=cs.get("depth_log", False),
                 age_log=cs.get("age_log", False),
             )
-            model.px_y = np.asarray(calibrator.depth2px(sorted_depths), dtype=float)
-            model.px_x_curve = np.asarray(calibrator.age2px(sorted_ages), dtype=float)
-            if sorted_lower is not None:
-                model.px_x_lower = np.asarray(calibrator.age2px(sorted_lower), dtype=float)
-            if sorted_upper is not None:
-                model.px_x_upper = np.asarray(calibrator.age2px(sorted_upper), dtype=float)
+            if axis_orientation == "x_depth_y_age":
+                model.px_x = np.asarray(calibrator.depth2px(sorted_depths), dtype=float)
+                model.px_y_curve = np.asarray(
+                    calibrator.age2px(sorted_ages), dtype=float
+                )
+                if sorted_lower is not None:
+                    model.px_y_lower = np.asarray(
+                        calibrator.age2px(sorted_lower), dtype=float
+                    )
+                if sorted_upper is not None:
+                    model.px_y_upper = np.asarray(
+                        calibrator.age2px(sorted_upper), dtype=float
+                    )
+            else:
+                model.px_y = np.asarray(calibrator.depth2px(sorted_depths), dtype=float)
+                model.px_x_curve = np.asarray(
+                    calibrator.age2px(sorted_ages), dtype=float
+                )
+                if sorted_lower is not None:
+                    model.px_x_lower = np.asarray(
+                        calibrator.age2px(sorted_lower), dtype=float
+                    )
+                if sorted_upper is not None:
+                    model.px_x_upper = np.asarray(
+                        calibrator.age2px(sorted_upper), dtype=float
+                    )
 
         self.age_depth_model = model
 

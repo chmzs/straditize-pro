@@ -1011,6 +1011,16 @@ export class AgeDepthCanvas {
 
   public updateCalibChecklist(): void {
     const placed = new Set(this.calibMarkers.map((mk) => mk.kind));
+    const orientStd = this.isUiStdOrientation();
+    const axisHint = (kind: CalibKind | null): string => {
+      if (kind === 'ageA' || kind === 'ageB') {
+        return orientStd ? '（横轴刻度，顺序不限）' : '（纵轴刻度，顺序不限）';
+      }
+      if (kind === 'depthA' || kind === 'depthB') {
+        return orientStd ? '（纵轴刻度，顺序不限）' : '（横轴刻度，顺序不限）';
+      }
+      return '';
+    };
 
     this.container.querySelectorAll('#ad-calib-checklist li').forEach((node) => {
       const li = node as HTMLElement;
@@ -1018,7 +1028,8 @@ export class AgeDepthCanvas {
       const done = kind ? placed.has(kind) : false;
       li.style.color = done ? 'var(--accent-green)' : 'var(--text-muted)';
       li.style.fontWeight = done ? '600' : '400';
-      const text = CALIB_META[kind as CalibKind]?.label || '';
+      const base = CALIB_META[kind as CalibKind]?.label || '';
+      const text = `${base}${axisHint(kind)}`;
       li.textContent = done ? `✓ ${text}` : text;
     });
 
@@ -1028,11 +1039,11 @@ export class AgeDepthCanvas {
         const next = CALIB_ORDER[this.calibMarkers.length];
         hint.style.color = 'var(--accent-amber)';
         hint.innerHTML = next
-          ? `请在图上点击：<strong>${CALIB_META[next].ordinal} ${CALIB_META[next].label}</strong>`
+          ? `请在图上点击：<strong>${CALIB_META[next].ordinal} ${CALIB_META[next].label}${axisHint(next)}</strong>`
           : '';
       } else if (this.calibMarkers.length >= 4) {
         hint.style.color = 'var(--accent-green)';
-        hint.innerHTML = '✓ 四点已落位，可拖动微调，然后填写标定值。';
+        hint.innerHTML = '✓ 四点已落位，可拖动微调；下方数值按 ①②③④ 对应填入即可。';
       } else {
         hint.style.color = 'var(--text-muted)';
         hint.innerHTML = '未标定，无法识别。';
