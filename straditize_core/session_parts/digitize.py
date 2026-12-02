@@ -344,8 +344,11 @@ class DigitizeSessionMixin:
             if mult is not None and mult > 1.0:
                 reader_type = "area_exaggerated"
             else:
+                raw_rt = col.get("reader_type")
+                if raw_rt == "area_exaggerated":
+                    raw_rt = None
                 reader_type = normalize_reader_type(
-                    col.get("reader_type") or col.get("plot_type") or "area"
+                    raw_rt or self._resolve_col_plot_type(col) or "area"
                 )
 
         col_roi_id = col.get("roi_id")
