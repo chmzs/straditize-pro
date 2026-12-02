@@ -262,8 +262,12 @@ test.describe('U-ROWS-01 预览与下载必须同一行集', () => {
     const headers = dataHeaders(preview);
     expect(preview.rows.length).toBe(3);
 
+    const depthIdx = headers.indexOf('depth');
+    expect(depthIdx, '预览表头必须包含 depth 列').toBeGreaterThanOrEqual(0);
+    const taxaStart = headers[0] === 'horizon_id' ? 2 : 1;
+
     // ---- 现场自检：预览里必须真的有数字 ----
-    const allCells = preview.rows.flatMap((row) => row.slice(1));
+    const allCells = preview.rows.flatMap((row) => row.slice(taxaStart));
     const finite = allCells
       .map((cell) => Number.parseFloat(cell))
       .filter((v) => Number.isFinite(v));
@@ -293,8 +297,8 @@ test.describe('U-ROWS-01 预览与下载必须同一行集', () => {
     expect(caption, '说明必须点明来源是样品层位').toMatch(/样品层位|共识层位/);
 
     // ---- B. 数值判据：预览 vs 后端同 (列, 层位) ----
-    const depths = preview.rows.map((row) => Number.parseFloat(row[0]));
-    expect(depths.every((d) => Number.isFinite(d)), '预览第一列必须是可解析的深度').toBe(true);
+    const depths = preview.rows.map((row) => Number.parseFloat(row[depthIdx]));
+    expect(depths.every((d) => Number.isFinite(d)), '预览 depth 列必须是可解析的深度').toBe(true);
     const grid = await backendGrid(page, depths);
     expect(grid.data.length, '后端必须对每个传入深度返回一行').toBe(preview.rows.length);
 
@@ -302,7 +306,7 @@ test.describe('U-ROWS-01 预览与下载必须同一行集', () => {
     let compared = 0;
     for (let r = 0; r < preview.rows.length; r++) {
       const backendRow = grid.data[r] ?? {};
-      for (let c = 1; c < headers.length; c++) {
+      for (let c = taxaStart; c < headers.length; c++) {
         const taxon = headers[c];
         const backendVal = backendRow[taxon];
         if (backendVal === null || backendVal === undefined) continue; // 后端不出数

@@ -291,7 +291,9 @@ test.describe('导出就绪清单与 .tar 归档', () => {
     // 反向断言让上一条不至于空转：两个 ROI 的内容确实不同（列名不同），
     // 所以"data.csv 认错了主 ROI"这种情况一定会被抓到。
     expect(pollenCsv.equals(charcoalCsv), '两个 ROI 的分表内容必须可区分').toBe(false);
-    expect(dataCsv.toString('utf8').split('\n')[0], 'data.csv 首列必须是 depth').toMatch(/^depth,/);
+    expect(dataCsv.toString('utf8').split('\n')[0], 'data.csv 首列必须是 horizon_id/depth').toMatch(
+      /^(horizon_id,)?depth,/
+    );
 
     const manifest = JSON.parse(pollenPrimary.get('manifest.json')!.toString('utf8')) as {
       primary_roi: string;

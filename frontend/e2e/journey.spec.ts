@@ -429,7 +429,9 @@ test.describe('八步黄金旅程（全 DOM 点击驱动）', () => {
     if (!dataCsv) throw new Error('归档缺少 data.csv');
     const lines = dataCsv.toString('utf8').split('\n');
     expect(lines.length, 'data.csv 必须含真实数字化行，而不只是表头').toBeGreaterThan(1);
-    expect(lines[0], 'data.csv 第一列必须是 depth').toMatch(/^depth,/);
+    expect(lines[0], 'data.csv 首列必须为 horizon_id,depth（无层位时为 depth）').toMatch(
+      /^(horizon_id,)?depth,/
+    );
 
     // 每个 ROI 一张分表，且 data.csv 必须等于主 ROI 的那张（旧测试完全没验证归属）。
     const dataMembers = [...entries.keys()].filter((n) => n.startsWith('data/'));

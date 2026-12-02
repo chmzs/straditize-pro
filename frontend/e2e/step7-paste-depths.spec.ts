@@ -73,11 +73,13 @@ test.describe('步骤 7：导入自定义深度', () => {
 
     // 取值/出行：导出 CSV 的 depth 列必须就是这三个深度
     const exported = await rpc<{ csv: string }>(page, 'core.exportData', { format: 'csv' });
-    const depths = exported.csv
-      .trim()
-      .split('\n')
+    const lines = exported.csv.trim().split('\n');
+    const headers = lines[0].split(',');
+    const depthIdx = headers.indexOf('depth');
+    expect(depthIdx, '导出 CSV 必须包含 depth 列').toBeGreaterThanOrEqual(0);
+    const depths = lines
       .slice(1)
-      .map((line) => Number(line.split(',')[0]));
+      .map((line) => Number(line.split(',')[depthIdx]));
     expect(depths, '导出的行必须由粘贴的深度决定，而不是默认的逐行点并集').toEqual([20, 40, 60]);
   });
 });
