@@ -160,6 +160,10 @@ export function render(data: DiagramData): string {
     ];
     activeRoi.default_group_id = defGrpId;
   }
+  if (activeRoi && data.roi && data.roi.id === activeRoi.id) {
+    data.roi.x_groups = activeRoi.x_groups;
+    data.roi.default_group_id = activeRoi.default_group_id;
+  }
   const groups: ColumnGroup[] = activeRoi?.x_groups || [];
 
   // 当前选中的组 Tab (优先使用用户显式切换的组，否则用活动列的组)
@@ -1107,6 +1111,9 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         });
         roi.x_groups = roi.x_groups || [];
         roi.x_groups.push(res.group);
+        if (state.cachedData?.roi && state.cachedData.roi.id === roi.id) {
+          state.cachedData.roi.x_groups = roi.x_groups;
+        }
         let moved = 0;
         for (const colId of picked) {
           const col = state.cachedData?.columns.find((c) => c.id === colId);
@@ -1149,6 +1156,10 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
               col.x_group_id = fallbackId;
             }
           }
+        }
+        if (state.cachedData?.roi && state.cachedData.roi.id === roi.id) {
+          state.cachedData.roi.x_groups = roi.x_groups;
+          state.cachedData.roi.default_group_id = roi.default_group_id;
         }
         state.selectedGroupId = fallbackId ?? null;
         notify('已删除该列组，组内列已回到默认组。', 'success');
@@ -1197,6 +1208,9 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
               }
               await ctx.rpcClient.roiGroupRemove(roi.id, dupGroup.id);
               roi.x_groups = roi.x_groups.filter((g) => g.id !== dupGroup.id);
+              if (state.cachedData?.roi && state.cachedData.roi.id === roi.id) {
+                state.cachedData.roi.x_groups = roi.x_groups;
+              }
               mergedCount++;
             }
           }
