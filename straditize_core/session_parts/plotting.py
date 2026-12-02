@@ -189,7 +189,8 @@ class PlottingMixin:
         else:
             merged["exaggeration"] = False
 
-        _cols = [str(c) for c in frame.columns[1:]]
+        taxa_start = 2 if len(frame.columns) > 1 and str(frame.columns[0]) == "horizon_id" else 1
+        _cols = [str(c) for c in frame.columns[taxa_start:]]
         _resolved = [t for t in _resolved if t[0] in _cols]
         # 分段口径。三种情景由 `plot_scale_mode` 决定，不再让「列量程」静默失效：
         #   A. 全是 normalize（没有 fixed）→ **不分段**，单块用 scale.percent 归一；

@@ -591,7 +591,9 @@ warns <- tryCatch(
     last_col <- macro_segs[[length(macro_segs)]]$cols
     last_name <- last_col[[length(last_col)]]
     last_w <- graphics::strwidth(x_labels[last_name], units = "figure", cex = cex_xl) * sin(ang_rad)
-    x_right <- min(0.98, max(0.80, 1 - max(0.02, last_w * 0.6)))
+    # rioja::strat.plot 内部调用 par(fig = figCnvt(orig.fig, c(x1, min(x1 + 0.4, 0.9), ...)))，
+    # 当任意切片的 xLeft (x1) >= 0.90 时 x2 <= x1 会触发 invalid "fig" 报错，故 x_right 上限钉在 0.89。
+    x_right <- min(0.89, max(0.75, 1 - max(0.02, last_w * 0.6)))
 
     # 计算每列在 rioja::strat.plot 中的宽度权重（% 列按 5 向上取整 max，fixed 列等宽=1）
     col_w <- stats::setNames(rep(1, ncol(taxa)), colnames(taxa))
@@ -609,7 +611,15 @@ warns <- tryCatch(
     xgap <- 0.015
     n_total <- sum(vapply(macro_segs, function(m) length(m$cols), integer(1)))
     n_gaps <- max(0L, length(macro_segs) - 1L)
-    avail <- max(0.2, x_right - x_left - (n_total + 2L) * sp - n_gaps * xgap)
+    span_x <- max(0.25, x_right - x_left)
+    gap_sum <- (n_total + 2L) * sp + n_gaps * xgap
+    if (gap_sum > span_x * 0.35 && gap_sum > 0) {
+      shrink <- (span_x * 0.35) / gap_sum
+      sp <- sp * shrink
+      xgap <- xgap * shrink
+      gap_sum <- (n_total + 2L) * sp + n_gaps * xgap
+    }
+    avail <- max(0.1, span_x - gap_sum)
 
     is_pct_seg_v <- vapply(macro_segs, function(m) m$is_pct, logical(1))
     if (any(is_pct_seg_v) && any(!is_pct_seg_v)) {
@@ -676,7 +686,8 @@ warns <- tryCatch(
       sl <- slices[[idx]]
       if (isTRUE(sl$gap)) cur_x <- cur_x + xgap
       k <- length(sl$cols)
-      xr_s <- min(1.0, cur_x + sl$width + (k + 1L) * sp)
+      x_left_s <- min(cur_x, 0.885)
+      xr_s <- min(0.895, max(x_left_s + 0.01, cur_x + sl$width + (k + 1L) * sp))
       d_sl <- taxa[, sl$cols, drop = FALSE]
       mm <- NULL
       if (!sl$is_pct) {
@@ -694,7 +705,7 @@ warns <- tryCatch(
         scale.percent = sl$is_pct,
         scale.minmax = !sl$is_pct,
         minmax = mm,
-        xLeft = cur_x,
+        xLeft = x_left_s,
         xRight = xr_s,
         yBottom = y_bottom,
         yTop = y_top,

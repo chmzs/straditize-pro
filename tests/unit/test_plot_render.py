@@ -582,3 +582,33 @@ def test_plot_scale_mode_changes_artifact_bytes(tmp_path, fmt: str) -> None:
     assert off_path.read_bytes() != on_path.read_bytes(), (
         f"{fmt}：把 col01 设成 fixed 之后产物必须变化（字节不同即可）"
     )
+
+
+@pytest.mark.skipif(
+    RSCRIPT is None or not _has_rioja(),
+    reason="本机没有 R + rioja",
+)
+def test_many_columns_and_horizon_id_never_trigger_par_fig_error(tmp_path) -> None:
+    """25 列 + horizon_id 首列 + 右侧分段/多形态切片不得触发 rioja par(fig) x1 >= 0.9 崩溃。"""
+    import pandas as pd
+
+    csv_path = tmp_path / "many.csv"
+    out_path = tmp_path / "many.jpeg"
+    data = {
+        "horizon_id": [f"H{i + 1:04d}" for i in range(10)],
+        "depth": [float(i * 10) for i in range(10)],
+    }
+    for i in range(25):
+        data[f"Taxon_{i + 1:02d}"] = [float((i + j) % 20 + 1) for j in range(10)]
+    pd.DataFrame(data).to_csv(csv_path, index=False, lineterminator="\n")
+
+    info = render_strat_diagram(
+        csv_path=str(csv_path),
+        out_path=str(out_path),
+        rscript=str(RSCRIPT),
+        settings={"seg_right.g2.Taxon_25": "1", "plot_type.Taxon_24": "bar"},
+        primary_axis="depth",
+        unit="cm",
+    )
+    assert out_path.is_file()
+    assert info["size_bytes"] > 0
