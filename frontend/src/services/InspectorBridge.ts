@@ -225,10 +225,12 @@ export function createInspectorCallbacks(
         callbacks.setHudNotice('线掩膜修正从步骤 4 (清理) 起可用。', 4000);
         return;
       }
-      canvasComponent.viewport.showBinaryOverlay = true;
       canvasComponent.setLineFixMode(mode);
       canvasComponent.setToolMode('linefix');
-      getToolbar()?.updateFilterState(canvasComponent.viewport.imageMode, true);
+      getToolbar()?.updateFilterState(
+        canvasComponent.viewport.imageMode,
+        canvasComponent.viewport.showBinaryOverlay
+      );
       const screenRadius = canvasComponent.getLineFixBrushRadius();
       const worldRadius = Math.max(2, Math.round(screenRadius / (canvasComponent.viewport.scale || 1)));
       callbacks.setHudNotice(
@@ -491,9 +493,11 @@ export function createInspectorCallbacks(
       );
     },
     onAddExclusionRect: () => {
-      canvasComponent.viewport.showBinaryOverlay = true;
       canvasComponent.setToolMode('exclusion');
-      getToolbar()?.updateFilterState(canvasComponent.viewport.imageMode, true);
+      getToolbar()?.updateFilterState(
+        canvasComponent.viewport.imageMode,
+        canvasComponent.viewport.showBinaryOverlay
+      );
       callbacks.setHudNotice(
         '请在图上按住左键拖出要排除的干扰遮挡区域（完成后可随时在右侧删除）。',
         6000

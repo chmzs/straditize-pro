@@ -16,7 +16,7 @@ export interface WorkflowControllerCallbacks {
   onStageChange?: (stage: WorkflowStage) => void;
 }
 
-import { canAutoDetectCandidates } from './workflowGuards';
+import { canAutoDetectCandidates, hasExistingCleanupState } from './workflowGuards';
 
 export class WorkflowController {
   private rpcClient: RpcClient;
@@ -261,6 +261,11 @@ export class WorkflowController {
         });
         this.callbacks.setHudNotice(
           '已进入步骤 5：干扰清理。基于已分列边界生成列内候选线：橙色待确认，红色已去除。',
+          4500
+        );
+      } else if (hasExistingCleanupState(this.canvasComponent.data)) {
+        this.callbacks.setHudNotice(
+          '已返回步骤 5：干扰清理。已保留当前清理结果与手工删线（如需重扫请手动点击“重新检测”）。',
           4500
         );
       } else {

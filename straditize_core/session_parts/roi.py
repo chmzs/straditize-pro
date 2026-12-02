@@ -644,8 +644,14 @@ class RoiMixin:
 
         fallback_id = roi["default_group_id"]
         reassigned_count = 0
+        is_single_or_primary = len(getattr(self, "rois", [])) <= 1 or roi_id == getattr(
+            self, "primary_roi_id", None
+        )
         for col in getattr(self, "columns", []):
-            if col.get("roi_id") == roi_id and col.get("x_group_id") == group_id:
+            col_roi = col.get("roi_id")
+            if (col_roi == roi_id or (col_roi is None and is_single_or_primary)) and col.get(
+                "x_group_id"
+            ) == group_id:
                 col["x_group_id"] = fallback_id
                 reassigned_count += 1
 

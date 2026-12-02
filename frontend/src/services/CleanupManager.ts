@@ -84,8 +84,10 @@ export class CleanupManager {
     this.applyAxisWarnings(Array.isArray(res.warnings) ? res.warnings : []);
     if (res.overlay_png) {
       this.canvasComponent.setLineOverlay(res.overlay_png);
-      this.canvasComponent.viewport.showBinaryOverlay = true;
-      this.getToolbar()?.updateFilterState(this.canvasComponent.viewport.imageMode, true);
+      this.getToolbar()?.updateFilterState(
+        this.canvasComponent.viewport.imageMode,
+        this.canvasComponent.viewport.showBinaryOverlay
+      );
     } else {
       this.canvasComponent.setLineOverlay(null);
     }

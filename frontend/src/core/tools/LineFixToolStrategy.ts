@@ -21,7 +21,6 @@ export class LineFixToolStrategy implements ToolStrategy {
   }
 
   public onActivate(ctx: ToolContext): void {
-    ctx.viewport.showBinaryOverlay = true;
     ctx.requestRender();
   }
 

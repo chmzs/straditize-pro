@@ -1138,9 +1138,19 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         return;
       }
       try {
-        await ctx.rpcClient.roiGroupRemove(roi.id, state.selectedGroupId);
-        roi.x_groups = (roi.x_groups || []).filter((g) => g.id !== state.selectedGroupId);
-        state.selectedGroupId = roi.default_group_id ?? null;
+        const removedGroupId = state.selectedGroupId;
+        const res = await ctx.rpcClient.roiGroupRemove(roi.id, removedGroupId);
+        roi.x_groups = (roi.x_groups || []).filter((g) => g.id !== removedGroupId);
+        const fallbackId = res.fallback_group_id || roi.default_group_id || roi.x_groups[0]?.id;
+        if (fallbackId) {
+          roi.default_group_id = fallbackId;
+          for (const col of state.cachedData?.columns ?? []) {
+            if ((col.roi_id === roi.id || !col.roi_id) && col.x_group_id === removedGroupId) {
+              col.x_group_id = fallbackId;
+            }
+          }
+        }
+        state.selectedGroupId = fallbackId ?? null;
         notify('已删除该列组，组内列已回到默认组。', 'success');
         ctx.onDataChange?.();
       } catch (err) {

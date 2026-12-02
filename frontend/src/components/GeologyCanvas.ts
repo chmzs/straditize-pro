@@ -992,8 +992,6 @@ private pointer: PointerState = {
       plain: true,
       run: () => {
         if (!this.guardTool('linefix')) return;
-        // 修正时必须能看见掩膜，否则等于闭眼涂改
-        this.viewport.showBinaryOverlay = true;
         this.setToolMode('linefix');
         this.notifyNotice(
           '切换工具: 线掩膜修正 (K) —— 当前为' +

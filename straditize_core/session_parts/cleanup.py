@@ -647,9 +647,12 @@ class CleanupMixin:
         # 记历史**放在这里**：检测本身是纯函数，前面任何一步抛错都不该留下
         # 一格"什么都没变"的撤销步。
         self._record_cleanup_action("Detect disturbance lines")
-        self.line_candidates = [
-            c for c in self.line_candidates if c.get("roi_id") != roi_id
-        ] + candidates
+        kept = [
+            c
+            for c in self.line_candidates
+            if c.get("roi_id") != roi_id or c.get("source") == "manual"
+        ]
+        self.line_candidates = kept + candidates
         return {
             "candidates": candidates,
             "roi_id": roi_id,
