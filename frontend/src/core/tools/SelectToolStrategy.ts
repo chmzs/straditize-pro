@@ -122,20 +122,7 @@ export class SelectToolStrategy implements ToolStrategy {
       return true;
     }
 
-    // 5. 步骤 7/8：在有效区内点击空白处（未命中几何/锚点/边界/列）→ 插入手工采样层位（#84）
-    if (
-      !e.altKey &&
-      showsSampleHorizons(ctx.workflowStage) &&
-      ctx.isWithinDiagramBounds(worldPt)
-    ) {
-      const hitSample = hitTestSampleHorizon(worldPt, ctx.data, ctx.viewport, ctx.workflowStage);
-      if (!hitSample) {
-        ctx.callbacks.onSampleAdd?.(Math.round(worldPt.y));
-        return true;
-      }
-    }
-
-    // 6. 点击空白处取消选择
+    // 5. 点击空白处取消选择
     ctx.data.selectedEntity = null;
     ctx.setSelectedGeometryId(null);
     ctx.updateCursor();

@@ -44,7 +44,7 @@ const hit = hitTestSampleHorizon({ x: 250, y: 121.5 }, baseData, vp, STAGE.SPEAR
 assert.ok(hit, '1.5 world px (<= 2) should hit');
 assert.equal(hit.index, 0);
 
-// 3. SelectToolStrategy: blank click adds manual sample, Alt+click deletes
+// 3. SelectToolStrategy: bare blank click clears selection (does NOT add); Shift+click adds, Alt+click deletes
 const strategy = new SelectToolStrategy();
 const added = [];
 const deleted = [];
@@ -70,9 +70,18 @@ const makeCtx = (stage, hitCol = null) => ({
   },
 });
 
-// Blank click in Step 7 (no column hit, no sample hit) -> adds sample
+// Bare blank click in Step 7 (no Shift) -> must NOT add sample (prevents accidental clicks)
 strategy.onMouseDown(
-  { button: 0, altKey: false },
+  { button: 0, altKey: false, shiftKey: false },
+  { x: 0, y: 0 },
+  { x: 250, y: 310.4 },
+  makeCtx(STAGE.SPEARS_AND_SAMPLES)
+);
+assert.deepEqual(added, [], 'bare blank click must not insert sample');
+
+// Shift+Click in blank space in Step 7 -> adds sample
+strategy.onMouseDown(
+  { button: 0, altKey: false, shiftKey: true },
   { x: 0, y: 0 },
   { x: 250, y: 310.4 },
   makeCtx(STAGE.SPEARS_AND_SAMPLES)
