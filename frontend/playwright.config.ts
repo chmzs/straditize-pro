@@ -12,6 +12,10 @@ import { fileURLToPath } from 'node:url';
 // 份请显式错开：`STRADITIZE_E2E_PORT=22600 pixi run test-e2e`。
 const PORT = Number(process.env.STRADITIZE_E2E_PORT ?? 8799);
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const CHANNEL =
+  process.env.STRADITIZE_E2E_CHANNEL === 'chromium'
+    ? undefined
+    : process.env.STRADITIZE_E2E_CHANNEL || 'msedge';
 // 仓库根：本配置在 frontend/ 下。package.json 是 ESM，没有 __dirname。
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -59,7 +63,7 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     // 与 AGENTS.md「浏览器：MS Edge」一致；channel 用系统已装的 Edge，无需下载 chromium。
-    channel: 'msedge',
+    channel: CHANNEL as 'msedge' | undefined,
     viewport: { width: 1680, height: 1050 },
     // 语言必须钉死：`frontend/src/i18n/index.ts:30-31` 在 localStorage 无记录时
     // 回落到 `navigator.language`，非 zh 开头即整站切英文。真实用户是 zh-CN
@@ -76,7 +80,7 @@ export default defineConfig({
       // 注意顺序：`devices` 展开在前，后面的键才能覆盖它自带的 viewport/locale。
       use: {
         ...devices['Desktop Edge'],
-        channel: 'msedge',
+        channel: CHANNEL as 'msedge' | undefined,
         viewport: { width: 1680, height: 1050 },
         locale: 'zh-CN',
       },

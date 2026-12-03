@@ -275,7 +275,7 @@ export class Toolbar {
             />
           </div>
 
-          <select id="select-sample-diagram" class="sample-select" title="${t('toolbar.sampleTitle')}">
+          <select id="select-sample-diagram" class="sample-select" style="max-width: 170px;" title="${t('toolbar.sampleTitle')}">
             <option value="" disabled selected>${t('toolbar.sample')}</option>
             <optgroup label="完整工程 Demo（含年代模型）">
               <option value="demo:allen1999">Allen 1999 Monticchio 完整工程</option>

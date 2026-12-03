@@ -133,9 +133,9 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     const dialog = page.locator('.agedepth-dialog');
     await expect(dialog).toBeVisible();
 
-    // 1. 点击【Bchron 阶梯范例】载入第二张内置年代图谱
-    await dialog.locator('#ad-select-sample').selectOption('bchron');
-    await expect(dialog.locator('#ad-current-source-label')).toHaveText('范例: BCHRON', {
+    // 1. 点击【Allen 1999 范例】载入第二张内置年代图谱
+    await dialog.locator('#ad-select-sample').selectOption('allen1999');
+    await expect(dialog.locator('#ad-current-source-label')).toHaveText('范例: ALLEN1999', {
       timeout: 10_000,
     });
 

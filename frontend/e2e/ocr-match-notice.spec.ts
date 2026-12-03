@@ -23,7 +23,7 @@
 import { expect, test } from './fixtures';
 import { openApp, resetBaseline, rpc } from './helpers';
 
-const FIG3 = 'straditize_core/assets/tutorials/rlgh3-pollen.png';
+const SAMPLE_KEY = 'allen1999';
 
 interface Recon {
   matched?: boolean;
@@ -37,7 +37,7 @@ async function openOcrOnFig3(page: import('@playwright/test').Page): Promise<voi
   const load = await rpc<{ active_roi_id: string; suggested_roi: Record<string, number> }>(
     page,
     'core.loadImage',
-    { image_path: FIG3 }
+    { sample_key: SAMPLE_KEY }
   );
   const sug = load.suggested_roi;
   await rpc(page, 'core.detectColumns', {
@@ -153,6 +153,18 @@ test.describe('P1-E OCR 配对失败必须在界面上说清', () => {
     // 输入后必须自动启用并勾上——这是"用户能手工关联"的直接证据
     await expect(chk).toBeEnabled();
     await expect(chk).toBeChecked();
+
+    // 取消勾选其余预勾选项，避免样本中 OCR 自身识别出的重名标签（如两列同为 Pinus）阻断本次手工命名提交
+    await dlg.locator('#ocr-summary-tbody .ocr-accept-chk').evaluateAll(
+      (chks, keepIdx) => {
+        chks.forEach((el, idx) => {
+          if (idx !== keepIdx && (el as HTMLInputElement).checked) {
+            (el as HTMLInputElement).click();
+          }
+        });
+      },
+      targetIdx
+    );
 
     await dlg.locator('#ocr-btn-apply').click();
     await expect(dlg).toHaveCount(0);
