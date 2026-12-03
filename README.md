@@ -1,4 +1,4 @@
-# Straditize Pro (v2.3)
+# Straditize Pro
 
 <p align="center">
   <picture>
