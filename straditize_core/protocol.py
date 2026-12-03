@@ -515,6 +515,10 @@ class JsonRpcDispatcher:
                 after_epoch = int(getattr(self._session, "session_epoch", 0))
                 if after_epoch == before_epoch:
                     self._session.session_epoch = before_epoch + 1
+                if isinstance(result, dict) and "session_epoch" not in result:
+                    result["session_epoch"] = int(
+                        getattr(self._session, "session_epoch", 0)
+                    )
 
             if request.is_notification:
                 return None

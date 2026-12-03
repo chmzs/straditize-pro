@@ -87,3 +87,26 @@ def test_legacy_calls_without_expected_epoch_still_succeed_and_bump_epoch() -> N
         {"col_index": 0, "updates": {"name": "STALE"}, "_expected_epoch": epoch0},
     )
     assert stale["error"]["code"] == CONFLICT_ERROR
+
+
+def test_mutating_rpc_returns_authoritative_session_epoch_after_project_load() -> None:
+    """project.load 将 session_epoch 归零时，返回值必须携带最新 session_epoch 防止前端漂移。"""
+    session, dispatcher = _make_session_and_dispatcher()
+    session.session_epoch = 3
+
+    saved = session.project_save()
+    loaded = _rpc(
+        dispatcher,
+        "project.load",
+        {"project_data": saved, "_expected_epoch": 3},
+    )
+    assert "result" in loaded
+    assert loaded["result"]["session_epoch"] == int(session.session_epoch) == 0
+
+    next_res = _rpc(
+        dispatcher,
+        "project.new",
+        {"_expected_epoch": loaded["result"]["session_epoch"]},
+    )
+    assert "result" in next_res
+    assert next_res["result"]["session_epoch"] == 1
