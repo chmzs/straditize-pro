@@ -2,7 +2,112 @@
  "column_points_based": {
   "ok": {
    "composition": true,
-   "empty_horizons": [],
+   "empty_horizons": [
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    },
+    {
+     "depth": null,
+     "reason": "no ink read"
+    }
+   ],
    "flags": {
     "FLAG_AXIS_BLIND": {
      "by_column": {},
@@ -33,176 +138,15 @@
      "structure": []
     },
     "FLAG_COLLISION": {
-     "by_column": {
-      "col01": 4,
-      "col02": 4,
-      "col03": 4
-     },
+     "by_column": {},
      "columns_evaluated": 3,
-     "count": 12,
+     "count": 0,
      "criterion": "span_px >= full_span_px - 1px AND all neighbour |dx| > 2px",
      "downgraded_low_priority": 0,
      "flag": "FLAG_COLLISION",
      "missing": [],
      "reason": "",
-     "rows": [
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 266,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 359,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 594,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        33.5,
-        32.98
-       ],
-       "plot_type": "area",
-       "row_px": 743,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        35.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 266,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 359,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 594,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        35.0,
-        35.0
-       ],
-       "plot_type": "area",
-       "row_px": 743,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        32.51,
-        35.0
-       ],
-       "plot_type": "area",
-       "row_px": 266,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        32.24,
-        32.89
-       ],
-       "plot_type": "area",
-       "row_px": 359,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        32.95,
-        32.72
-       ],
-       "plot_type": "area",
-       "row_px": 594,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        35.0,
-        35.0
-       ],
-       "plot_type": "area",
-       "row_px": 743,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      }
-     ],
+     "rows": [],
      "rows_omitted": 0,
      "skipped_columns": [],
      "status": "computed",
@@ -211,25 +155,25 @@
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col01",
-       "full_span_px": 38.0,
+       "full_span_px": 134.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.792
+       "zero_step_fraction": 0.639
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col02",
-       "full_span_px": 37.0,
+       "full_span_px": 153.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.814
+       "zero_step_fraction": 0.565
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col03",
-       "full_span_px": 37.0,
+       "full_span_px": 115.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.227
+       "zero_step_fraction": 0.52
       }
      ]
     },
@@ -265,16 +209,671 @@
      "structure": []
     },
     "FLAG_TRUNCATED": {
-     "by_column": {},
+     "by_column": {
+      "col01": 2,
+      "col02": 2,
+      "col03": 84
+     },
      "columns_evaluated": 3,
-     "count": 0,
+     "count": 88,
      "criterion": "span_px >= full_span_px - 1px AND any neighbour |dx| <= 2px",
      "downgraded_low_priority": 0,
      "flag": "FLAG_TRUNCATED",
      "missing": [],
      "reason": "",
-     "rows": [],
-     "rows_omitted": 0,
+     "rows": [
+      {
+       "column": "col01",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 134.0,
+       "neighbour_delta_px": [
+        119.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 556,
+       "span_px": 133.0,
+       "zero_step_fraction": 0.639
+      },
+      {
+       "column": "col01",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 134.0,
+       "neighbour_delta_px": [
+        0.0,
+        118.0
+       ],
+       "plot_type": "area",
+       "row_px": 557,
+       "span_px": 133.0,
+       "zero_step_fraction": 0.639
+      },
+      {
+       "column": "col02",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 153.0,
+       "neighbour_delta_px": [
+        121.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 556,
+       "span_px": 152.0,
+       "zero_step_fraction": 0.565
+      },
+      {
+       "column": "col02",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 153.0,
+       "neighbour_delta_px": [
+        0.0,
+        122.0
+       ],
+       "plot_type": "area",
+       "row_px": 557,
+       "span_px": 152.0,
+       "zero_step_fraction": 0.565
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        55.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 328,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        114.0
+       ],
+       "plot_type": "area",
+       "row_px": 329,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        4.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 467,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 468,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 469,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 470,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 471,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 472,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 473,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 474,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 475,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 476,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 477,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 478,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 479,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 480,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 481,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 482,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 483,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 484,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 485,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 486,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 487,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 488,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 489,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 490,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 491,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 492,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 493,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 494,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 495,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 496,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 497,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 498,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 499,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 500,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 501,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 502,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 503,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 504,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 505,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 506,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 507,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 508,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 509,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 510,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      }
+     ],
+     "rows_omitted": 38,
      "skipped_columns": [],
      "status": "computed",
      "structure": [
@@ -282,32 +881,32 @@
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col01",
-       "full_span_px": 38.0,
+       "full_span_px": 134.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.792
+       "zero_step_fraction": 0.639
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col02",
-       "full_span_px": 37.0,
+       "full_span_px": 153.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.814
+       "zero_step_fraction": 0.565
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col03",
-       "full_span_px": 37.0,
+       "full_span_px": 115.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.227
+       "zero_step_fraction": 0.52
       }
      ]
     }
    },
    "n_horizons": 636,
-   "n_horizons_empty": 0,
-   "n_horizons_with_data": 636,
+   "n_horizons_empty": 26,
+   "n_horizons_with_data": 610,
    "n_uncalibrated": 0,
    "per_column_max": [
     {
@@ -315,35 +914,35 @@
      "declared_max": 100.0,
      "name": "col01",
      "over": false,
-     "peak": 97.4
+     "peak": 99.3
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col02",
      "over": false,
-     "peak": 97.3
+     "peak": 99.3
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col03",
      "over": false,
-     "peak": 97.3
+     "peak": 99.1
     }
    ],
    "roi_id": "roi_1",
    "roi_name": "pollen",
    "shortfall": {
-    "max": 94.7,
-    "mean": 82.3,
+    "max": 98.1,
+    "mean": 9.7,
     "min": 0.0
    },
    "sum": {
-    "max": 292.0,
-    "mean": 19.7,
-    "min": 5.3,
-    "p50": 13.7
+    "max": 297.7,
+    "mean": 98.9,
+    "min": 0.0,
+    "p50": 98.7
    },
    "sum_excluded_columns": [],
    "tolerance": 2.0,
@@ -351,39 +950,1191 @@
    "violations_over": [
     {
      "depth": null,
-     "sum": 212.4
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 213.0
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 212.1
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 177.3
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 292.0
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 292.0
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 292.0
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 292.0
+     "sum": 122.7
     },
     {
      "depth": null,
-     "sum": 210.5
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 171.2
+    },
+    {
+     "depth": null,
+     "sum": 171.2
+    },
+    {
+     "depth": null,
+     "sum": 171.2
+    },
+    {
+     "depth": null,
+     "sum": 171.2
+    },
+    {
+     "depth": null,
+     "sum": 171.2
+    },
+    {
+     "depth": null,
+     "sum": 219.0
+    },
+    {
+     "depth": null,
+     "sum": 217.6
+    },
+    {
+     "depth": null,
+     "sum": 102.9
+    },
+    {
+     "depth": null,
+     "sum": 102.9
+    },
+    {
+     "depth": null,
+     "sum": 103.7
+    },
+    {
+     "depth": null,
+     "sum": 103.7
+    },
+    {
+     "depth": null,
+     "sum": 105.1
+    },
+    {
+     "depth": null,
+     "sum": 106.0
+    },
+    {
+     "depth": null,
+     "sum": 106.0
+    },
+    {
+     "depth": null,
+     "sum": 106.9
+    },
+    {
+     "depth": null,
+     "sum": 106.9
+    },
+    {
+     "depth": null,
+     "sum": 106.9
+    },
+    {
+     "depth": null,
+     "sum": 108.6
+    },
+    {
+     "depth": null,
+     "sum": 109.5
+    },
+    {
+     "depth": null,
+     "sum": 109.6
+    },
+    {
+     "depth": null,
+     "sum": 110.5
+    },
+    {
+     "depth": null,
+     "sum": 111.3
+    },
+    {
+     "depth": null,
+     "sum": 111.5
+    },
+    {
+     "depth": null,
+     "sum": 112.3
+    },
+    {
+     "depth": null,
+     "sum": 113.2
+    },
+    {
+     "depth": null,
+     "sum": 114.2
+    },
+    {
+     "depth": null,
+     "sum": 115.1
+    },
+    {
+     "depth": null,
+     "sum": 115.9
+    },
+    {
+     "depth": null,
+     "sum": 116.1
+    },
+    {
+     "depth": null,
+     "sum": 116.9
+    },
+    {
+     "depth": null,
+     "sum": 117.8
+    },
+    {
+     "depth": null,
+     "sum": 117.9
+    },
+    {
+     "depth": null,
+     "sum": 118.8
+    },
+    {
+     "depth": null,
+     "sum": 118.3
+    },
+    {
+     "depth": null,
+     "sum": 120.5
+    },
+    {
+     "depth": null,
+     "sum": 120.5
+    },
+    {
+     "depth": null,
+     "sum": 121.2
+    },
+    {
+     "depth": null,
+     "sum": 121.2
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 124.1
+    },
+    {
+     "depth": null,
+     "sum": 124.1
+    },
+    {
+     "depth": null,
+     "sum": 124.1
+    },
+    {
+     "depth": null,
+     "sum": 125.6
+    },
+    {
+     "depth": null,
+     "sum": 125.6
+    },
+    {
+     "depth": null,
+     "sum": 126.3
+    },
+    {
+     "depth": null,
+     "sum": 127.0
+    },
+    {
+     "depth": null,
+     "sum": 128.6
+    },
+    {
+     "depth": null,
+     "sum": 128.6
+    },
+    {
+     "depth": null,
+     "sum": 129.2
+    },
+    {
+     "depth": null,
+     "sum": 129.2
+    },
+    {
+     "depth": null,
+     "sum": 129.2
+    },
+    {
+     "depth": null,
+     "sum": 129.2
+    },
+    {
+     "depth": null,
+     "sum": 127.7
+    },
+    {
+     "depth": null,
+     "sum": 126.2
+    },
+    {
+     "depth": null,
+     "sum": 124.6
+    },
+    {
+     "depth": null,
+     "sum": 124.0
+    },
+    {
+     "depth": null,
+     "sum": 123.1
+    },
+    {
+     "depth": null,
+     "sum": 121.6
+    },
+    {
+     "depth": null,
+     "sum": 120.1
+    },
+    {
+     "depth": null,
+     "sum": 119.4
+    },
+    {
+     "depth": null,
+     "sum": 117.9
+    },
+    {
+     "depth": null,
+     "sum": 116.4
+    },
+    {
+     "depth": null,
+     "sum": 115.5
+    },
+    {
+     "depth": null,
+     "sum": 114.8
+    },
+    {
+     "depth": null,
+     "sum": 113.3
+    },
+    {
+     "depth": null,
+     "sum": 111.8
+    },
+    {
+     "depth": null,
+     "sum": 110.3
+    },
+    {
+     "depth": null,
+     "sum": 108.8
+    },
+    {
+     "depth": null,
+     "sum": 113.8
+    },
+    {
+     "depth": null,
+     "sum": 117.3
+    },
+    {
+     "depth": null,
+     "sum": 120.8
+    },
+    {
+     "depth": null,
+     "sum": 123.6
+    },
+    {
+     "depth": null,
+     "sum": 127.1
+    },
+    {
+     "depth": null,
+     "sum": 130.6
+    },
+    {
+     "depth": null,
+     "sum": 129.9
+    },
+    {
+     "depth": null,
+     "sum": 130.7
+    },
+    {
+     "depth": null,
+     "sum": 130.7
+    },
+    {
+     "depth": null,
+     "sum": 130.7
+    },
+    {
+     "depth": null,
+     "sum": 130.0
+    },
+    {
+     "depth": null,
+     "sum": 130.0
+    },
+    {
+     "depth": null,
+     "sum": 130.0
+    },
+    {
+     "depth": null,
+     "sum": 129.4
+    },
+    {
+     "depth": null,
+     "sum": 130.1
+    },
+    {
+     "depth": null,
+     "sum": 130.1
+    },
+    {
+     "depth": null,
+     "sum": 130.1
+    },
+    {
+     "depth": null,
+     "sum": 129.5
+    },
+    {
+     "depth": null,
+     "sum": 129.5
+    },
+    {
+     "depth": null,
+     "sum": 129.5
+    },
+    {
+     "depth": null,
+     "sum": 128.8
+    },
+    {
+     "depth": null,
+     "sum": 129.5
+    },
+    {
+     "depth": null,
+     "sum": 128.7
+    },
+    {
+     "depth": null,
+     "sum": 129.4
+    },
+    {
+     "depth": null,
+     "sum": 128.6
+    },
+    {
+     "depth": null,
+     "sum": 129.3
+    },
+    {
+     "depth": null,
+     "sum": 128.5
+    },
+    {
+     "depth": null,
+     "sum": 129.2
+    },
+    {
+     "depth": null,
+     "sum": 128.4
+    },
+    {
+     "depth": null,
+     "sum": 129.1
+    },
+    {
+     "depth": null,
+     "sum": 128.3
+    },
+    {
+     "depth": null,
+     "sum": 129.0
+    },
+    {
+     "depth": null,
+     "sum": 128.3
+    },
+    {
+     "depth": null,
+     "sum": 127.5
+    },
+    {
+     "depth": null,
+     "sum": 128.3
+    },
+    {
+     "depth": null,
+     "sum": 128.3
+    },
+    {
+     "depth": null,
+     "sum": 127.6
+    },
+    {
+     "depth": null,
+     "sum": 127.6
+    },
+    {
+     "depth": null,
+     "sum": 128.3
+    },
+    {
+     "depth": null,
+     "sum": 127.7
+    },
+    {
+     "depth": null,
+     "sum": 127.7
+    },
+    {
+     "depth": null,
+     "sum": 127.7
+    },
+    {
+     "depth": null,
+     "sum": 127.8
+    },
+    {
+     "depth": null,
+     "sum": 127.8
+    },
+    {
+     "depth": null,
+     "sum": 127.8
+    },
+    {
+     "depth": null,
+     "sum": 127.1
+    },
+    {
+     "depth": null,
+     "sum": 127.9
+    },
+    {
+     "depth": null,
+     "sum": 127.9
+    },
+    {
+     "depth": null,
+     "sum": 127.2
+    },
+    {
+     "depth": null,
+     "sum": 127.2
+    },
+    {
+     "depth": null,
+     "sum": 128.0
+    },
+    {
+     "depth": null,
+     "sum": 127.3
+    },
+    {
+     "depth": null,
+     "sum": 127.3
+    },
+    {
+     "depth": null,
+     "sum": 127.3
+    },
+    {
+     "depth": null,
+     "sum": 126.7
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 127.4
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 127.5
+    },
+    {
+     "depth": null,
+     "sum": 128.2
+    },
+    {
+     "depth": null,
+     "sum": 128.8
+    },
+    {
+     "depth": null,
+     "sum": 128.1
+    },
+    {
+     "depth": null,
+     "sum": 128.7
+    },
+    {
+     "depth": null,
+     "sum": 129.4
+    },
+    {
+     "depth": null,
+     "sum": 128.6
+    },
+    {
+     "depth": null,
+     "sum": 129.3
+    },
+    {
+     "depth": null,
+     "sum": 128.5
+    },
+    {
+     "depth": null,
+     "sum": 129.2
+    },
+    {
+     "depth": null,
+     "sum": 129.8
+    },
+    {
+     "depth": null,
+     "sum": 129.1
+    },
+    {
+     "depth": null,
+     "sum": 129.7
+    },
+    {
+     "depth": null,
+     "sum": 128.1
+    },
+    {
+     "depth": null,
+     "sum": 128.0
+    },
+    {
+     "depth": null,
+     "sum": 126.3
+    },
+    {
+     "depth": null,
+     "sum": 124.5
+    },
+    {
+     "depth": null,
+     "sum": 122.8
+    },
+    {
+     "depth": null,
+     "sum": 121.8
+    },
+    {
+     "depth": null,
+     "sum": 119.4
+    },
+    {
+     "depth": null,
+     "sum": 117.7
+    },
+    {
+     "depth": null,
+     "sum": 116.8
+    },
+    {
+     "depth": null,
+     "sum": 297.7
+    },
+    {
+     "depth": null,
+     "sum": 297.7
+    },
+    {
+     "depth": null,
+     "sum": 111.7
+    },
+    {
+     "depth": null,
+     "sum": 109.9
+    },
+    {
+     "depth": null,
+     "sum": 108.9
+    },
+    {
+     "depth": null,
+     "sum": 107.2
+    },
+    {
+     "depth": null,
+     "sum": 106.3
+    },
+    {
+     "depth": null,
+     "sum": 103.9
+    },
+    {
+     "depth": null,
+     "sum": 102.9
+    },
+    {
+     "depth": null,
+     "sum": 102.8
+    },
+    {
+     "depth": null,
+     "sum": 103.6
+    },
+    {
+     "depth": null,
+     "sum": 102.9
+    },
+    {
+     "depth": null,
+     "sum": 104.5
+    },
+    {
+     "depth": null,
+     "sum": 105.3
+    },
+    {
+     "depth": null,
+     "sum": 105.3
+    },
+    {
+     "depth": null,
+     "sum": 106.9
+    },
+    {
+     "depth": null,
+     "sum": 107.6
+    },
+    {
+     "depth": null,
+     "sum": 107.6
+    },
+    {
+     "depth": null,
+     "sum": 109.3
+    },
+    {
+     "depth": null,
+     "sum": 110.0
+    },
+    {
+     "depth": null,
+     "sum": 109.4
+    },
+    {
+     "depth": null,
+     "sum": 108.6
+    },
+    {
+     "depth": null,
+     "sum": 107.0
+    },
+    {
+     "depth": null,
+     "sum": 105.4
+    },
+    {
+     "depth": null,
+     "sum": 103.1
+    },
+    {
+     "depth": null,
+     "sum": 103.7
+    },
+    {
+     "depth": null,
+     "sum": 104.8
+    },
+    {
+     "depth": null,
+     "sum": 107.1
+    },
+    {
+     "depth": null,
+     "sum": 108.5
+    },
+    {
+     "depth": null,
+     "sum": 109.9
+    },
+    {
+     "depth": null,
+     "sum": 110.5
+    },
+    {
+     "depth": null,
+     "sum": 111.9
+    },
+    {
+     "depth": null,
+     "sum": 113.5
+    },
+    {
+     "depth": null,
+     "sum": 114.2
+    },
+    {
+     "depth": null,
+     "sum": 115.6
+    },
+    {
+     "depth": null,
+     "sum": 117.0
+    },
+    {
+     "depth": null,
+     "sum": 117.7
+    },
+    {
+     "depth": null,
+     "sum": 118.4
+    },
+    {
+     "depth": null,
+     "sum": 120.7
+    },
+    {
+     "depth": null,
+     "sum": 121.3
+    },
+    {
+     "depth": null,
+     "sum": 122.7
+    },
+    {
+     "depth": null,
+     "sum": 124.1
+    },
+    {
+     "depth": null,
+     "sum": 124.8
+    },
+    {
+     "depth": null,
+     "sum": 126.4
+    },
+    {
+     "depth": null,
+     "sum": 127.8
+    },
+    {
+     "depth": null,
+     "sum": 128.4
+    },
+    {
+     "depth": null,
+     "sum": 129.8
+    },
+    {
+     "depth": null,
+     "sum": 131.2
+    },
+    {
+     "depth": null,
+     "sum": 131.2
+    },
+    {
+     "depth": null,
+     "sum": 129.0
+    },
+    {
+     "depth": null,
+     "sum": 125.2
+    },
+    {
+     "depth": null,
+     "sum": 122.9
+    },
+    {
+     "depth": null,
+     "sum": 119.1
+    },
+    {
+     "depth": null,
+     "sum": 116.0
+    },
+    {
+     "depth": null,
+     "sum": 113.1
+    },
+    {
+     "depth": null,
+     "sum": 109.9
+    },
+    {
+     "depth": null,
+     "sum": 106.1
+    },
+    {
+     "depth": null,
+     "sum": 103.9
+    },
+    {
+     "depth": null,
+     "sum": 103.1
+    },
+    {
+     "depth": null,
+     "sum": 106.3
+    },
+    {
+     "depth": null,
+     "sum": 108.8
+    },
+    {
+     "depth": null,
+     "sum": 111.3
+    },
+    {
+     "depth": null,
+     "sum": 114.3
+    },
+    {
+     "depth": null,
+     "sum": 116.8
+    },
+    {
+     "depth": null,
+     "sum": 119.2
+    },
+    {
+     "depth": null,
+     "sum": 122.4
+    },
+    {
+     "depth": null,
+     "sum": 124.0
+    },
+    {
+     "depth": null,
+     "sum": 126.5
+    },
+    {
+     "depth": null,
+     "sum": 129.6
+    },
+    {
+     "depth": null,
+     "sum": 132.1
+    },
+    {
+     "depth": null,
+     "sum": 133.7
+    },
+    {
+     "depth": null,
+     "sum": 134.5
+    },
+    {
+     "depth": null,
+     "sum": 135.2
+    },
+    {
+     "depth": null,
+     "sum": 135.2
+    },
+    {
+     "depth": null,
+     "sum": 136.0
+    },
+    {
+     "depth": null,
+     "sum": 136.0
+    },
+    {
+     "depth": null,
+     "sum": 136.7
+    },
+    {
+     "depth": null,
+     "sum": 136.7
+    },
+    {
+     "depth": null,
+     "sum": 137.4
+    },
+    {
+     "depth": null,
+     "sum": 136.8
+    },
+    {
+     "depth": null,
+     "sum": 137.5
+    },
+    {
+     "depth": null,
+     "sum": 137.5
+    },
+    {
+     "depth": null,
+     "sum": 138.3
+    },
+    {
+     "depth": null,
+     "sum": 138.3
+    },
+    {
+     "depth": null,
+     "sum": 139.0
+    },
+    {
+     "depth": null,
+     "sum": 139.0
+    },
+    {
+     "depth": null,
+     "sum": 139.8
+    },
+    {
+     "depth": null,
+     "sum": 139.1
+    },
+    {
+     "depth": null,
+     "sum": 140.7
+    },
+    {
+     "depth": null,
+     "sum": 140.7
+    },
+    {
+     "depth": null,
+     "sum": 140.7
+    },
+    {
+     "depth": null,
+     "sum": 141.3
+    },
+    {
+     "depth": null,
+     "sum": 141.3
+    },
+    {
+     "depth": null,
+     "sum": 141.3
+    },
+    {
+     "depth": null,
+     "sum": 142.0
+    },
+    {
+     "depth": null,
+     "sum": 142.0
+    },
+    {
+     "depth": null,
+     "sum": 142.0
+    },
+    {
+     "depth": null,
+     "sum": 142.6
+    },
+    {
+     "depth": null,
+     "sum": 141.9
+    },
+    {
+     "depth": null,
+     "sum": 142.7
+    },
+    {
+     "depth": null,
+     "sum": 143.4
+    },
+    {
+     "depth": null,
+     "sum": 143.4
+    },
+    {
+     "depth": null,
+     "sum": 143.4
+    },
+    {
+     "depth": null,
+     "sum": 144.0
+    },
+    {
+     "depth": null,
+     "sum": 144.0
+    },
+    {
+     "depth": null,
+     "sum": 144.0
+    },
+    {
+     "depth": null,
+     "sum": 144.7
+    },
+    {
+     "depth": null,
+     "sum": 144.7
+    },
+    {
+     "depth": null,
+     "sum": 144.7
+    },
+    {
+     "depth": null,
+     "sum": 143.9
+    },
+    {
+     "depth": null,
+     "sum": 143.1
+    },
+    {
+     "depth": null,
+     "sum": 139.9
+    },
+    {
+     "depth": null,
+     "sum": 136.8
+    },
+    {
+     "depth": null,
+     "sum": 133.7
+    },
+    {
+     "depth": null,
+     "sum": 131.4
+    },
+    {
+     "depth": null,
+     "sum": 128.3
+    },
+    {
+     "depth": null,
+     "sum": 125.1
+    },
+    {
+     "depth": null,
+     "sum": 122.0
     }
    ]
   }
@@ -483,7 +2234,112 @@
   "primary": {
    "ok": {
     "composition": true,
-    "empty_horizons": [],
+    "empty_horizons": [
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     }
+    ],
     "flags": {
      "FLAG_AXIS_BLIND": {
       "by_column": {},
@@ -510,123 +2366,15 @@
       "structure": []
      },
      "FLAG_COLLISION": {
-      "by_column": {
-       "col01": 4,
-       "col02": 4
-      },
+      "by_column": {},
       "columns_evaluated": 2,
-      "count": 8,
+      "count": 0,
       "criterion": "span_px >= full_span_px - 1px AND all neighbour |dx| > 2px",
       "downgraded_low_priority": 0,
       "flag": "FLAG_COLLISION",
       "missing": [],
       "reason": "",
-      "rows": [
-       {
-        "column": "col01",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 38.0,
-        "neighbour_delta_px": [
-         36.0,
-         36.0
-        ],
-        "plot_type": "area",
-        "row_px": 266,
-        "span_px": 37.0,
-        "zero_step_fraction": 0.792
-       },
-       {
-        "column": "col01",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 38.0,
-        "neighbour_delta_px": [
-         36.0,
-         36.0
-        ],
-        "plot_type": "area",
-        "row_px": 359,
-        "span_px": 37.0,
-        "zero_step_fraction": 0.792
-       },
-       {
-        "column": "col01",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 38.0,
-        "neighbour_delta_px": [
-         36.0,
-         36.0
-        ],
-        "plot_type": "area",
-        "row_px": 594,
-        "span_px": 37.0,
-        "zero_step_fraction": 0.792
-       },
-       {
-        "column": "col01",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 38.0,
-        "neighbour_delta_px": [
-         33.5,
-         32.98
-        ],
-        "plot_type": "area",
-        "row_px": 743,
-        "span_px": 37.0,
-        "zero_step_fraction": 0.792
-       },
-       {
-        "column": "col02",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
-        "neighbour_delta_px": [
-         35.0,
-         36.0
-        ],
-        "plot_type": "area",
-        "row_px": 266,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.814
-       },
-       {
-        "column": "col02",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
-        "neighbour_delta_px": [
-         36.0,
-         36.0
-        ],
-        "plot_type": "area",
-        "row_px": 359,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.814
-       },
-       {
-        "column": "col02",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
-        "neighbour_delta_px": [
-         36.0,
-         36.0
-        ],
-        "plot_type": "area",
-        "row_px": 594,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.814
-       },
-       {
-        "column": "col02",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
-        "neighbour_delta_px": [
-         35.0,
-         35.0
-        ],
-        "plot_type": "area",
-        "row_px": 743,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.814
-       }
-      ],
+      "rows": [],
       "rows_omitted": 0,
       "skipped_columns": [],
       "status": "computed",
@@ -635,17 +2383,17 @@
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col01",
-        "full_span_px": 38.0,
+        "full_span_px": 134.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.792
+        "zero_step_fraction": 0.639
        },
        {
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col02",
-        "full_span_px": 37.0,
+        "full_span_px": 153.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.814
+        "zero_step_fraction": 0.565
        }
       ]
      },
@@ -677,15 +2425,71 @@
       "structure": []
      },
      "FLAG_TRUNCATED": {
-      "by_column": {},
+      "by_column": {
+       "col01": 2,
+       "col02": 2
+      },
       "columns_evaluated": 2,
-      "count": 0,
+      "count": 4,
       "criterion": "span_px >= full_span_px - 1px AND any neighbour |dx| <= 2px",
       "downgraded_low_priority": 0,
       "flag": "FLAG_TRUNCATED",
       "missing": [],
       "reason": "",
-      "rows": [],
+      "rows": [
+       {
+        "column": "col01",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 134.0,
+        "neighbour_delta_px": [
+         119.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 556,
+        "span_px": 133.0,
+        "zero_step_fraction": 0.639
+       },
+       {
+        "column": "col01",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 134.0,
+        "neighbour_delta_px": [
+         0.0,
+         118.0
+        ],
+        "plot_type": "area",
+        "row_px": 557,
+        "span_px": 133.0,
+        "zero_step_fraction": 0.639
+       },
+       {
+        "column": "col02",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 153.0,
+        "neighbour_delta_px": [
+         121.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 556,
+        "span_px": 152.0,
+        "zero_step_fraction": 0.565
+       },
+       {
+        "column": "col02",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 153.0,
+        "neighbour_delta_px": [
+         0.0,
+         122.0
+        ],
+        "plot_type": "area",
+        "row_px": 557,
+        "span_px": 152.0,
+        "zero_step_fraction": 0.565
+       }
+      ],
       "rows_omitted": 0,
       "skipped_columns": [],
       "status": "computed",
@@ -694,24 +2498,24 @@
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col01",
-        "full_span_px": 38.0,
+        "full_span_px": 134.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.792
+        "zero_step_fraction": 0.639
        },
        {
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col02",
-        "full_span_px": 37.0,
+        "full_span_px": 153.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.814
+        "zero_step_fraction": 0.565
        }
       ]
      }
     },
     "n_horizons": 636,
-    "n_horizons_empty": 0,
-    "n_horizons_with_data": 636,
+    "n_horizons_empty": 26,
+    "n_horizons_with_data": 610,
     "n_uncalibrated": 0,
     "per_column_max": [
      {
@@ -719,28 +2523,28 @@
       "declared_max": 100.0,
       "name": "col01",
       "over": false,
-      "peak": 97.4
+      "peak": 99.3
      },
      {
       "calibrated": true,
       "declared_max": 100.0,
       "name": "col02",
       "over": false,
-      "peak": 97.3
+      "peak": 99.3
      }
     ],
     "roi_id": "roi_1",
     "roi_name": "pollen",
     "shortfall": {
-     "max": 97.4,
-     "mean": 91.4,
+     "max": 98.1,
+     "mean": 63.2,
      "min": 0.0
     },
     "sum": {
-     "max": 194.7,
-     "mean": 9.5,
-     "min": 2.6,
-     "p50": 2.6
+     "max": 198.6,
+     "mean": 35.8,
+     "min": 0.0,
+     "p50": 31.6
     },
     "sum_excluded_columns": [],
     "tolerance": 2.0,
@@ -748,39 +2552,39 @@
     "violations_over": [
      {
       "depth": null,
-      "sum": 141.3
+      "sum": 119.8
      },
      {
       "depth": null,
-      "sum": 141.5
+      "sum": 119.8
      },
      {
       "depth": null,
-      "sum": 141.3
+      "sum": 119.8
      },
      {
       "depth": null,
-      "sum": 107.3
+      "sum": 119.8
      },
      {
       "depth": null,
-      "sum": 194.7
+      "sum": 119.8
      },
      {
       "depth": null,
-      "sum": 194.7
+      "sum": 119.8
      },
      {
       "depth": null,
-      "sum": 194.7
+      "sum": 118.4
      },
      {
       "depth": null,
-      "sum": 194.7
+      "sum": 198.6
      },
      {
       "depth": null,
-      "sum": 140.2
+      "sum": 198.6
      }
     ]
    }
@@ -788,7 +2592,124 @@
   "second": {
    "ok": {
     "composition": true,
-    "empty_horizons": [],
+    "empty_horizons": [
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     },
+     {
+      "depth": null,
+      "reason": "no ink read"
+     }
+    ],
     "flags": {
      "FLAG_AXIS_BLIND": {
       "by_column": {},
@@ -816,11 +2737,10 @@
      },
      "FLAG_COLLISION": {
       "by_column": {
-       "col03": 4,
-       "col04": 3
+       "col04": 1
       },
       "columns_evaluated": 2,
-      "count": 7,
+      "count": 1,
       "criterion": "span_px >= full_span_px - 1px AND all neighbour |dx| > 2px",
       "downgraded_low_priority": 0,
       "flag": "FLAG_COLLISION",
@@ -828,95 +2748,17 @@
       "reason": "",
       "rows": [
        {
-        "column": "col03",
+        "column": "col04",
         "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
+        "full_span_px": 90.0,
         "neighbour_delta_px": [
-         32.51,
-         35.0
+         89.0,
+         89.0
         ],
         "plot_type": "area",
         "row_px": 266,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.227
-       },
-       {
-        "column": "col03",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
-        "neighbour_delta_px": [
-         32.24,
-         32.89
-        ],
-        "plot_type": "area",
-        "row_px": 359,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.227
-       },
-       {
-        "column": "col03",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
-        "neighbour_delta_px": [
-         32.95,
-         32.72
-        ],
-        "plot_type": "area",
-        "row_px": 594,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.227
-       },
-       {
-        "column": "col03",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 37.0,
-        "neighbour_delta_px": [
-         35.0,
-         35.0
-        ],
-        "plot_type": "area",
-        "row_px": 743,
-        "span_px": 36.0,
-        "zero_step_fraction": 0.227
-       },
-       {
-        "column": "col04",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 38.0,
-        "neighbour_delta_px": [
-         33.64,
-         36.0
-        ],
-        "plot_type": "area",
-        "row_px": 266,
-        "span_px": 37.0,
-        "zero_step_fraction": 0.077
-       },
-       {
-        "column": "col04",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 38.0,
-        "neighbour_delta_px": [
-         34.0,
-         32.93
-        ],
-        "plot_type": "area",
-        "row_px": 594,
-        "span_px": 37.0,
-        "zero_step_fraction": 0.077
-       },
-       {
-        "column": "col04",
-        "flag": "FLAG_COLLISION",
-        "full_span_px": 38.0,
-        "neighbour_delta_px": [
-         28.68,
-         26.66
-        ],
-        "plot_type": "area",
-        "row_px": 743,
-        "span_px": 37.0,
-        "zero_step_fraction": 0.077
+        "span_px": 89.0,
+        "zero_step_fraction": 0.861
        }
       ],
       "rows_omitted": 0,
@@ -927,17 +2769,17 @@
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col03",
-        "full_span_px": 37.0,
+        "full_span_px": 115.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.227
+        "zero_step_fraction": 0.52
        },
        {
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col04",
-        "full_span_px": 38.0,
+        "full_span_px": 90.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.077
+        "zero_step_fraction": 0.861
        }
       ]
      },
@@ -969,16 +2811,670 @@
       "structure": []
      },
      "FLAG_TRUNCATED": {
-      "by_column": {},
+      "by_column": {
+       "col03": 84,
+       "col04": 7
+      },
       "columns_evaluated": 2,
-      "count": 0,
+      "count": 91,
       "criterion": "span_px >= full_span_px - 1px AND any neighbour |dx| <= 2px",
       "downgraded_low_priority": 0,
       "flag": "FLAG_TRUNCATED",
       "missing": [],
       "reason": "",
-      "rows": [],
-      "rows_omitted": 0,
+      "rows": [
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         55.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 328,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         114.0
+        ],
+        "plot_type": "area",
+        "row_px": 329,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         4.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 467,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 468,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 469,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 470,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 471,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 472,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 473,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 474,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 475,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 476,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 477,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 478,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 479,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 480,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 481,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 482,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 483,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 484,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 485,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 486,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 487,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 488,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 489,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 490,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 491,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 492,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 493,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 494,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 495,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 496,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 497,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 498,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 499,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 500,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 501,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 502,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 503,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 504,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 505,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 506,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 507,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 508,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 509,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 510,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 511,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 512,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 513,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       },
+       {
+        "column": "col03",
+        "flag": "FLAG_TRUNCATED",
+        "full_span_px": 115.0,
+        "neighbour_delta_px": [
+         0.0,
+         0.0
+        ],
+        "plot_type": "area",
+        "row_px": 514,
+        "span_px": 114.0,
+        "zero_step_fraction": 0.52
+       }
+      ],
+      "rows_omitted": 41,
       "skipped_columns": [],
       "status": "computed",
       "structure": [
@@ -986,24 +3482,24 @@
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col03",
-        "full_span_px": 37.0,
+        "full_span_px": 115.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.227
+        "zero_step_fraction": 0.52
        },
        {
         "anchor_edited": true,
         "bar_structure": false,
         "column": "col04",
-        "full_span_px": 38.0,
+        "full_span_px": 90.0,
         "plot_type": "area",
-        "zero_step_fraction": 0.077
+        "zero_step_fraction": 0.861
        }
       ]
      }
     },
     "n_horizons": 636,
-    "n_horizons_empty": 0,
-    "n_horizons_with_data": 636,
+    "n_horizons_empty": 29,
+    "n_horizons_with_data": 607,
     "n_uncalibrated": 0,
     "per_column_max": [
      {
@@ -1011,28 +3507,28 @@
       "declared_max": 100.0,
       "name": "col03",
       "over": false,
-      "peak": 97.3
+      "peak": 99.1
      },
      {
       "calibrated": true,
       "declared_max": 100.0,
       "name": "col04",
       "over": false,
-      "peak": 97.4
+      "peak": 98.9
      }
     ],
     "roi_id": "roi_2",
     "roi_name": "second",
     "shortfall": {
-     "max": 94.7,
-     "mean": 76.8,
+     "max": 95.9,
+     "mean": 31.2,
      "min": 0.0
     },
     "sum": {
-     "max": 194.7,
-     "mean": 24.0,
-     "min": 5.3,
-     "p50": 21.7
+     "max": 198.0,
+     "mean": 69.0,
+     "min": 0.0,
+     "p50": 64.8
     },
     "sum_excluded_columns": [],
     "tolerance": 2.0,
@@ -1040,39 +3536,403 @@
     "violations_over": [
      {
       "depth": null,
+      "sum": 119.8
+     },
+     {
+      "depth": null,
+      "sum": 107.3
+     },
+     {
+      "depth": null,
+      "sum": 102.2
+     },
+     {
+      "depth": null,
+      "sum": 103.8
+     },
+     {
+      "depth": null,
+      "sum": 105.1
+     },
+     {
+      "depth": null,
+      "sum": 106.3
+     },
+     {
+      "depth": null,
+      "sum": 107.3
+     },
+     {
+      "depth": null,
+      "sum": 108.2
+     },
+     {
+      "depth": null,
+      "sum": 109.4
+     },
+     {
+      "depth": null,
+      "sum": 109.3
+     },
+     {
+      "depth": null,
+      "sum": 108.5
+     },
+     {
+      "depth": null,
+      "sum": 107.7
+     },
+     {
+      "depth": null,
+      "sum": 106.7
+     },
+     {
+      "depth": null,
+      "sum": 115.7
+     },
+     {
+      "depth": null,
+      "sum": 115.7
+     },
+     {
+      "depth": null,
+      "sum": 115.7
+     },
+     {
+      "depth": null,
+      "sum": 115.7
+     },
+     {
+      "depth": null,
+      "sum": 115.7
+     },
+     {
+      "depth": null,
+      "sum": 163.6
+     },
+     {
+      "depth": null,
+      "sum": 162.5
+     },
+     {
+      "depth": null,
+      "sum": 102.1
+     },
+     {
+      "depth": null,
+      "sum": 106.5
+     },
+     {
+      "depth": null,
+      "sum": 111.0
+     },
+     {
+      "depth": null,
+      "sum": 115.4
+     },
+     {
+      "depth": null,
+      "sum": 121.0
+     },
+     {
+      "depth": null,
+      "sum": 125.4
+     },
+     {
+      "depth": null,
+      "sum": 129.8
+     },
+     {
+      "depth": null,
+      "sum": 134.3
+     },
+     {
+      "depth": null,
+      "sum": 138.7
+     },
+     {
+      "depth": null,
+      "sum": 143.2
+     },
+     {
+      "depth": null,
+      "sum": 147.6
+     },
+     {
+      "depth": null,
+      "sum": 152.1
+     },
+     {
+      "depth": null,
+      "sum": 156.5
+     },
+     {
+      "depth": null,
+      "sum": 161.0
+     },
+     {
+      "depth": null,
+      "sum": 165.4
+     },
+     {
+      "depth": null,
+      "sum": 161.0
+     },
+     {
+      "depth": null,
+      "sum": 156.5
+     },
+     {
+      "depth": null,
+      "sum": 152.1
+     },
+     {
+      "depth": null,
+      "sum": 147.6
+     },
+     {
+      "depth": null,
       "sum": 142.1
      },
      {
       "depth": null,
-      "sum": 142.6
+      "sum": 137.6
      },
      {
       "depth": null,
-      "sum": 141.9
+      "sum": 133.2
      },
      {
       "depth": null,
-      "sum": 106.1
+      "sum": 128.7
      },
      {
       "depth": null,
-      "sum": 194.7
+      "sum": 123.2
      },
      {
       "depth": null,
-      "sum": 126.5
+      "sum": 118.7
      },
      {
       "depth": null,
-      "sum": 194.7
+      "sum": 114.3
      },
      {
       "depth": null,
-      "sum": 194.7
+      "sum": 109.8
      },
      {
       "depth": null,
-      "sum": 139.2
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 104.3
+     },
+     {
+      "depth": null,
+      "sum": 106.5
+     },
+     {
+      "depth": null,
+      "sum": 107.6
+     },
+     {
+      "depth": null,
+      "sum": 109.8
+     },
+     {
+      "depth": null,
+      "sum": 111.0
+     },
+     {
+      "depth": null,
+      "sum": 113.2
+     },
+     {
+      "depth": null,
+      "sum": 114.3
+     },
+     {
+      "depth": null,
+      "sum": 116.5
+     },
+     {
+      "depth": null,
+      "sum": 117.6
+     },
+     {
+      "depth": null,
+      "sum": 118.7
+     },
+     {
+      "depth": null,
+      "sum": 121.0
+     },
+     {
+      "depth": null,
+      "sum": 122.1
+     },
+     {
+      "depth": null,
+      "sum": 124.3
+     },
+     {
+      "depth": null,
+      "sum": 125.4
+     },
+     {
+      "depth": null,
+      "sum": 127.6
+     },
+     {
+      "depth": null,
+      "sum": 128.7
+     },
+     {
+      "depth": null,
+      "sum": 131.0
+     },
+     {
+      "depth": null,
+      "sum": 132.1
+     },
+     {
+      "depth": null,
+      "sum": 133.2
+     },
+     {
+      "depth": null,
+      "sum": 131.0
+     },
+     {
+      "depth": null,
+      "sum": 127.6
+     },
+     {
+      "depth": null,
+      "sum": 125.4
+     },
+     {
+      "depth": null,
+      "sum": 122.1
+     },
+     {
+      "depth": null,
+      "sum": 119.8
+     },
+     {
+      "depth": null,
+      "sum": 116.5
+     },
+     {
+      "depth": null,
+      "sum": 114.3
+     },
+     {
+      "depth": null,
+      "sum": 111.0
+     },
+     {
+      "depth": null,
+      "sum": 108.7
+     },
+     {
+      "depth": null,
+      "sum": 105.4
+     },
+     {
+      "depth": null,
+      "sum": 103.2
+     },
+     {
+      "depth": null,
+      "sum": 198.0
+     },
+     {
+      "depth": null,
+      "sum": 198.0
      }
     ]
    }
@@ -1112,176 +3972,15 @@
      "structure": []
     },
     "FLAG_COLLISION": {
-     "by_column": {
-      "col01": 4,
-      "col02": 4,
-      "col03": 4
-     },
+     "by_column": {},
      "columns_evaluated": 3,
-     "count": 12,
+     "count": 0,
      "criterion": "span_px >= full_span_px - 1px AND all neighbour |dx| > 2px",
      "downgraded_low_priority": 0,
      "flag": "FLAG_COLLISION",
      "missing": [],
      "reason": "",
-     "rows": [
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 266,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 359,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 594,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col01",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 38.0,
-       "neighbour_delta_px": [
-        33.5,
-        32.98
-       ],
-       "plot_type": "area",
-       "row_px": 743,
-       "span_px": 37.0,
-       "zero_step_fraction": 0.792
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        35.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 266,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 359,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        36.0,
-        36.0
-       ],
-       "plot_type": "area",
-       "row_px": 594,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col02",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        35.0,
-        35.0
-       ],
-       "plot_type": "area",
-       "row_px": 743,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.814
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        32.51,
-        35.0
-       ],
-       "plot_type": "area",
-       "row_px": 266,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        32.24,
-        32.89
-       ],
-       "plot_type": "area",
-       "row_px": 359,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        32.95,
-        32.72
-       ],
-       "plot_type": "area",
-       "row_px": 594,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      },
-      {
-       "column": "col03",
-       "flag": "FLAG_COLLISION",
-       "full_span_px": 37.0,
-       "neighbour_delta_px": [
-        35.0,
-        35.0
-       ],
-       "plot_type": "area",
-       "row_px": 743,
-       "span_px": 36.0,
-       "zero_step_fraction": 0.227
-      }
-     ],
+     "rows": [],
      "rows_omitted": 0,
      "skipped_columns": [],
      "status": "computed",
@@ -1290,25 +3989,25 @@
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col01",
-       "full_span_px": 38.0,
+       "full_span_px": 134.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.792
+       "zero_step_fraction": 0.639
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col02",
-       "full_span_px": 37.0,
+       "full_span_px": 153.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.814
+       "zero_step_fraction": 0.565
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col03",
-       "full_span_px": 37.0,
+       "full_span_px": 115.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.227
+       "zero_step_fraction": 0.52
       }
      ]
     },
@@ -1344,16 +4043,671 @@
      "structure": []
     },
     "FLAG_TRUNCATED": {
-     "by_column": {},
+     "by_column": {
+      "col01": 2,
+      "col02": 2,
+      "col03": 84
+     },
      "columns_evaluated": 3,
-     "count": 0,
+     "count": 88,
      "criterion": "span_px >= full_span_px - 1px AND any neighbour |dx| <= 2px",
      "downgraded_low_priority": 0,
      "flag": "FLAG_TRUNCATED",
      "missing": [],
      "reason": "",
-     "rows": [],
-     "rows_omitted": 0,
+     "rows": [
+      {
+       "column": "col01",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 134.0,
+       "neighbour_delta_px": [
+        119.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 556,
+       "span_px": 133.0,
+       "zero_step_fraction": 0.639
+      },
+      {
+       "column": "col01",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 134.0,
+       "neighbour_delta_px": [
+        0.0,
+        118.0
+       ],
+       "plot_type": "area",
+       "row_px": 557,
+       "span_px": 133.0,
+       "zero_step_fraction": 0.639
+      },
+      {
+       "column": "col02",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 153.0,
+       "neighbour_delta_px": [
+        121.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 556,
+       "span_px": 152.0,
+       "zero_step_fraction": 0.565
+      },
+      {
+       "column": "col02",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 153.0,
+       "neighbour_delta_px": [
+        0.0,
+        122.0
+       ],
+       "plot_type": "area",
+       "row_px": 557,
+       "span_px": 152.0,
+       "zero_step_fraction": 0.565
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        55.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 328,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        114.0
+       ],
+       "plot_type": "area",
+       "row_px": 329,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        4.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 467,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 468,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 469,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 470,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 471,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 472,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 473,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 474,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 475,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 476,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 477,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 478,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 479,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 480,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 481,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 482,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 483,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 484,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 485,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 486,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 487,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 488,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 489,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 490,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 491,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 492,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 493,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 494,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 495,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 496,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 497,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 498,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 499,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 500,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 501,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 502,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 503,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 504,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 505,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 506,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 507,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 508,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 509,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      },
+      {
+       "column": "col03",
+       "flag": "FLAG_TRUNCATED",
+       "full_span_px": 115.0,
+       "neighbour_delta_px": [
+        0.0,
+        0.0
+       ],
+       "plot_type": "area",
+       "row_px": 510,
+       "span_px": 114.0,
+       "zero_step_fraction": 0.52
+      }
+     ],
+     "rows_omitted": 38,
      "skipped_columns": [],
      "status": "computed",
      "structure": [
@@ -1361,25 +4715,25 @@
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col01",
-       "full_span_px": 38.0,
+       "full_span_px": 134.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.792
+       "zero_step_fraction": 0.639
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col02",
-       "full_span_px": 37.0,
+       "full_span_px": 153.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.814
+       "zero_step_fraction": 0.565
       },
       {
        "anchor_edited": true,
        "bar_structure": false,
        "column": "col03",
-       "full_span_px": 37.0,
+       "full_span_px": 115.0,
        "plot_type": "area",
-       "zero_step_fraction": 0.227
+       "zero_step_fraction": 0.52
       }
      ]
     }
@@ -1394,40 +4748,53 @@
      "declared_max": 100.0,
      "name": "col01",
      "over": false,
-     "peak": 2.6
+     "peak": 40.4
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col02",
      "over": false,
-     "peak": 0.0
+     "peak": 35.4
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col03",
      "over": false,
-     "peak": 11.0
+     "peak": 99.1
     }
    ],
    "roi_id": "roi_1",
    "roi_name": "pollen",
    "shortfall": {
-    "max": 94.7,
-    "mean": 89.2,
-    "min": 86.3
+    "max": 0.0,
+    "mean": 0.0,
+    "min": 0.0
    },
    "sum": {
-    "max": 13.7,
-    "mean": 10.8,
-    "min": 5.3,
-    "p50": 13.5
+    "max": 128.3,
+    "mean": 118.3,
+    "min": 103.7,
+    "p50": 122.7
    },
    "sum_excluded_columns": [],
    "tolerance": 2.0,
    "uncalibrated_columns": [],
-   "violations_over": []
+   "violations_over": [
+    {
+     "depth": 10.0,
+     "sum": 122.7
+    },
+    {
+     "depth": 150.0,
+     "sum": 128.3
+    },
+    {
+     "depth": 210.0,
+     "sum": 103.7
+    }
+   ]
   }
  },
  "unknown_roi": {

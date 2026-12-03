@@ -23,6 +23,7 @@ export interface ToolbarCallbacks {
   onLoadSample: (sampleKey: string) => void;
   onChangeImageMode: (mode: ImageDisplayMode) => void;
   onToggleBinaryOverlay: () => void;
+  onChangeBinaryThreshold?: (threshold: number | null) => void;
   onToggleCleanupFill?: () => void;
   onToggleTicks?: () => void;
   onToggleSamples?: () => void;
@@ -52,6 +53,7 @@ export class Toolbar {
   private currentScaleText: string = '100%';
   private currentImageMode: ImageDisplayMode = 'normal';
   private isBinaryOverlayActive: boolean = false;
+  private binaryThreshold: number = 157;
   private isCleanupFillActive: boolean = true;
   private isTicksActive: boolean = true;
   private isSamplesActive: boolean = true;
@@ -168,10 +170,23 @@ export class Toolbar {
       }
     }
 
+    const threshCtrl = this.element.querySelector('#binary-threshold-ctrl') as HTMLElement | null;
+    if (threshCtrl) {
+      threshCtrl.style.display = binaryOverlay || mode === 'binary' ? 'inline-flex' : 'none';
+    }
+
     const modeSelect = this.element.querySelector('#select-image-mode') as HTMLSelectElement;
     if (modeSelect) {
       modeSelect.value = mode;
     }
+  }
+
+  public setBinaryThreshold(val: number): void {
+    this.binaryThreshold = Math.max(0, Math.min(255, Math.round(val)));
+    const inp = this.element.querySelector('#inp-binary-threshold') as HTMLInputElement | null;
+    const lbl = this.element.querySelector('#lbl-binary-threshold') as HTMLElement | null;
+    if (inp) inp.value = String(this.binaryThreshold);
+    if (lbl) lbl.textContent = String(this.binaryThreshold);
   }
 
   public updateHistoryState(): void {
@@ -262,14 +277,22 @@ export class Toolbar {
 
           <select id="select-sample-diagram" class="sample-select" title="${t('toolbar.sampleTitle')}">
             <option value="" disabled selected>${t('toolbar.sample')}</option>
-            <option value="hoya">Hoya</option>
-            <!--
-              曾有 value="verification"（验证图谱）：它的图片是 scripts/verify_real_pollen_edit.py
-              的产物、且被 .gitignore 的 verification_*.png 规则排除，任何全新克隆都拿不到 →
-              选中必定 -32004 失败。后端 core.loadImage 仍保留该 key，只是不再作为菜单项暴露。
-              新增选项前请确认图片真的随仓库分发：step1-load.spec.ts 会把每个可选项逐个载入。
-            -->
-            <option value="beginner">沉积图谱</option>
+            <optgroup label="完整工程 Demo（含年代模型）">
+              <option value="demo:allen1999">Allen 1999 Monticchio 完整工程</option>
+              <option value="demo:rlgh3">RLGH3 花粉示例工程</option>
+            </optgroup>
+            <optgroup label="空白示例图谱">
+              <option value="hoya">Hoya</option>
+              <!--
+                曾有 value="verification"（验证图谱）：它的图片是 scripts/verify_real_pollen_edit.py
+                的产物、且被 .gitignore 的 verification_*.png 规则排除，任何全新克隆都拿不到 →
+                选中必定 -32004 失败。后端 core.loadImage 仍保留该 key，只是不再作为菜单项暴露。
+                新增选项前请确认图片真的随仓库分发：step1-load.spec.ts 会把每个可选项逐个载入。
+              -->
+              <option value="beginner">入门图谱</option>
+              <option value="allen1999">Allen 1999 Monticchio 原图</option>
+              <option value="rlgh3">RLGH3 花粉图谱</option>
+            </optgroup>
           </select>
 
           <button id="btn-reset-all" class="ui-btn ui-btn--quiet ui-btn--sm reset-all-btn" title="${t('toolbar.resetTitle')}">
@@ -346,6 +369,11 @@ export class Toolbar {
             </svg>
             <span>${t('toolbar.binary')}</span>
           </button>
+          <span id="binary-threshold-ctrl" style="display: ${this.isBinaryOverlayActive ? 'inline-flex' : 'none'}; align-items: center; gap: 4px; padding: 0 4px;">
+            <input id="inp-binary-threshold" type="range" min="40" max="245" step="1" value="${this.binaryThreshold}" title="调整全局二值化前景阈值 (0–255)" style="width: 70px; height: 14px; accent-color: var(--accent-blue); cursor: pointer;" />
+            <span id="lbl-binary-threshold" style="font-size: 10px; font-family: var(--font-mono); color: var(--text-secondary); min-width: 22px; text-align: right;">${this.binaryThreshold}</span>
+            <button id="btn-binary-threshold-auto" class="ui-btn ui-btn--quiet ui-btn--xs" title="恢复自动 Otsu 阈值" style="padding: 1px 5px; font-size: 10px;">自动</button>
+          </span>
           <button id="btn-toggle-cleanup-fill" class="ui-btn ui-btn--quiet ui-btn--xs ${this.isCleanupFillActive ? 'active' : ''}" title="${t('toolbar.cleanupFillTitle')}" style="padding: 3px 6px; font-size: 10.5px; display: ${this.currentWorkflowStep === 5 ? 'inline-flex' : 'none'};">
             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="4" y="5" width="16" height="14" rx="2" fill="currentColor" fill-opacity="0.25"/>
@@ -546,6 +574,22 @@ export class Toolbar {
     const binaryBtn = this.element.querySelector('#btn-toggle-binary');
     binaryBtn?.addEventListener('click', () => {
       this.callbacks.onToggleBinaryOverlay();
+    });
+
+    const threshInp = this.element.querySelector('#inp-binary-threshold') as HTMLInputElement | null;
+    const threshLbl = this.element.querySelector('#lbl-binary-threshold') as HTMLElement | null;
+    let threshTimer: ReturnType<typeof setTimeout> | null = null;
+    threshInp?.addEventListener('input', () => {
+      const val = Number(threshInp.value);
+      this.binaryThreshold = val;
+      if (threshLbl) threshLbl.textContent = String(val);
+      if (threshTimer) clearTimeout(threshTimer);
+      threshTimer = setTimeout(() => {
+        this.callbacks.onChangeBinaryThreshold?.(val);
+      }, 120);
+    });
+    this.element.querySelector('#btn-binary-threshold-auto')?.addEventListener('click', () => {
+      this.callbacks.onChangeBinaryThreshold?.(null);
     });
 
     // 步骤 5 干扰线检测块填充开关

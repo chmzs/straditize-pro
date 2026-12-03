@@ -168,7 +168,7 @@ def strat_plot_script_lines(
         "    lbl_expr <- as.expression(lapply(lbl_wrap, function(x) bquote(italic(.(x)))))"
     )
     lines.append("    names(lbl_expr) <- lbl_raw")
-    style_args = ", col.poly = 'darkgreen', srt.xlabel = 45, cex.xlabel = 0.7"
+    style_args = ", col.poly = 'darkgreen', col.bar = 'black', col.line = 'black', lwd.bar = 1.5, lwd.line = 1.5, srt.xlabel = 45, cex.xlabel = 0.7"
     pt_map = {str(k): str(v).lower() for k, v in (plot_types or {}).items() if v}
     has_custom_plot_type = any(pt_map.get(c, "area") != "area" for c in (pct + fixed))
 

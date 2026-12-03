@@ -23,7 +23,7 @@
 import { expect, test } from './fixtures';
 import { openApp, resetBaseline, rpc } from './helpers';
 
-const FIG3 = 'tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg';
+const FIG3 = 'straditize_core/assets/tutorials/rlgh3-pollen.png';
 
 interface Recon {
   matched?: boolean;

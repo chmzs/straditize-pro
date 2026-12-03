@@ -512,6 +512,16 @@ class CleanupMixin:
                             down_ink = np.any(raw_ink[r1 : y_down + 1, max(0, x - 1) : min(w, x + 2)])
                             if up_ink and down_ink:
                                 mask[y, x] = False
+            elif cand.get("axis") == "v":
+                # 竖向干扰线同样只清除空白区/孤立线段，不切开实心填充区内部的横向连通性
+                x_left = max(0, c0 - 2)
+                x_right = min(w, c1 + 2)
+                if c0 > x_left and x_right > c1:
+                    left_has = raw_ink[r0:r1, x_left:c0].any(axis=1)
+                    right_has = raw_ink[r0:r1, c1:x_right].any(axis=1)
+                    keep_rows = left_has & right_has
+                    if np.any(keep_rows):
+                        mask[r0:r1, c0:c1][keep_rows] = False
         return mask
 
     def _exclusion_mask(self, shape: tuple[int, int], roi_id: str) -> np.ndarray:

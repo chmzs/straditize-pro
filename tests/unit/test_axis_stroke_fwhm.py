@@ -28,7 +28,7 @@ import pytest
 
 from straditize_core.columns import measure_axis_stroke
 
-REAL_PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+REAL_PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 S1_IMAGE = ".recon_20261117/image/original.png"
 
 
@@ -143,14 +143,14 @@ class TestFig3RealPlate:
                 y1=float(session.height),
             )
         _, _, _, _, gray, _mask, bounds = session._prepare_detection_masks(
-            330, 1330, 233, 869
+            330, 1330, 340, 1456
         )
         widths = measure_axis_stroke(gray, [int(s) for s, _ in bounds])
         return widths, [(int(s), int(e)) for s, e in bounds]
 
     def test_every_column_measures_one_or_two(self) -> None:
         widths, bounds = self._widths()
-        assert len(widths) == 16, f"fig3 应检出 16 列，实得 {len(widths)}"
+        assert len(widths) == 8, f"rlgh3 [330,1330] 应检出 8 列，实得 {len(widths)}"
         assert set(widths) <= {1, 2}, (
             f"fig3 的轴线是 1px 核心 + 1px 抗锯齿，轴宽只允许 1~2；实得 {widths}"
         )

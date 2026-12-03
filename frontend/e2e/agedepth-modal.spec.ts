@@ -3,7 +3,7 @@
  *
  * 验证链条：
  * 1. 点击顶栏 #btn-age-depth-modal 打开年代-深度模型弹窗；
- * 2. 点击 #ad-btn-center-bacon 载入内置 Bacon 年代图谱（触发 agedepth.loadModelDiagram + /image/agedepth 真图像加载）；
+ * 2. 通过 #ad-select-sample 载入内置 Bacon 年代图谱（触发 agedepth.loadModelDiagram + /image/agedepth 真图像加载）；
  * 3. 验证 4 个标定点自动就位、#ad-calib-values 标定值面板可见（3000 -> 0 cal BP, 0 -> 150 cm）；
  * 4. 点击 #ad-btn-extract 执行真实逐行年代曲线与 95% 置信包络提取（agedepth.extractAndInspect），
  * 断言 #ad-status-msg 显示 "识别成功"、预览表格 #ad-mapping-tbody 渲染出层位年代与沉积速率；
@@ -68,7 +68,7 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     await expect(dialog).toBeVisible();
 
     // 2. 点击【Hoya Bacon 范例】载入真实年代图谱
-    await dialog.locator('#ad-btn-center-bacon').click();
+    await dialog.locator('#ad-select-sample').selectOption('bacon');
 
     // 等待 /image/agedepth 图像加载完成并种子化 4 个标定点
     await expect(dialog.locator('#ad-current-source-label')).toHaveText('范例: BACON', {
@@ -134,7 +134,7 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     await expect(dialog).toBeVisible();
 
     // 1. 点击【Bchron 阶梯范例】载入第二张内置年代图谱
-    await dialog.locator('#ad-btn-center-bchron').click();
+    await dialog.locator('#ad-select-sample').selectOption('bchron');
     await expect(dialog.locator('#ad-current-source-label')).toHaveText('范例: BCHRON', {
       timeout: 10_000,
     });
@@ -207,7 +207,7 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     const dialog = page.locator('.agedepth-dialog');
     await expect(dialog).toBeVisible();
 
-    await dialog.locator('#ad-btn-center-bacon').click();
+    await dialog.locator('#ad-select-sample').selectOption('bacon');
     await expect(dialog.locator('#ad-current-source-label')).toHaveText('范例: BACON', {
       timeout: 10_000,
     });
@@ -265,7 +265,7 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     const dialog = page.locator('.agedepth-dialog');
     await expect(dialog).toBeVisible();
 
-    await dialog.locator('#ad-btn-center-bacon').click();
+    await dialog.locator('#ad-select-sample').selectOption('bacon');
     await expect(dialog.locator('#ad-current-source-label')).toHaveText('范例: BACON', {
       timeout: 10_000,
     });
@@ -453,7 +453,7 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     await expect(dialog).toBeVisible();
 
     // 载入 Bacon 图谱
-    await dialog.locator('#ad-btn-center-bacon').click();
+    await dialog.locator('#ad-select-sample').selectOption('bacon');
     await expect(dialog.locator('#ad-calib-values')).toBeVisible();
 
     // 运行识别提取控制点

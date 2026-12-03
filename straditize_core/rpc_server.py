@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 import os
+from pathlib import Path
 import secrets
 import sys
 import threading
@@ -196,11 +197,41 @@ class StraditizeRpcHttpRequestHandler(BaseHTTPRequestHandler):
         if raw_path in ("/events", "/sse"):
             self.endpoint_handler.handle_sse_get()
             return
+        if raw_path.startswith("/api/demo-projects/"):
+            self._handle_demo_project_get(raw_path)
+            return
         if self.image_handler.handle_image_get(raw_path):
             return
         if self.static_handler.handle_component_asset(raw_path):
             return
         self.static_handler.handle_static_file(raw_path)
+
+    def _handle_demo_project_get(self, raw_path: str) -> None:
+        """Serve bundled demo .tar project archives via an explicit allowlist."""
+        filename = raw_path.removeprefix("/api/demo-projects/")
+        allowed = {"allen1999_monticchio.tar", "rlgh3_pollen.tar"}
+        if filename not in allowed:
+            self.send_response(404)
+            self._send_cors_headers()
+            self.end_headers()
+            self.wfile.write(b"Not Found")
+            return
+        tar_path = (
+            Path(__file__).resolve().parent / "assets" / "demo_projects" / filename
+        )
+        if not tar_path.is_file():
+            self.send_response(404)
+            self._send_cors_headers()
+            self.end_headers()
+            self.wfile.write(b"Demo project missing")
+            return
+        data = tar_path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-tar")
+        self.send_header("Content-Length", str(len(data)))
+        self._send_cors_headers()
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self) -> None:
         if not self._guard_request():

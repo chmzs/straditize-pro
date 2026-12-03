@@ -745,9 +745,15 @@ export class AgeDepthModal {
     modal.querySelector('#ad-btn-exclude-add')?.addEventListener('click', () => this.canvasComp?.toggleExcludeArmed());
     modal.querySelector('#ad-btn-exclude-clear')?.addEventListener('click', () => this.canvasComp?.clearExcludeBoxes());
 
-    // 载入范例
-    modal.querySelector('#ad-btn-center-bacon')?.addEventListener('click', () => this.controller?.loadSampleImage('bacon'));
-    modal.querySelector('#ad-btn-center-bchron')?.addEventListener('click', () => this.controller?.loadSampleImage('bchron'));
+    // 载入范例下拉
+    const adSampleSelect = modal.querySelector('#ad-select-sample') as HTMLSelectElement | null;
+    adSampleSelect?.addEventListener('change', () => {
+      const key = adSampleSelect.value;
+      if (key) {
+        this.controller?.loadSampleImage(key);
+        adSampleSelect.value = '';
+      }
+    });
 
     // 本地文件上传：唯一入口是画布中央的 #ad-btn-center-browse。
     // 右侧控制栏原有一个「上传本地图谱」按钮指向同一个 input，与它完全重复，已随该块删除；

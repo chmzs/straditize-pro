@@ -103,6 +103,7 @@ export class FileLoaderService {
 
         let newDiagramData: DiagramData;
         try {
+          await this.resetProjectBeforeImageLoad();
           newDiagramData = await this.rpcClient.loadCustomImage(
             dataUrl,
             0,
@@ -128,6 +129,7 @@ export class FileLoaderService {
         let newDiagramData: DiagramData;
         try {
           // Chromium 无法原生解码 TIFF；直接交由后端 Pillow 解码并返回 PNG dataURL。
+          await this.resetProjectBeforeImageLoad();
           newDiagramData = await this.rpcClient.loadCustomImage(dataUrl, 0, 0, file.name);
         } catch (err) {
           this.callbacks.reportBackendFailure('图谱载入', err);
@@ -191,6 +193,7 @@ export class FileLoaderService {
         // 调用 RPC 客户端：图像必须由后端真正载入成功，失败即中止
         let newDiagramData: DiagramData;
         try {
+          await this.resetProjectBeforeImageLoad();
           newDiagramData = await this.rpcClient.loadCustomImage(dataUrl, w, h, file.name);
         } catch (err) {
           this.callbacks.reportBackendFailure('图谱载入', err);
@@ -210,6 +213,10 @@ export class FileLoaderService {
       img.src = dataUrl;
     };
     reader.readAsDataURL(file);
+  }
+
+  private async resetProjectBeforeImageLoad(): Promise<void> {
+    await this.rpcClient.call('project.new', {});
   }
 
   private applyLoadedDiagram(
@@ -331,9 +338,35 @@ export class FileLoaderService {
   }
 
   public async handleLoadSample(sampleKey: string): Promise<void> {
+    if (sampleKey.startsWith('demo:')) {
+      const demoFiles: Record<string, string> = {
+        'demo:allen1999': 'allen1999_monticchio.tar',
+        'demo:rlgh3': 'rlgh3_pollen.tar',
+      };
+      const filename = demoFiles[sampleKey];
+      if (!filename) {
+        this.callbacks.reportBackendFailure('内置工程 Demo 载入', new Error(`未知 Demo: ${sampleKey}`));
+        return;
+      }
+      this.callbacks.setHudNotice(`正在载入完整工程 Demo: ${filename}...`, 5000);
+      try {
+        const res = await fetch(`/api/demo-projects/${filename}`);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} ${res.statusText}`);
+        }
+        const blob = await res.blob();
+        const file = new File([blob], filename, { type: 'application/x-tar' });
+        this.callbacks.openProjectFile(file);
+      } catch (err) {
+        this.callbacks.reportBackendFailure('内置工程 Demo 载入', err);
+      }
+      return;
+    }
+
     this.callbacks.setHudNotice(`正在切换内置范例图谱: ${sampleKey}...`, 5000);
     let newDiagramData: DiagramData;
     try {
+      await this.resetProjectBeforeImageLoad();
       newDiagramData = await this.rpcClient.loadSampleDiagram(sampleKey);
     } catch (err) {
       this.callbacks.reportBackendFailure('内置范例载入', err);
@@ -362,7 +395,9 @@ export class FileLoaderService {
     const nameMap: Record<string, string> = {
       hoya: 'Hoya del Castillo 花粉剖面',
       verification: '标定验证地质图谱',
-      beginner: '初学者沉积图谱',
+      beginner: '入门图谱',
+      allen1999: 'Lago Grande di Monticchio 花粉剖面 (Allen 1999)',
+      rlgh3: 'RLGH3 花粉剖面',
     };
     this.callbacks.setHudNotice(
       `已载入范例：${nameMap[sampleKey] || sampleKey}，视图已居中重置。`,

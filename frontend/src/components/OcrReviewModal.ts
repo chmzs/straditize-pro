@@ -345,7 +345,16 @@ export class OcrReviewModal {
             assigned,
           });
         }
+        const suggestedAssigned = ((res.data as any).reconciliation?.suggested_assigned || {}) as Record<string, string>;
+        const colById = new Map((this.diagramData.columns || []).map((c) => [c.id, c]));
         ocrResult.labels.forEach((l) => {
+          if (!l.associated_column_id && suggestedAssigned[l.id]) {
+            const col = colById.get(suggestedAssigned[l.id]);
+            if (col) {
+              l.associated_column_id = col.id;
+              l.associated_column_name = col.name;
+            }
+          }
           l.accepted = l.status !== 'unrecognized';
           l.user_override_name = l.suggested_name;
         });

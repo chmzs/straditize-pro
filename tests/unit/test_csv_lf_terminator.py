@@ -34,7 +34,7 @@ from pathlib import Path
 
 from straditize_core.session import StraditizeSession
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 CORE = Path(__file__).resolve().parent.parent.parent / "straditize_core"
 
 

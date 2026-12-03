@@ -955,9 +955,9 @@
     "size": 107
    },
    {
-    "digest": "a33a9ecc9463",
+    "digest": "020bead7ba90",
     "name": "plot_strat.R",
-    "size": 1933
+    "size": 2143
    },
    {
     "digest": "d94abab5fcb6",
@@ -978,10 +978,10 @@
  "tar_real_csv": {
   "data_csv_first_row_nonzero": true,
   "data_csv_head": [
-   "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-   "0.0,7.1053,6.8421,6.9217,7.1053,6.8499,13.6665,6.8772,6.9763,7.1053,52.889,46.3251,6.9671,13.6863,7.1053,10.2724,13.1579"
+   "depth,col01,col02,col03,col04,col05,col06,col07,col08",
+   "0.0,11.3906,10.942,8.6626,0.0,14.5499,0.0,15.2367,14.2932"
   ],
-  "data_csv_size": 73903,
+  "data_csv_size": 39193,
   "members": [
    "manifest.json",
    "stradpro.json",
@@ -1003,8 +1003,8 @@
  },
  "tar_uncalibrated_refusal": {
   "csv_head": [
-   "depth,col01,col02,col03,col04,col05,col06,col07,col08,col09,col10,col11,col12,col13,col14,col15,col16",
-   "0.0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00"
+   "depth,col01,col02,col03,col04,col05,col06,col07,col08",
+   "0.0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00"
   ],
   "manifest_field": {
    "notice": "data.csv.PLACEHOLDER.md",

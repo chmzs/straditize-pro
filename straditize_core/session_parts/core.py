@@ -181,6 +181,8 @@ def _resolve_sample_image(sample_key: str) -> str:
         "hoya": tutorial_dir / "hoya-del-castillo.png",
         "verification": repo_root / "verification_real_pollen_edit.png",
         "beginner": tutorial_dir / "beginner-tutorial.png",
+        "allen1999": tutorial_dir / "allen1999-monticchio.jpg",
+        "rlgh3": tutorial_dir / "rlgh3-pollen.png",
     }
     cand = sample_candidates.get(sample_key.lower())
     if cand is None:
@@ -980,6 +982,7 @@ class CoreMixin:
         mode: str = "otsu",
         extraction_mode: str | None = None,
         column_edges: list[int] | None = None,
+        return_overlay: bool = False,
     ) -> dict[str, Any]:
         """Segments the foreground (curves/bars) from diagram background.
 
@@ -1038,6 +1041,12 @@ class CoreMixin:
             result["shadow_pixels"] = int(self.shadow_mask.sum())
             result["solid_pixels"] = fg_pixels
             result["layers"] = self.solid_layers
+        if return_overlay:
+            from ..image import mask_overlay_data_url
+
+            result["overlay_png"] = mask_overlay_data_url(
+                mask, getattr(self, "shadow_mask", None)
+            )
         return result
 
     # ---- extract_foreground 的分段实现 ----
@@ -1856,6 +1865,32 @@ class CoreMixin:
             mask = mask & ~self.grid_line_mask
         return mask & self._roi_mask(roi_id=roi_id)
 
+    def _extraction_mask_for_column(
+        self, col: dict[str, Any], roi_id: str | None = None
+    ) -> np.ndarray | None:
+        """Returns the extraction mask for one column, honoring group-level threshold override."""
+        base_mask = self._extraction_mask(roi_id=roi_id)
+        if base_mask is None:
+            return None
+        from .digitize import _resolve_column_group
+
+        group = _resolve_column_group(self, col)
+        group_thresh = group.get("threshold") if isinstance(group, dict) else None
+        if group_thresh is None or getattr(self, "image", None) is None:
+            return base_mask
+
+        ext_mode = getattr(self, "extraction_mode", None) or "standard"
+        edges = getattr(self, "foreground_column_edges", None)
+        if edges is None:
+            edges = self._column_band_edges()
+        gray = np.array(self.image.convert("L"))
+        custom_mask = self._build_foreground_mask(
+            gray, float(group_thresh), ext_mode, edges
+        )
+        if getattr(self, "grid_line_mask", None) is not None:
+            custom_mask = custom_mask & ~self.grid_line_mask
+        return custom_mask & self._roi_mask(roi_id=roi_id)
+
     def column_add(self, column: dict[str, Any]) -> dict[str, Any]:
         """Adds a column definition to the project."""
         self._record_history("Add column")
@@ -1995,7 +2030,16 @@ class CoreMixin:
         if 0 <= target_idx < len(self.columns):
             for idx, c in enumerate(self.columns):
                 c.setdefault("col_index", idx)
-            self.columns.pop(target_idx)
+            removed = self.columns.pop(target_idx)
+            if target_idx > 0:
+                prev_col = self.columns[target_idx - 1]
+                if prev_col.get("roi_id") == removed.get("roi_id"):
+                    prev_end = float(prev_col.get("endX", prev_col.get("end", 0)))
+                    rem_start = float(removed.get("startX", removed.get("start", 0)))
+                    rem_end = float(removed.get("endX", removed.get("end", 0)))
+                    if abs(prev_end - rem_start) <= 2.0 and rem_end > prev_end:
+                        prev_col["endX"] = rem_end
+                        prev_col["end"] = rem_end
             if hasattr(self, "taxa_names") and 0 <= target_idx < len(self.taxa_names):
                 self.taxa_names.pop(target_idx)
             self._reindex_columns(sync_taxa_names=False)

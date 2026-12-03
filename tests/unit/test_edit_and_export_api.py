@@ -149,6 +149,7 @@ class TestColumnEditAcceptsIndexOrId(unittest.TestCase):
         s.column_remove(1)
 
         self.assertEqual([c["name"] for c in s.columns], ["Pinus", "Quercus"])
+        self.assertEqual(s.columns[0]["endX"], 300.0)
         self.assertEqual([c["col_index"] for c in s.columns], [0, 1])
         self.assertEqual(s.taxa_names, ["Pinus", "Quercus"])
         self.assertEqual(set(s.column_points.keys()), {0, 1})

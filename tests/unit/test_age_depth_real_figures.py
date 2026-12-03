@@ -5,7 +5,7 @@ The synthetic figures in ``test_age_depth_extraction_quality`` verify the extrac
 controlled geometry. These tests run against the two renderings that ship with the app,
 because both exposed failures that synthetic geometry did not:
 
-* ``bacon_szek.png`` carries an inline ``szek`` title near the top-left. A
+* ``szek-bacon.png`` carries an inline ``szek`` title near the top-left. A
   darkness-only bootstrap locked onto that text and dragged a spurious horizontal
   segment across the panel, truncating the shallow end of the curve at ~471 cal BP
   instead of ~0.
@@ -32,7 +32,7 @@ FIGURE_DIR = REPO_ROOT / "straditize_core" / "assets" / "age_models"
 
 
 def _bacon_calibrator() -> AgeDepthAxisCalibrator:
-    """Calibration read off the bacon_szek.png tick marks (measured programmatically)."""
+    """Calibration read off the szek-bacon.png tick marks (measured programmatically)."""
     return AgeDepthAxisCalibrator(
         depth_px=[32.0, 668.0],
         depth_vals=[0.0, 150.0],
@@ -54,7 +54,7 @@ def _bchron_calibrator() -> AgeDepthAxisCalibrator:
 class TestRealFigureExtraction(unittest.TestCase):
     def test_bacon_sample_full_curve_span(self):
         """The trace must reach both ends of the drawn curve, not just the tick range."""
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         model = extract_age_depth_model(
             img,
             _bacon_calibrator(),
@@ -86,7 +86,7 @@ class TestRealFigureExtraction(unittest.TestCase):
 
     def test_bacon_sample_monotonic_and_bounded_envelope(self):
         """Ages increase downcore and the envelope stays a band, not the whole panel."""
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         model = extract_age_depth_model(
             img, _bacon_calibrator(), depth_range=(0.0, 160.0)
         )
@@ -108,7 +108,7 @@ class TestRealFigureExtraction(unittest.TestCase):
 
     def test_bchron_stepped_reversed_age_axis(self):
         """The age axis runs young -> old (left -> right); direction must be respected."""
-        img = Image.open(FIGURE_DIR / "bchron_stepped.png").convert("RGB")
+        img = Image.open(FIGURE_DIR.parents[2] / "tests" / "data" / "figures" / "age_models" / "bchron_stepped.png").convert("RGB")
         model = extract_age_depth_model(
             img, _bchron_calibrator(), depth_range=(0.0, 180.0)
         )
@@ -122,7 +122,7 @@ class TestRealFigureExtraction(unittest.TestCase):
 
     def test_bchron_stepped_step_geometry_preserved(self):
         """The stepped profile must survive: the trace cannot be smoothed into a ramp."""
-        img = Image.open(FIGURE_DIR / "bchron_stepped.png").convert("RGB")
+        img = Image.open(FIGURE_DIR.parents[2] / "tests" / "data" / "figures" / "age_models" / "bchron_stepped.png").convert("RGB")
         model = extract_age_depth_model(
             img, _bchron_calibrator(), depth_range=(0.0, 180.0)
         )
@@ -146,7 +146,7 @@ class TestAgeDirectionConvention(unittest.TestCase):
     """
 
     def _bacon_image(self):
-        return Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        return Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
 
     def test_bp_and_ad_conventions_both_recover_the_curve(self):
         img = self._bacon_image()
@@ -210,7 +210,7 @@ class TestAgeDirectionConvention(unittest.TestCase):
 
 class TestSedimentationRate(unittest.TestCase):
     def test_two_rate_conventions_are_reciprocal(self):
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[32.0, 668.0],
             depth_vals=[0.0, 150.0],
@@ -256,7 +256,7 @@ class TestSedimentationRate(unittest.TestCase):
         when the honest answer is that the rate cannot be stated there. This is the project's
         no-substitute-data invariant applied to a reciprocal.
         """
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[100.0, 865.0],
             depth_vals=[0.0, 150.0],
@@ -305,7 +305,7 @@ class TestSedimentationRate(unittest.TestCase):
 
     def test_interval_rates_are_reciprocal_too(self):
         """The interval arrays share the serialisation path, so they share the hazard."""
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[100.0, 865.0],
             depth_vals=[0.0, 150.0],
@@ -347,7 +347,7 @@ class TestSedimentationRate(unittest.TestCase):
 
     def test_legacy_key_preserved(self):
         """The old sed_rate_yr_per_cm key must keep its original meaning."""
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[32.0, 668.0],
             depth_vals=[0.0, 150.0],
@@ -363,7 +363,7 @@ class TestSedimentationRate(unittest.TestCase):
         self.assertEqual(pred["sed_rate_yr_per_cm"], pred["acc_rate_yr_per_depth"])
 
     def test_interval_rate_reported(self):
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[32.0, 668.0],
             depth_vals=[0.0, 150.0],
@@ -388,7 +388,7 @@ class TestSedimentationRate(unittest.TestCase):
 
     def test_ensemble_supplies_rate_uncertainty(self):
         """Rate uncertainty comes from the ensemble, so it must widen the point estimate."""
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[32.0, 668.0],
             depth_vals=[0.0, 150.0],
@@ -429,7 +429,7 @@ class TestAgeDepthExportColumns(unittest.TestCase):
     """Rate columns must be opt-in and must carry their unit into the dataset."""
 
     def _pred(self):
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[32.0, 668.0],
             depth_vals=[0.0, 150.0],
@@ -476,13 +476,13 @@ class TestAgeDepthExportColumns(unittest.TestCase):
         The extracted ages carry whatever magnitude the user calibrated against, but
         ``age_unit`` is a label supplied at extraction time and reads "cal BP" for both a
         0..9000 axis and a 0..9 one. Inverting the ka/cm slope therefore produced a number
-        1000x too large under a "cm per year" heading. Measured on bacon_lithology.jpg before
+        1000x too large under a "cm per year" heading. Measured on lithology-bacon.jpg before
         the fix: the exported sed_rate column read 960.5 where the truth was 0.96.
 
         The check is a magnitude test, not an exact-value test: the point is that the column
         lands in cm/yr, and the whole-core mean is the independent reference.
         """
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         # Age values 0..9, i.e. a kiloyear axis.
         cal = AgeDepthAxisCalibrator(
             depth_px=[100.0, 865.0],
@@ -572,8 +572,8 @@ class TestUploadedFigureReachesBackend(unittest.TestCase):
 
     Regression: ``handleCustomImageFile`` used to set only the local canvas image. The
     calibration points then came from the user's figure while the pixels came from whatever
-    the backend still held. Measured with bacon_lithology.jpg (761x998) against a stale
-    bacon_szek.png (850x811) it surfaced only because the age-direction guard refused the
+    the backend still held. Measured with lithology-bacon.jpg (761x998) against a stale
+    szek-bacon.png (850x811) it surfaced only because the age-direction guard refused the
     mismatch; two similar figures would have produced a chronology for the wrong diagram.
     """
 
@@ -588,7 +588,7 @@ class TestUploadedFigureReachesBackend(unittest.TestCase):
             (session.age_depth_image.width, session.age_depth_image.height), (850, 811)
         )
 
-        raw = (FIGURE_DIR / "bacon_lithology.jpg").read_bytes()
+        raw = (FIGURE_DIR / "lithology-bacon.jpg").read_bytes()
         payload = "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
         res = session.load_age_depth_diagram(base64_data=payload)
         self.assertEqual(res["status"], "loaded")
@@ -612,7 +612,7 @@ class TestUploadedFigureReachesBackend(unittest.TestCase):
         )
         before = len(session.age_depth_model.depths)
 
-        raw = (FIGURE_DIR / "bacon_lithology.jpg").read_bytes()
+        raw = (FIGURE_DIR / "lithology-bacon.jpg").read_bytes()
         session.load_age_depth_diagram(
             base64_data="data:image/jpeg;base64,"
             + base64.b64encode(raw).decode("ascii")
@@ -641,7 +641,7 @@ class TestUploadedFigureReachesBackend(unittest.TestCase):
 class TestChromaticMedianLine(unittest.TestCase):
     """A coloured median over a grey cloud must be traced by its colour, not its darkness.
 
-    bacon_lithology.jpg draws the median as a RED DASHED line and the envelope as a BLACK
+    lithology-bacon.jpg draws the median as a RED DASHED line and the envelope as a BLACK
     dashed outline. In greyscale red (255,0,0) is 76 and black is 0, so a darkness-only
     tracker follows the younger envelope boundary: measured 0 cm -> -105 and 150 cm -> 4269
     cal BP against a reference of ~0 and ~6550. The extractor now projects colour onto the
@@ -650,7 +650,7 @@ class TestChromaticMedianLine(unittest.TestCase):
     """
 
     def _model(self, **kw):
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[100.0, 865.0],
             depth_vals=[0.0, 150.0],
@@ -676,7 +676,7 @@ class TestChromaticMedianLine(unittest.TestCase):
         reasons = {}
         for name, depth_px, age_px, age_vals, drange in (
             (
-                "bacon_szek.png",
+                "szek-bacon.png",
                 [32.0, 668.0],
                 [110.0, 803.5],
                 [3000.0, 0.0],
@@ -690,7 +690,12 @@ class TestChromaticMedianLine(unittest.TestCase):
                 (0.0, 180.0),
             ),
         ):
-            img = Image.open(FIGURE_DIR / name).convert("RGB")
+            img_path = (
+                FIGURE_DIR.parents[2] / "tests" / "data" / "figures" / "age_models" / name
+                if name == "bchron_stepped.png"
+                else FIGURE_DIR / name
+            )
+            img = Image.open(img_path).convert("RGB")
             cal = AgeDepthAxisCalibrator(
                 depth_px=depth_px,
                 depth_vals=[0.0, 150.0],
@@ -712,7 +717,7 @@ class TestChromaticMedianLine(unittest.TestCase):
 
     def test_traces_the_coloured_median(self):
         """Against an independent per-row colour-argmax reference, error must be tiny."""
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         rgb = np.array(img)[..., :3].astype(np.int16)
         # R - max(G,B): grey and black are 0, a red stroke is strongly positive.
         redness = rgb[..., 0] - np.maximum(rgb[..., 1], rgb[..., 2])
@@ -776,7 +781,7 @@ class TestSearchRegionIndependentOfCalibration(unittest.TestCase):
     ]
 
     def _extract(self, age_px, age_vals):
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[32.0, 668.0],
             depth_vals=[0.0, 150.0],
@@ -826,7 +831,7 @@ class TestChannelOverride(unittest.TestCase):
     """The channel can be forced, and forcing it wrong must fail loudly, not quietly."""
 
     def _bacon_lithology(self):
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[100.0, 865.0],
             depth_vals=[0.0, 150.0],
@@ -836,7 +841,7 @@ class TestChannelOverride(unittest.TestCase):
         return img, cal
 
     def _bacon_grey(self):
-        img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+        img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[32.0, 668.0],
             depth_vals=[0.0, 150.0],
@@ -922,9 +927,9 @@ class TestAgeDirectionIsReadFromTheCurve(unittest.TestCase):
     Two bundled figures prove the point -- they have OPPOSITE axis conventions yet the same
     physical direction in depth-age space:
 
-    * ``bacon_lithology.jpg``: top axis runs 0 -> 9 ka BP left to right (age grows
+    * ``lithology-bacon.jpg``: top axis runs 0 -> 9 ka BP left to right (age grows
       rightwards); the curve runs left to right as it deepens, so age INCREASES downcore.
-    * ``bacon_szek.png``: age axis runs 3000 -> 0 left to right (age grows leftwards); the
+    * ``szek-bacon.png``: age axis runs 3000 -> 0 left to right (age grows leftwards); the
       curve runs right to left as it deepens, so age STILL INCREASES downcore.
 
     A rule based on axis signs alone answers "decreases downcore" for the second figure and
@@ -940,7 +945,7 @@ class TestAgeDirectionIsReadFromTheCurve(unittest.TestCase):
 
     def test_axis_opposed_figures_agree_in_depth_age_space(self):
         lithology = self._extract(
-            "bacon_lithology.jpg",
+            "lithology-bacon.jpg",
             dict(
                 depth_px=[100.0, 865.0],
                 depth_vals=[0.0, 150.0],
@@ -949,7 +954,7 @@ class TestAgeDirectionIsReadFromTheCurve(unittest.TestCase):
             ),
         )
         szek = self._extract(
-            "bacon_szek.png",
+            "szek-bacon.png",
             dict(
                 depth_px=[32.0, 668.0],
                 depth_vals=[0.0, 150.0],
@@ -971,7 +976,7 @@ class TestAgeDirectionIsReadFromTheCurve(unittest.TestCase):
     def test_the_verdict_is_auditable(self):
         """A deduction the user cannot inspect is indistinguishable from a guess."""
         model = self._extract(
-            "bacon_lithology.jpg",
+            "lithology-bacon.jpg",
             dict(
                 depth_px=[100.0, 865.0],
                 depth_vals=[0.0, 150.0],
@@ -995,13 +1000,13 @@ class TestAgeDirectionIsReadFromTheCurve(unittest.TestCase):
             age_vals=[0.0, 9.0],
         )
         agreed = self._extract(
-            "bacon_lithology.jpg", cal_kwargs, age_increases_downcore=True
+            "lithology-bacon.jpg", cal_kwargs, age_increases_downcore=True
         )
         self.assertIn("agreeing with the traced curve", agreed.age_direction_reason)
 
         with self.assertRaises(ValueError) as ctx:
             self._extract(
-                "bacon_lithology.jpg", cal_kwargs, age_increases_downcore=False
+                "lithology-bacon.jpg", cal_kwargs, age_increases_downcore=False
             )
         message = str(ctx.exception)
         self.assertIn("against the traced curve", message)
@@ -1035,7 +1040,7 @@ class TestMedianIntegerAgesWouldStaircase(unittest.TestCase):
             "guard no longer describes the hazard it was written for",
         )
 
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         model = extract_age_depth_model(img, cal, depth_range=(0.0, 160.0))
         payload = model.to_inspection_data()
         ages = np.asarray(payload["ages"], dtype=float)
@@ -1083,7 +1088,7 @@ class TestReportedPrecision(unittest.TestCase):
     """
 
     def _model(self):
-        img = Image.open(FIGURE_DIR / "bacon_lithology.jpg").convert("RGB")
+        img = Image.open(FIGURE_DIR / "lithology-bacon.jpg").convert("RGB")
         cal = AgeDepthAxisCalibrator(
             depth_px=[100.0, 865.0],
             depth_vals=[0.0, 150.0],
@@ -1146,6 +1151,51 @@ class TestReportedPrecision(unittest.TestCase):
             f"predict_age returned only {distinct} distinct ages over {len(ages)} horizons; "
             f"two-decimal rounding gives 545",
         )
+
+
+class TestMultiPanelAndAgeAxisRecovery(unittest.TestCase):
+    """Multi-panel x_depth_y_age isolation and primary_axis='age' sample age preservation."""
+
+    def test_rlgh3_x_depth_y_age_stays_below_mcmc_panels(self):
+        rlgh3_path = FIGURE_DIR / "rlgh3-bacon.jpg"
+        self.assertTrue(rlgh3_path.exists())
+        cal = AgeDepthAxisCalibrator(
+            depth_px=[77.0, 954.0],
+            depth_vals=[0.0, 200.0],
+            age_px=[1073.0, 431.0],
+            age_vals=[0.0, 10000.0],
+        )
+        model = extract_age_depth_model(
+            Image.open(rlgh3_path).convert("RGB"),
+            calibrator=cal,
+            depth_range=[0.0, 260.0],
+            axis_orientation="x_depth_y_age",
+        )
+        self.assertGreaterEqual(float(min(model.px_y_curve)), 380.0)
+        self.assertGreater(float(max(model.depths)) - float(min(model.depths)), 180.0)
+
+    def test_primary_axis_age_preserves_known_sample_ages(self):
+        from straditize_core.session import StraditizeSession
+
+        session = StraditizeSession()
+        session.load_age_depth_diagram(sample_key="bacon")
+        session.is_calibrated = True
+        session.primary_axis = "age"
+        session.samples = [
+            {"row_px": 10, "depth": -500.0, "horizon_id": "H0001"},
+            {"row_px": 20, "depth": 1500.0, "horizon_id": "H0002"},
+        ]
+        res = session.calibrate_and_extract_age_depth(
+            depth_px=[32.0, 668.0],
+            depth_vals=[0.0, 150.0],
+            age_px=[110.0, 803.5],
+            age_vals=[3000.0, 0.0],
+            depth_range=[0.0, 160.0],
+        )
+        mapped = res["mapped_samples"]
+        self.assertIsNotNone(mapped)
+        self.assertEqual(mapped["age_est"][0], -500.0)
+        self.assertIsNotNone(mapped["age_est"][1])
 
 
 if __name__ == "__main__":

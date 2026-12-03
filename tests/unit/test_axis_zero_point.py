@@ -102,7 +102,7 @@ class TestMeasureAxisRightEdge:
         ) == [0]
 
 
-REAL_PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+REAL_PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 
 
 @pytest.mark.skipif(

@@ -107,7 +107,7 @@ def test_missing_key_defaults_to_included() -> None:
 # 端到端：掩码必须由 `_qa_column_values` 按**列单位**填，不能恒 True
 # ---------------------------------------------------------------------------
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 Y_MARKS = [{"pixel": 233.0, "val": 0.0}, {"pixel": 869.0, "val": 100.0}]
 
 

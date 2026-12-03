@@ -544,6 +544,8 @@ class RoiMixin:
             "value_per_px",
             # 手动点选刻度齿的标记记忆：像素与用户输入的读数，随工程包持久化，载入后恢复在画布上。
             "calib_mark",
+            # 组级二值化阈值覆写（0..255）；None = 继承全局 threshold。
+            "threshold",
         )
         default_gid = roi.get("default_group_id")
         is_single_or_primary = len(getattr(self, "rois", [])) <= 1 or roi_id == getattr(
@@ -601,6 +603,22 @@ class RoiMixin:
             if field == "calib_mark" and value is None:
                 target.pop("calib_mark", None)
                 continue
+            if field == "threshold":
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    target.pop("threshold", None)
+                    continue
+                try:
+                    _th = float(value)  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    raise JsonRpcError(
+                        INVALID_PARAMS, f"threshold 必须是数字，收到 {value!r}"
+                    ) from None
+                if not math.isfinite(_th) or _th < 0.0 or _th > 255.0:
+                    raise JsonRpcError(
+                        INVALID_PARAMS,
+                        f"threshold 必须在 0 到 255 之间，收到 {_th!r}",
+                    )
+                value = _th
             if field == "unit":
                 # 单位是下游判量纲的唯一依据（列载荷 / LiPD / 随包 R 脚本），
                 # 空串必须在写入端拒掉，不能让三个出口各自猜。

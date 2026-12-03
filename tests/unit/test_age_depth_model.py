@@ -22,10 +22,10 @@ AGE_MODELS_DIR = REPO_ROOT / "straditize_core" / "assets" / "age_models"
 
 class AgeDepthModelRecognitionTest(unittest.TestCase):
     def setUp(self):
-        self.bacon_img_path = AGE_MODELS_DIR / "bacon_szek.png"
-        self.bchron_img_path = AGE_MODELS_DIR / "bchron_stepped.png"
+        self.bacon_img_path = AGE_MODELS_DIR / "szek-bacon.png"
+        self.bchron_img_path = REPO_ROOT / "tests" / "data" / "figures" / "age_models" / "bchron_stepped.png"
         self.assertTrue(
-            self.bacon_img_path.exists(), "Missing bacon_szek.png test figure"
+            self.bacon_img_path.exists(), "Missing szek-bacon.png test figure"
         )
         self.assertTrue(
             self.bchron_img_path.exists(), "Missing bchron_stepped.png test figure"

@@ -29,7 +29,7 @@ from pathlib import Path
 
 from straditize_core.session import StraditizeSession
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 Y_MARKS = [
     {"pixel": 233.0, "val": 0.0},
     {"pixel": 869.0, "val": 100.0},

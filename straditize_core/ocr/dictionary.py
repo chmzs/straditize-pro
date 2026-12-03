@@ -907,6 +907,7 @@ class PollenDictionary:
     # Diatom genus coverage harvested from the CAS coastal-zone diatom key.
     # Loaded lazily and cached at module level so the 227-entry data file is read once.
     _DIATOM_CACHE: dict[str, Any] | None = None
+    _HARMONIZATION_CACHE: dict[str, Any] | None = None
 
     DIATOM_HABITAT_LABEL = {
         "inland": "硅藻-淡水/内陆 (Diatom inland / NPP)",
@@ -924,6 +925,17 @@ class PollenDictionary:
             if cand.exists():
                 return cand
         return Path(__file__).resolve().parent / "data"
+
+    @classmethod
+    def pollen_harmonization_data(cls) -> dict[str, Any]:
+        """Loads (and caches) the harmonized pollen taxonomy supplement."""
+        if cls._HARMONIZATION_CACHE is None:
+            path = cls._data_dir() / "pollen_harmonization.json"
+            try:
+                cls._HARMONIZATION_CACHE = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                cls._HARMONIZATION_CACHE = {"taxa": [], "aliases": {}}
+        return cls._HARMONIZATION_CACHE
 
     @classmethod
     def diatom_genera_data(cls) -> dict[str, Any]:
@@ -963,6 +975,7 @@ class PollenDictionary:
             )
 
         self._load_diatom_genera()
+        self._load_pollen_harmonization()
 
         if custom_dict_path and os.path.exists(custom_dict_path):
             self.load_custom_txt(custom_dict_path)
@@ -1033,6 +1046,26 @@ class PollenDictionary:
         for alias, canonical in aliases.items():
             self.add_latin_alias(alias, canonical)
         return len(grouped)
+
+    def _load_pollen_harmonization(self) -> int:
+        """Supplements the dictionary with harmonized pollen taxa and clean aliases."""
+        data = self.pollen_harmonization_data()
+        added = 0
+        for raw_taxon in data.get("taxa", []) or []:
+            taxon = str(raw_taxon or "").strip()
+            if not taxon or taxon.lower() in self.latin_index:
+                continue
+            self.add_entry(
+                taxon,
+                taxon,
+                group="Pollen/Spore",
+                family="",
+                cls="pollen",
+            )
+            added += 1
+        for alias, canonical in (data.get("aliases", {}) or {}).items():
+            self.add_latin_alias(str(alias), str(canonical))
+        return added
 
     def add_latin_alias(self, alias: str, canonical: str) -> None:
         """Registers an alternative Latin spelling pointing at the accepted name."""
@@ -1457,29 +1490,30 @@ class PollenDictionary:
                 "status": "auto",
             }
 
-        # 5. Fuzzy matching on Chinese candidate names
+        # 5. Fuzzy matching on Chinese candidate names (skip for pure ASCII Latin queries)
         #    Guarded by a length constraint: Chinese taxon names are short and an
         #    OCR slip changes at most one character, never the name's length class.
-        all_zh = list(self.entries.keys())
-        cutoff_zh = 0.65 if len(cleaned_query) <= 3 else threshold_med
-        matches_zh = difflib.get_close_matches(
-            cleaned_query, all_zh, n=5, cutoff=cutoff_zh
-        )
-        for best_zh in matches_zh:
-            if abs(len(cleaned_query) - len(best_zh)) > 1:
-                continue
-            ratio = difflib.SequenceMatcher(None, cleaned_query, best_zh).ratio()
-            meta = self.entries[best_zh]
-            status = "auto" if ratio >= threshold_high else "confirm"
-            return {
-                "ocr_text": query,
-                "suggested_name": meta["latin"],
-                "suggested_zh": best_zh,
-                "group": meta["group"],
-                "cls": meta.get("cls", "pollen"),
-                "confidence": round(ratio, 3),
-                "status": status,
-            }
+        if not cleaned_query.isascii():
+            all_zh = list(self.entries.keys())
+            cutoff_zh = 0.65 if len(cleaned_query) <= 3 else threshold_med
+            matches_zh = difflib.get_close_matches(
+                cleaned_query, all_zh, n=5, cutoff=cutoff_zh
+            )
+            for best_zh in matches_zh:
+                if abs(len(cleaned_query) - len(best_zh)) > 1:
+                    continue
+                ratio = difflib.SequenceMatcher(None, cleaned_query, best_zh).ratio()
+                meta = self.entries[best_zh]
+                status = "auto" if ratio >= threshold_high else "confirm"
+                return {
+                    "ocr_text": query,
+                    "suggested_name": meta["latin"],
+                    "suggested_zh": best_zh,
+                    "group": meta["group"],
+                    "cls": meta.get("cls", "pollen"),
+                    "confidence": round(ratio, 3),
+                    "status": status,
+                }
 
         # 6. Fuzzy matching on Latin candidate names (guarded against cross-class hits)
         all_latin_low = list(self.latin_index.keys())

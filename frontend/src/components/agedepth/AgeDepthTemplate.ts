@@ -105,9 +105,13 @@ export function createAgeDepthModalHtml(): string {
                 <button id="ad-btn-center-browse" class="ui-btn ui-btn--primary" style="padding: 6px 18px; font-size: 12px; margin-bottom: 10px;">
                   选择本地年代图 (PNG/JPG)
                 </button>
-                <div style="display: flex; gap: 10px; align-items: center; font-size: 11px;">
-                  <button id="ad-btn-center-bacon" class="ui-btn ui-btn--quiet ui-btn--xs" style="color: var(--accent-blue);">Hoya Bacon 范例</button>
-                  <button id="ad-btn-center-bchron" class="ui-btn ui-btn--quiet ui-btn--xs" style="color: var(--accent-blue);">Bchron 阶梯范例</button>
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 11px;">
+                  <select id="ad-select-sample" class="sample-select" style="font-size: 11.5px; padding: 4px 10px; min-width: 210px;" title="载入内置年代-深度模型范例图">
+                    <option value="" disabled selected>内置年代图范例...</option>
+                    <option value="allen1999">Allen 1999 Monticchio (X=年代, Y=深度)</option>
+                    <option value="rlgh3">RLGH3 Bacon (X=深度, Y=年代)</option>
+                    <option value="bacon">Bacon 范例 (Szek)</option>
+                  </select>
                 </div>
               </div>
               <div id="ad-canvas-hud" style="position: absolute; bottom: 8px; left: 8px; background: var(--bg-hud); padding: 4px 8px; border-radius: 4px; font-size: 10.5px; font-family: var(--font-mono); color: var(--text-secondary); pointer-events: none; z-index: 15;">

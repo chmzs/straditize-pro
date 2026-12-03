@@ -53,9 +53,9 @@ from straditize_core.curve import (
 from straditize_core.session import StraditizeSession
 from straditize_core.session_parts.xscale import resolve_axis_stroke
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 XLIM = [330, 1330]
-YLIM = [233, 869]
+YLIM = [340, 1456]
 
 TOLERANCE_PX = 2.0
 PILEUP_MIN_GAP_PX = 7.0

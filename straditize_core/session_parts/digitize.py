@@ -362,7 +362,7 @@ class DigitizeSessionMixin:
             else:
                 raise JsonRpcError(STATE_ERROR, "No foreground mask or image loaded.")
 
-        mask = self._extraction_mask(roi_id=col_roi_id)
+        mask = self._extraction_mask_for_column(col, roi_id=col_roi_id)
         if mask is None:
             raise JsonRpcError(STATE_ERROR, "No foreground mask or image loaded.")
 

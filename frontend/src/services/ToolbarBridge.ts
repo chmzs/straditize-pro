@@ -373,11 +373,54 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
       const active = p.canvasComponent.viewport.toggleBinaryOverlay();
       p.canvasComponent.requestRender();
       p.getToolbar()?.updateFilterState(p.canvasComponent.viewport.imageMode, active);
+      if (active) {
+        void p.rpcClient
+          .call<{ return_overlay: boolean }, { threshold?: number; overlay_png?: string }>(
+            'core.extractForeground',
+            { return_overlay: true }
+          )
+          .then((res) => {
+            if (res?.overlay_png) {
+              p.canvasComponent.setLineOverlay(res.overlay_png);
+            }
+            if (typeof res?.threshold === 'number') {
+              p.getToolbar()?.setBinaryThreshold(res.threshold);
+            }
+          })
+          .catch(() => {});
+      }
       p.setHudNotice(
         active
-          ? '透视遮罩: 去线复核模式 [开启] (白=保留墨迹，红=实际剔除像素，快捷键 B)'
+          ? '透视遮罩: [开启] (可拖动右侧阈值滑块微调前景提取，快捷键 B)'
           : '透视遮罩: [关闭]'
       );
+    },
+    onChangeBinaryThreshold: (threshold: number | null) => {
+      void p.rpcClient
+        .call<
+          { threshold: number | null; mode: string; return_overlay: boolean },
+          { threshold?: number; overlay_png?: string }
+        >('core.extractForeground', {
+          threshold,
+          mode: threshold === null ? 'otsu' : 'binary',
+          return_overlay: true,
+        })
+        .then((res) => {
+          if (res?.overlay_png) {
+            p.canvasComponent.setLineOverlay(res.overlay_png);
+          }
+          if (typeof res?.threshold === 'number') {
+            p.getToolbar()?.setBinaryThreshold(res.threshold);
+            p.setHudNotice(
+              threshold === null
+                ? `已恢复自动 Otsu 阈值 (${Math.round(res.threshold)})`
+                : `全局前景阈值已调至 ${Math.round(res.threshold)}`
+            );
+          }
+        })
+        .catch((err) => {
+          p.setHudNotice(`阈值更新失败: ${err instanceof Error ? err.message : String(err)}`);
+        });
     },
     onToggleCleanupFill: () => {
       const active = p.canvasComponent.viewport.toggleCleanupFill();

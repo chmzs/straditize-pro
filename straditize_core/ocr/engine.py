@@ -280,8 +280,97 @@ def snap_labels_to_columns(
         "ambiguous": sorted(ambiguous),
         "matched": can_pair and len(assignments) == len(columns),
         "assigned": assigned,
+        "suggested_assigned": (
+            dict(assigned)
+            if can_pair
+            else order_preserving_align(labels, sorted_cols, label_keys)
+        ),
         "assignments": assignments,
     }
+
+
+def order_preserving_align(
+    labels: list[dict[str, Any]],
+    sorted_cols: list[dict[str, Any]],
+    label_keys: list[str] | None = None,
+) -> dict[str, str]:
+    """Best-effort left-to-right monotonic DP alignment between labels and columns.
+
+    Used when strict 1-to-1 snapping fails (missing or extra labels) so the UI
+    can still pre-fill high-confidence column pairings without shifting the rest.
+    """
+    if not labels or not sorted_cols:
+        return {}
+    if label_keys is None:
+        label_keys = [
+            str(lbl.get("id") or f"label_{idx}") for idx, lbl in enumerate(labels)
+        ]
+
+    lbl_order = sorted(
+        range(len(labels)),
+        key=lambda i: float(labels[i].get("anchor_x", 0.0)),
+    )
+    n_l = len(lbl_order)
+    n_c = len(sorted_cols)
+    col_mids: list[float] = []
+    col_widths: list[float] = []
+    col_ids: list[str] = []
+    for idx, col in enumerate(sorted_cols):
+        cs = float(col.get("startX", col.get("start", 0.0)))
+        ce = float(col.get("endX", col.get("end", cs + 100.0)))
+        col_mids.append(0.5 * (cs + ce))
+        col_widths.append(max(1.0, ce - cs))
+        col_ids.append(str(col.get("id") or f"col_{col.get('col_index', idx)}"))
+
+    skip_cost = 1.35
+    inf = 1e9
+    dp = [[inf] * (n_c + 1) for _ in range(n_l + 1)]
+    back: list[list[str]] = [[""] * (n_c + 1) for _ in range(n_l + 1)]
+    dp[0][0] = 0.0
+    for i in range(1, n_l + 1):
+        dp[i][0] = i * skip_cost
+        back[i][0] = "skip_l"
+    for j in range(1, n_c + 1):
+        dp[0][j] = j * skip_cost
+        back[0][j] = "skip_c"
+
+    for i in range(1, n_l + 1):
+        ax = float(labels[lbl_order[i - 1]].get("anchor_x", 0.0))
+        for j in range(1, n_c + 1):
+            c_skip_l = dp[i - 1][j] + skip_cost
+            c_skip_c = dp[i][j - 1] + skip_cost
+            best = c_skip_l
+            act = "skip_l"
+            if c_skip_c < best:
+                best = c_skip_c
+                act = "skip_c"
+
+            dist = abs(ax - col_mids[j - 1])
+            max_tol = max(col_widths[j - 1] * 1.25, 60.0)
+            if dist <= max_tol:
+                match_cost = dist / col_widths[j - 1]
+                c_match = dp[i - 1][j - 1] + match_cost
+                if c_match < best:
+                    best = c_match
+                    act = "match"
+
+            dp[i][j] = best
+            back[i][j] = act
+
+    aligned: dict[str, str] = {}
+    i, j = n_l, n_c
+    while i > 0 or j > 0:
+        act = back[i][j]
+        if act == "match":
+            lbl_idx = lbl_order[i - 1]
+            aligned[label_keys[lbl_idx]] = col_ids[j - 1]
+            i -= 1
+            j -= 1
+        elif act == "skip_l":
+            i -= 1
+        else:
+            j -= 1
+    return aligned
 
 
 class OcrTaxaRecognitionEngine:
@@ -399,36 +488,30 @@ class OcrTaxaRecognitionEngine:
         # 1. Rotate oblique strip to horizontal reading posture
         rot_arr, meta = rotate_label_strip(cropped_strip, angle_deg=angle_deg)
 
+        # Estimate typical column width to split horizontally glued DBNet boxes
+        median_col_w: float | None = None
+        if columns:
+            widths = [
+                float(c.get("endX", c.get("end", 0.0)))
+                - float(c.get("startX", c.get("start", 0.0)))
+                for c in columns
+            ]
+            widths = [w for w in widths if w > 0]
+            if widths:
+                median_col_w = float(np.median(widths))
+
         # 2. Extract text regions and transcribe text
         raw_detections = self._detect_and_recognize_regions(
-            rot_arr, meta, global_offset=(crop_x0, crop_y0)
+            rot_arr,
+            meta,
+            global_offset=(crop_x0, crop_y0),
+            max_box_w=(median_col_w * 1.75 if median_col_w else None),
         )
 
         # 3. Match each text against botanical dictionary
-        processed_labels = []
-        for idx, det in enumerate(raw_detections):
-            raw_text = det["text"]
-            match_res = self.dictionary.match_text(raw_text)
-
-            orig_bbox = det["bbox_orig"]
-            anchor_x, anchor_y = compute_baseline_anchor(orig_bbox)
-
-            label_entry = {
-                "id": f"label_{idx + 1:03d}",
-                "ocr_text": raw_text,
-                "suggested_name": match_res["suggested_name"],
-                "suggested_zh": match_res["suggested_zh"],
-                "group": match_res["group"],
-                "confidence": match_res["confidence"],
-                "status": match_res["status"],
-                "bbox": orig_bbox,
-                "anchor_x": anchor_x,
-                "anchor_y": anchor_y,
-                "associated_column_id": None,
-                "associated_column_index": None,
-                "associated_column_name": None,
-            }
-            processed_labels.append(label_entry)
+        processed_labels = [
+            self._build_label_entry(idx, det) for idx, det in enumerate(raw_detections)
+        ]
 
         # 4. Spatial Column Snapping (Interval-based)
         reconciliation = {
@@ -447,6 +530,20 @@ class OcrTaxaRecognitionEngine:
         if columns and processed_labels:
             reconciliation = self._snap_labels_to_columns(processed_labels, columns)
 
+        # 4b. Targeted local rescan only when fewer labels than columns were found
+        if columns and reconciliation.get("columns_without_label") and len(processed_labels) < len(columns):
+            added = self._rescan_missing_columns(
+                cropped_strip=cropped_strip,
+                crop_origin=(crop_x0, crop_y0),
+                columns=columns,
+                missing_col_ids=set(reconciliation["columns_without_label"]),
+                existing_labels=processed_labels,
+                angle_deg=angle_deg,
+            )
+            if added:
+                processed_labels.extend(added)
+                reconciliation = self._snap_labels_to_columns(processed_labels, columns)
+
         auto_cnt = sum(1 for l in processed_labels if l["status"] == "auto")
         confirm_cnt = sum(1 for l in processed_labels if l["status"] == "confirm")
         unrec_cnt = sum(1 for l in processed_labels if l["status"] == "unrecognized")
@@ -464,40 +561,171 @@ class OcrTaxaRecognitionEngine:
             },
         }
 
+    def _build_label_entry(self, idx: int, det: dict[str, Any]) -> dict[str, Any]:
+        """Builds a single dictionary-matched label entry from a detection."""
+        raw_text = det["text"]
+        match_res = self.dictionary.match_text(raw_text)
+        orig_bbox = det["bbox_orig"]
+        anchor_x, anchor_y = compute_baseline_anchor(orig_bbox)
+        return {
+            "id": f"label_{idx + 1:03d}",
+            "ocr_text": raw_text,
+            "suggested_name": match_res["suggested_name"],
+            "suggested_zh": match_res["suggested_zh"],
+            "group": match_res["group"],
+            "confidence": match_res["confidence"],
+            "status": match_res["status"],
+            "bbox": orig_bbox,
+            "anchor_x": anchor_x,
+            "anchor_y": anchor_y,
+            "associated_column_id": None,
+            "associated_column_index": None,
+            "associated_column_name": None,
+        }
+
+    def _rescan_missing_columns(
+        self,
+        *,
+        cropped_strip: Image.Image,
+        crop_origin: tuple[int, int],
+        columns: list[dict[str, Any]],
+        missing_col_ids: set[str],
+        existing_labels: list[dict[str, Any]],
+        angle_deg: float,
+    ) -> list[dict[str, Any]]:
+        """Targeted local rescan above columns that still lack an OCR label."""
+        strip_w, strip_h = cropped_strip.size
+        ox, oy = crop_origin
+        new_labels: list[dict[str, Any]] = []
+        next_idx = len(existing_labels)
+
+        for col in columns:
+            c_id = str(col.get("id") or f"col_{col.get('col_index', 0)}")
+            if c_id not in missing_col_ids:
+                continue
+            cs = float(col.get("startX", col.get("start", 0.0)))
+            ce = float(col.get("endX", col.get("end", cs + 100.0)))
+            cw = max(1.0, ce - cs)
+            pad = max(16.0, 0.35 * cw)
+            sub_x0 = max(0, int(round(cs - ox - pad)))
+            sub_x1 = min(strip_w, int(round(ce - ox + pad)))
+            if sub_x1 - sub_x0 < 12:
+                continue
+
+            sub_img = cropped_strip.crop((sub_x0, 0, sub_x1, strip_h))
+            rot_arr, meta = rotate_label_strip(sub_img, angle_deg=angle_deg)
+            dets = self._detect_and_recognize_regions(
+                rot_arr,
+                meta,
+                global_offset=(ox + sub_x0, oy),
+            )
+            for det in dets:
+                ax, _ay = compute_baseline_anchor(det["bbox_orig"])
+                if not (cs <= ax < ce):
+                    continue
+                entry = self._build_label_entry(next_idx, det)
+                # Only keep rescanned hits that match a known taxon (never inject noise)
+                if entry["status"] not in ("auto", "confirm"):
+                    continue
+                next_idx += 1
+                new_labels.append(entry)
+                break
+        return new_labels
+
+    def _run_dbnet_single(self, tile_img: Image.Image) -> tuple[np.ndarray, float, float]:
+        """Runs DBNet on a single image tile and returns (seg_mask, scale_x, scale_y)."""
+        tw, th = tile_img.size
+        limit_side_len = 1600
+        ratio = float(limit_side_len) / max(th, tw)
+        resize_h = max(32, int(round(th * ratio / 32) * 32))
+        resize_w = max(32, int(round(tw * ratio / 32) * 32))
+
+        resized = tile_img.resize((resize_w, resize_h), Image.Resampling.BILINEAR)
+        arr = np.array(resized, dtype=np.float32) / 255.0
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        arr = ((arr - mean) / std).transpose((2, 0, 1))
+        blob = np.expand_dims(arr, axis=0)
+
+        input_name = self.sess_det.get_inputs()[0].name
+        pred = self.sess_det.run(None, {input_name: blob})[0][0, 0]
+        return (pred > 0.22), tw / float(resize_w), th / float(resize_h)
+
+    def _run_dbnet_mask(self, rot_img: Image.Image) -> tuple[np.ndarray, float, float]:
+        """Runs DBNet single-pass up to 2400px wide, or horizontal tiles for ultra-wide strips."""
+        rot_w, rot_h = rot_img.size
+        if rot_w <= 2400:
+            return self._run_dbnet_single(rot_img)
+
+        tile_w = 1600
+        stride = 1200
+        full_mask = np.zeros((rot_h, rot_w), dtype=bool)
+        x = 0
+        while x < rot_w:
+            x1 = min(rot_w, x + tile_w)
+            x0 = max(0, x1 - tile_w)
+            tile_mask, _sx, _sy = self._run_dbnet_single(rot_img.crop((x0, 0, x1, rot_h)))
+            mask_full = Image.fromarray(tile_mask.astype(np.uint8) * 255).resize(
+                (x1 - x0, rot_h), Image.Resampling.NEAREST
+            )
+            full_mask[:, x0:x1] |= np.array(mask_full) > 0
+            if x1 >= rot_w:
+                break
+            x += stride
+        return full_mask, 1.0, 1.0
+
+    @staticmethod
+    def _split_wide_box(
+        gray_rot: np.ndarray,
+        x0: int,
+        y0: int,
+        x1: int,
+        y1: int,
+        max_box_w: float | None,
+    ) -> list[tuple[int, int, int, int]]:
+        """Splits an over-wide box at clear vertical ink valleys (>= 8 blank columns)."""
+        if max_box_w is None or (x1 - x0) <= max_box_w:
+            return [(x0, y0, x1, y1)]
+        patch = gray_rot[y0:y1, x0:x1]
+        if patch.size == 0:
+            return [(x0, y0, x1, y1)]
+        ink_col = (patch < 175).sum(axis=0)
+        blank = ink_col == 0
+        splits: list[int] = []
+        run_start: int | None = None
+        for idx, is_blank in enumerate(blank):
+            if is_blank and run_start is None:
+                run_start = idx
+            elif not is_blank and run_start is not None:
+                if idx - run_start >= 8 and run_start >= 16 and (len(blank) - idx) >= 16:
+                    splits.append(x0 + (run_start + idx) // 2)
+                run_start = None
+        if not splits:
+            return [(x0, y0, x1, y1)]
+        bounds = [x0] + splits + [x1]
+        return [
+            (bounds[k], y0, bounds[k + 1], y1)
+            for k in range(len(bounds) - 1)
+            if bounds[k + 1] - bounds[k] >= 12
+        ]
+
     def _detect_and_recognize_regions(
         self,
         rectified_image: np.ndarray,
         meta: dict[str, Any],
         global_offset: tuple[float, float],
+        max_box_w: float | None = None,
     ) -> list[dict[str, Any]]:
         """Segments horizontal text regions and transcribes via ONNX PP-OCRv6."""
         rot_h, rot_w = rectified_image.shape[:2]
         rot_img = Image.fromarray(rectified_image).convert("RGB")
+        gray_rot = np.dot(np.array(rot_img)[..., :3], [0.299, 0.587, 0.114])
 
         # 1. Use DBNet detection model if available
         if self.sess_det is not None:
-            limit_side_len = 1600
-            ratio = float(limit_side_len) / max(rot_h, rot_w)
-            resize_h = int(round(rot_h * ratio / 32) * 32)
-            resize_w = int(round(rot_w * ratio / 32) * 32)
-
-            resized = rot_img.resize((resize_w, resize_h), Image.Resampling.BILINEAR)
-            arr = np.array(resized, dtype=np.float32) / 255.0
-            mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-            std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
-            arr = (arr - mean) / std
-            arr = arr.transpose((2, 0, 1))
-            blob = np.expand_dims(arr, axis=0)
-
-            input_name = self.sess_det.get_inputs()[0].name
-            pred = self.sess_det.run(None, {input_name: blob})[0][0, 0]
-
-            seg_mask = pred > 0.22
+            seg_mask, scale_x, scale_y = self._run_dbnet_mask(rot_img)
             lbl = label(seg_mask)
             props = regionprops(lbl)
-
-            scale_x = rot_w / float(resize_w)
-            scale_y = rot_h / float(resize_h)
 
             sorted_props = sorted(props, key=lambda p: p.bbox[1])
             detections = []
@@ -516,9 +744,45 @@ class OcrTaxaRecognitionEngine:
 
                     crop_w = rot_img.crop((x0, y0, x1, y1))
                     trans = self._transcribe_crop(np.array(crop_w))
-
                     if not trans or len(trans.strip()) <= 1:
                         continue
+
+                    # Only attempt valley splitting if intact box is over-wide AND unrecognized
+                    if (
+                        max_box_w is not None
+                        and (x1 - x0) > max_box_w
+                        and self.dictionary.match_text(trans).get("status") == "unrecognized"
+                    ):
+                        sub_boxes = self._split_wide_box(gray_rot, x0, y0, x1, y1, max_box_w)
+                        if len(sub_boxes) > 1:
+                            sub_dets = []
+                            for sx0, sy0, sx1, sy1 in sub_boxes:
+                                sub_t = self._transcribe_crop(
+                                    np.array(rot_img.crop((sx0, sy0, sx1, sy1)))
+                                )
+                                if sub_t and len(sub_t.strip()) > 1:
+                                    sub_dets.append(
+                                        {
+                                            "text": sub_t,
+                                            "rot_box": (
+                                                float(sx0),
+                                                float(sy0),
+                                                float(sx1),
+                                                float(sy1),
+                                            ),
+                                        }
+                                    )
+                            if (
+                                sum(
+                                    1
+                                    for sd in sub_dets
+                                    if self.dictionary.match_text(sd["text"]).get("status")
+                                    in ("auto", "confirm")
+                                )
+                                >= 2
+                            ):
+                                detections.extend(sub_dets)
+                                continue
 
                     detections.append(
                         {

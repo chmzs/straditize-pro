@@ -125,7 +125,7 @@
 - **参数 (params)**：
   - `image_path` (string, 可选): 本地文件绝对路径或相对工作区路径。
   - `image_data` (string, 可选): `data:image/...;base64,...` 内联图像；适用于浏览器拖入的本地文件。
-  - `sample_key` (string, 可选): 内置范例键（`hoya` / `verification` / `beginner`）。
+  - `sample_key` (string, 可选): 内置范例键（`hoya` / `verification` / `beginner` / `allen1999` / `rlgh3`）。
   - `file_name` (string, 可选): 仅作为元数据回显。
   - `page_number` (number, 可选, 默认 1): 多页 PDF 的页码（1 基）。
   - 以上**都不给**时，若会话中已有缓存的 PDF，则翻到该 PDF 的第 `page_number` 页
@@ -756,7 +756,7 @@ ROI 内列分组管理（设计 2026-09-29 v2）。
   | :--- | :--- | :--- |
   | `image_path` | string \| null | 本地绝对路径 |
   | `base64_data` | string \| null | Data URL 或裸 base64；前缀 `data:...;base64,` 会被剥掉 |
-  | `sample_key` | string \| null | 内置范例：`"bacon"` → `bacon_szek.png`，`"bchron"` → `bchron_stepped.png`。**优先于前两者** |
+  | `sample_key` | string \| null | 内置范例：`"bacon"` → `szek-bacon.png`，`"lithology"` → `lithology-bacon.jpg`，`"allen1999"` → `allen1999-bacon.jpg`，`"rlgh3"` → `rlgh3-bacon.jpg`。**优先于前两者** |
 - **返回 (result)**：`{"status": "loaded", "width": 761, "height": 998, "has_model": false}`
 - **错误**：路径不存在或未给任何来源 → `FILE_NOT_FOUND_ERROR`
 - **副作用**：替换 `age_depth_image`；`has_model` 反映**上一次**会话是否留有模型，不重置它

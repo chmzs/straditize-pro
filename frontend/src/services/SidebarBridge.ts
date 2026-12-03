@@ -351,22 +351,14 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
       const colIndex = col.col_index ?? p.canvasComponent.data.columns.indexOf(col);
       try {
         await p.rpcClient.removeColumn(colIndex);
-      } catch (err) {
-        reportBackendFailure('删除列', err);
-        return;
-      }
-      const idx = p.canvasComponent.data.columns.findIndex((c) => c.id === col.id);
-      if (idx !== -1) {
-        p.canvasComponent.data.columns.splice(idx, 1);
-        p.canvasComponent.data.columns.forEach((c, i) => {
-          c.col_index = i;
-        });
-        p.canvasComponent.data.activeTaxaId = p.canvasComponent.data.columns[0]?.id || '';
-        p.canvasComponent.requestRender();
+        const fresh = await p.rpcClient.getDiagramData();
+        p.canvasComponent.loadNewDiagram(fresh);
         p.getSidebar()?.updateData(p.canvasComponent.data);
         p.getInspector()?.updateData(p.canvasComponent.data);
         p.updateFooter();
         p.setHudNotice(`已删除属种列 [${col.name}]。`);
+      } catch (err) {
+        reportBackendFailure('删除列', err);
       }
     },
     onBatchChangePlotType: async (taxaIds: string[], plotType: any) => {

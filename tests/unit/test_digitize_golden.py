@@ -38,10 +38,10 @@ from straditize_core.session import StraditizeSession
 
 GOLDEN = Path(__file__).parent / "fixtures" / "digitize_golden.json"
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 XLIM = [330, 1330]
 YLIM = [233, 869]
-COLUMNS = [0, 3, 8, 15]
+COLUMNS = [0, 3, 5, 7]
 READERS = ["area", "line", "bar"]
 # 宽墨块图（扫描件）：三种读取器在这里才分离，用来钉 reader 语义本身。
 SCANNED = "tests/data/corpus/raw/01_chinese_scanned_hlines.png"

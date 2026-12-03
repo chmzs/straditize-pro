@@ -39,7 +39,7 @@ from straditize_core.rpc_methods import system as system_methods
 from straditize_core.session import StraditizeSession
 from straditize_core.session_parts.xscale import resolve_column_scale
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 ALIASES = ("exaggeration_multiplier", "has_exaggeration", "mult_source")
 
 

@@ -212,12 +212,12 @@
    "candidate_line_mask": null,
    "cleanup_overlay_png": null,
    "data_xlim": [
-    195.0,
-    2111.0
+    173.0,
+    2551.0
    ],
    "data_ylim": [
-    238.0,
-    864.0
+    340.0,
+    1456.0
    ],
    "degrid_info": null,
    "degrid_line_mask": null,
@@ -241,18 +241,18 @@
    "x_scales": {}
   },
   "image": {
-   "format": "JPEG",
+   "format": "PNG",
    "mode": "RGBA",
    "size": [
-    2132,
-    928
+    3300,
+    1550
    ]
   },
   "image_array": {
    "is_none": false,
    "shape": [
-    928,
-    2132,
+    1550,
+    3300,
     4
    ]
   },
@@ -275,34 +275,34 @@
   },
   "result": {
    "active_roi_id": "roi_1",
-   "format": "JPEG",
-   "height": 928,
-   "image_path": "han2026GPC_ngamringLake_withbackcolor.jpeg",
+   "format": "PNG",
+   "height": 1550,
+   "image_path": "rlgh3-pollen.png",
    "image_url": "/image/current",
-   "mode": "RGB",
+   "mode": "P",
    "pdf_info": null,
    "primary_roi_id": "roi_1",
    "success": true,
    "suggested_roi": {
     "confidence": "high",
     "method": "axis_spine",
-    "xMax": 2111.0,
-    "xMin": 195.0,
-    "yMax": 864.0,
-    "yMin": 238.0
+    "xMax": 2551.0,
+    "xMin": 173.0,
+    "yMax": 1456.0,
+    "yMin": 340.0
    },
-   "width": 2132
+   "width": 3300
   },
   "rois": [
    {
     "id": "roi_1",
     "xlim": [
-     195.0,
-     2111.0
+     173.0,
+     2551.0
     ],
     "ylim": [
-     238.0,
-     864.0
+     340.0,
+     1456.0
     ]
    }
   ],

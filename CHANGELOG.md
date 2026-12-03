@@ -1,5 +1,29 @@
 # 变更记录（CHANGELOG）
 
+## [2.5.0] - 2026-12-03
+
+### ✨ 新增功能 (Added)
+- **全局二值透视阈值滑块与组级阈值覆写**：
+  - 底栏「透视」按钮旁新增实时阈值滑块（`#inp-binary-threshold`）与「自动」复位按钮，拖动后防抖重算 `core.extractForeground(return_overlay=True)` 并实时刷新前景掩膜叠加层；
+  - [roi.py](straditize_core/session_parts/roi.py)、[core.py](straditize_core/session_parts/core.py) 与 [XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 新增 `ColumnGroup.threshold`（`0..255` 或 `null` 跟随全局），[digitize.py](straditize_core/session_parts/digitize.py) 通过 `_extraction_mask_for_column` 按组局部二值化，在不破坏其他正常组的前提下完整提取低饱和度浅灰绿列。
+- **更新内置示例与完整工程 Demo**：
+  - [straditize_core/assets/](straditize_core/assets/) 统一命名并收录 **Allen 1999 Monticchio**（`allen1999-monticchio.jpg`、`allen1999-bacon.jpg`、`allen1999_monticchio.tar`）与 **RLGH3**（`rlgh3-pollen.png`、`rlgh3-bacon.jpg`、`rlgh3_pollen.tar`），同步归档原真值 CSV 至 `tests/data/figures/bench/data/`；
+  - 下线 `gahai`/`ngamring` 示例与 `bchron_stepped.png` 下拉项（测试夹具迁入 `tests/data/figures/age_models/`），清理 `tests/data/figures/plates/` 与无用测试数据。
+
+### ⚡ 体验与优化 (Changed)
+- **OCR 属种词典扩展与顺序对齐增强**：扩充 `pollen_harmonization.json`（+1,389 属种），[dictionary.py](straditize_core/ocr/dictionary.py) 增加 ASCII 护栏，[engine.py](straditize_core/ocr/engine.py) 增加分块 DBNet 检测、波谷切分、漏列重扫与保序 DP 对齐。
+- **出图样式规范**：[strat_plot.py](straditize_core/strat_plot.py) 与 [export_docs.py](straditize_core/session_parts/export_docs.py) 导出图的 `bar`/`line` 轮廓统一改为纯黑加粗（`lwd=1.5`）。
+- **主图换图自动重置年代深度状态**：[FileLoaderService.ts](frontend/src/services/FileLoaderService.ts) 在本地选图与切换范例前调用 `project.new` 清空上一工程的年代深度底图与模型结果。
+
+### 🐛 问题修复 (Fixed)
+- **修复删列右边界继承与竖线清理截断**：[core.py](straditize_core/session_parts/core.py) `column_remove` 删除同 ROI 相邻假列时自动把 `endX` 继承给前一列；[cleanup.py](straditize_core/session_parts/cleanup.py) `_geometry_mask` 为 `axis == "v"` 补齐实心填充内部横向连通性保留，解决删除竖向干扰线后曲线在竖线处截断的问题。
+- **修复年代-深度提取多方向与多面板问题**：
+  - [age_depth_tracer.py](straditize_core/age_depth_tracer.py) 修复 `x_depth_y_age` 模式下 `px_y_lower`/`px_y_upper` 上下界像素颠倒，限制未封边坐标框外缘过冲避免吞入顶部 `Log of Objective` MCMC 面板，并增加未追踪连续断档与 `chroma` 弱虚线自适应阈值恢复；
+  - [agedepth.py](straditize_core/session_parts/agedepth.py) 提取 `_fill_known_sample_ages` 在 `primary_axis == 'age'` 时保留样本已知年代，避免外推层位 `age` 列显示为空。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- **测试基线迁移与门禁通过**：将 33 个单测、E2E 用例（`step1-load.spec.ts`、`ocr-match-notice.spec.ts`）与黄金快照基线迁移至 `rlgh3-pollen.png`，补齐 `test_group_threshold_override.py`、`test_vertical_line_removal_preserves_filled_curve_connectivity`、`TestMultiPanelAndAgeAxisRecovery` 等回归测试；`pixi run lint`、`pixi run test`、`npm --prefix frontend run build`、`npm --prefix frontend test` 全部通过。
+
 ## [2.4.2] - 2026-12-03
 
 ### ✨ 新增功能 (Added)

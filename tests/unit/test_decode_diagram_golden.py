@@ -38,7 +38,7 @@ from straditize_core.session_parts.core import _decode_diagram_source
 
 GOLDEN = Path(__file__).parent / "fixtures" / "decode_diagram_golden.json"
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 VECTOR_PDF = "tests/data/figures/riojaplot/pollen_area_riojaplot.pdf"
 
 

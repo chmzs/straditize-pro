@@ -400,3 +400,54 @@ def test_candidate_ids_unique_across_rois_and_after_delete():
     live = [c["id"] for c in res["candidates"]]
     assert len(set(live)) == len(live), f"删除后重铸撞了 id: {live}"
     assert res["candidates"][-1]["id"] not in ids
+
+
+def test_vertical_line_removal_preserves_filled_curve_connectivity(tmp_path: Path):
+    """Removing a vertical line must erase isolated line ink without slicing filled curves."""
+    from PIL import Image
+
+    arr = np.full((120, 120, 3), 255, dtype=np.uint8)
+    # Filled silhouette x=10..80, y=30..70
+    arr[30:70, 10:80] = 0
+    # Vertical gridline at x=45..48 spanning y=10..110
+    arr[10:110, 45:49] = 0
+    img_path = tmp_path / "diag.png"
+    Image.fromarray(arr).save(img_path)
+
+    session = StraditizeSession()
+    session.load_image(str(img_path))
+    roi_id = session.rois[0]["id"]
+    session.roi_update(roi_id, x0=5, y0=5, x1=115, y1=115)
+    session.extract_foreground()
+    session.columns = [
+        {
+            "col_index": 0,
+            "id": f"{roi_id}_col01",
+            "name": "Corylus",
+            "species": "Corylus",
+            "roi_id": roi_id,
+            "start": 10.0,
+            "startX": 10.0,
+            "end": 100.0,
+            "endX": 100.0,
+            "plot_type": "area",
+        }
+    ]
+    res = session.upsert_line_geometry(
+        roi_id=roi_id,
+        axis="v",
+        geometry={"type": "rect", "x0": 45, "y0": 10, "x1": 48, "y1": 110},
+    )
+    cand_id = res["candidates"][-1]["id"]
+    session.set_line_geometry_status(cand_id, status="removed")
+
+    mask = session._extraction_mask(roi_id=roi_id)
+    assert mask is not None
+    # Isolated vertical line in white background is erased
+    assert not mask[15, 45:49].any()
+    # Inside filled curve, horizontal connectivity is preserved
+    assert mask[50, 45:49].all()
+
+    pts = session.digitize(0)["points"]
+    max_x = max(p["x"] for p in pts if 30 <= p["y"] < 70)
+    assert max_x >= 79.0

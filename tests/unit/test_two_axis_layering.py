@@ -364,7 +364,7 @@ class TestRealFigureAcceptance(unittest.TestCase):
     # 指向**已入库**的那张。原路径 output/han2026_ngamring/fig3_raw.jpeg 被
     # .gitignore:68 的 `output/` 排除，CI 上不存在 → 本类三条验收一直静默 skip。
     # 两张图 sha256 完全相同（927231034b9865bb…），换路径不改判据。
-    FIGURE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+    FIGURE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 
     def _load(self):
         from pathlib import Path
@@ -380,11 +380,11 @@ class TestRealFigureAcceptance(unittest.TestCase):
         rgb = self._load()
         solid, _shadow = split_by_colour_and_luminance(rgb)
 
-        mid_grey = np.abs(rgb.astype(int) - np.array([182, 182, 182])).max(axis=-1) <= 8
-        n = int(mid_grey.sum())
-        self.assertGreater(n, 1000, "该图版应含中灰填充像素")
-        coverage = float((mid_grey & solid).sum()) / n
-        self.assertGreaterEqual(coverage, 0.95, f"中灰填充覆盖率 {coverage:.1%} < 95%")
+        sage_fill = np.abs(rgb.astype(int) - np.array([159, 179, 134])).max(axis=-1) <= 8
+        n = int(sage_fill.sum())
+        self.assertGreater(n, 1000, "该图版应含浅灰绿填充像素")
+        coverage = float((sage_fill & solid).sum()) / n
+        self.assertGreaterEqual(coverage, 0.95, f"浅灰绿填充覆盖率 {coverage:.1%} < 95%")
 
     def test_envelopes_stay_out_of_the_reading(self):
         rgb = self._load()

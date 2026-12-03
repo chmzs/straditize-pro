@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "straditize-pro"
-version = "2.4.2"
+version = "2.5.0"
 description = "Modern Geological & Stratigraphic Diagram Digitizer Core"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -50,8 +50,8 @@ include = ["straditize_core*"]
 # models = ONNX 识别模型；data = 硅藻属词表 diatom_genera.json。
 # 后者原先漏配，pip 装的包会静默退回"只有花粉词表"（PyInstaller 路径早已登记）。
 "straditize_core.ocr" = ["models/*", "data/*"]
-# 内置范例图（load_image / load_age_depth_diagram 的 sample_key 读取）
-"straditize_core.assets" = ["age_models/*", "tutorials/*"]
+# 内置范例图与 Demo 工程包（load_image / load_age_depth_diagram / demo-projects 读取）
+"straditize_core.assets" = ["age_models/*", "tutorials/*", "demo_projects/*"]
 
 # ---------------------------------------------------------------------------
 # Ruff（原独立 ruff.toml，已并入本文件作为唯一配置源）

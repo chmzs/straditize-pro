@@ -103,6 +103,8 @@ export interface ColumnGroup {
   scale_type: 'linear' | 'log';
   exaggeration_mult?: number | null;
   exagg_style?: 'line' | 'area';
+  /** 组级二值化阈值覆写（0–255）；null/undefined 表示跟随全局阈值。 */
+  threshold?: number | null;
   tick_layout: Array<{ rel: number }>;
   /** 组参考标尺物理跨度 (px)，例如 38.5px 对应 20% */
   ref_span_px?: number;

@@ -396,6 +396,16 @@ export function render(data: DiagramData): string {
               <span style="font-size: var(--font-size-xs); color: var(--text-muted); margin-left: 2px;">${currentGroup?.exagg_style === 'area' ? '浅色填充 ÷N' : '外线骨架 ÷N'}</span>
             </div>
             ` : ''}
+
+            <label for="grp-threshold-inp" style="font-size: var(--font-size-xs); color: var(--text-muted);" title="组级二值化阈值覆写（0–255）；留空表示跟随全局阈值。仅对浅色/深色特殊组微调，不影响其他组。">阈值</label>
+            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+              <input id="grp-threshold-inp" type="number" data-edit-preserve="1" min="0" max="255" step="1"
+                     value="${currentGroup?.threshold != null ? String(Math.round(Number(currentGroup.threshold))) : ''}"
+                     placeholder="自动"
+                     title="组级二值化阈值 (0–255)，留空跟随全局"
+                     style="height: var(--control-h-sm); width: 72px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 6px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; text-align: right;" />
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-threshold-auto" style="padding: 1px 7px; font-size: var(--font-size-xs);" title="清除组级覆写，跟随全局阈值">跟随全局</button>
+            </div>
           </div>
 
           <!-- 组内属种与批量划组管理 -->
@@ -940,6 +950,34 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         }
       });
     });
+
+    const grpThreshInput = root.querySelector<HTMLInputElement>('#grp-threshold-inp');
+    root.querySelector('#btn-group-threshold-auto')?.addEventListener('click', () => {
+      if (grpThreshInput) grpThreshInput.value = '';
+      void patchGroup({ threshold: null });
+    });
+    if (grpThreshInput) {
+      grpThreshInput.addEventListener('keydown', (ev) => {
+        if ((ev as KeyboardEvent).key === 'Enter') grpThreshInput.blur();
+      });
+      grpThreshInput.addEventListener('change', () => {
+        const raw = grpThreshInput.value.trim();
+        if (raw === '') {
+          void patchGroup({ threshold: null });
+          return;
+        }
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num < 0 || num > 255) {
+          const roi = activeRoi();
+          const gid = effectiveGroupId();
+          const grp = roi?.x_groups?.find((g) => g.id === gid);
+          grpThreshInput.value = grp?.threshold != null ? String(Math.round(Number(grp.threshold))) : '';
+          ctx.setHudNotice('组阈值必须在 0 到 255 之间', 3000);
+          return;
+        }
+        void patchGroup({ threshold: Math.round(num) });
+      });
+    }
     if (exagInput) {
       exagInput.addEventListener('keydown', (ev) => {
         if ((ev as KeyboardEvent).key === 'Enter') exagInput.blur();

@@ -135,6 +135,23 @@ def build_age_depth_frame(
     return pd.DataFrame(renamed)
 
 
+def _fill_known_sample_ages(
+    mapped_samples: dict[str, Any] | None, depth_provenance: dict[str, Any]
+) -> None:
+    """Preserve known sample ages when primary_axis == 'age' and predict_age returns None."""
+    if not mapped_samples or depth_provenance.get("primary_axis") != "age":
+        return
+    known_ages = depth_provenance.get("known_ages")
+    age_est = mapped_samples.get("age_est")
+    if not isinstance(known_ages, list) or not isinstance(age_est, list):
+        return
+    if len(known_ages) != len(age_est):
+        return
+    for idx, val in enumerate(age_est):
+        if val is None:
+            age_est[idx] = known_ages[idx]
+
+
 class AgeDepthSessionMixin:
     """Age-depth model diagram loading, calibration, extraction, and Bacon modeling."""
 
@@ -223,6 +240,7 @@ class AgeDepthSessionMixin:
                         "depth_source": "sample horizons read as age; depths inverted from the model",
                         "inverse_extrapolated_count": int(sum(inverse["extrapolated"])),
                         "observed_age_range": inverse["observed_age_range"],
+                        "known_ages": [round(float(v), 4) for v in readings],
                     }
                 elif axis == "depth":
                     return [round(float(v), 2) for v in readings], {
@@ -325,8 +343,10 @@ class AgeDepthSessionMixin:
                 Path(__file__).resolve().parent.parent / "assets" / "age_models"
             )
             sample_map = {
-                "bacon": str(sample_dir / "bacon_szek.png"),
-                "bchron": str(sample_dir / "bchron_stepped.png"),
+                "bacon": str(sample_dir / "szek-bacon.png"),
+                "lithology": str(sample_dir / "lithology-bacon.jpg"),
+                "allen1999": str(sample_dir / "allen1999-bacon.jpg"),
+                "rlgh3": str(sample_dir / "rlgh3-bacon.jpg"),
             }
             image_path = sample_map.get(sample_key.lower())
 
@@ -453,8 +473,8 @@ class AgeDepthSessionMixin:
         sample_depths, depth_provenance = self.sample_depths_for_model(model)
         mapped_samples = model.predict_age(sample_depths) if sample_depths else None
         if mapped_samples:
+            _fill_known_sample_ages(mapped_samples, depth_provenance)
             mapped_samples["depth_provenance"] = depth_provenance
-            self._attach_horizon_ids(mapped_samples)
             self._attach_horizon_ids(mapped_samples)
 
         ensemble_info = None
@@ -566,6 +586,7 @@ class AgeDepthSessionMixin:
             if sample_depths:
                 mapped_samples = self.age_depth_model.predict_age(sample_depths)
                 if mapped_samples:
+                    _fill_known_sample_ages(mapped_samples, depth_provenance)
                     mapped_samples["depth_provenance"] = depth_provenance
                     self._attach_horizon_ids(mapped_samples)
                     try:
@@ -728,8 +749,8 @@ class AgeDepthSessionMixin:
         sample_depths, depth_provenance = self.sample_depths_for_model(model)
         mapped_samples = model.predict_age(sample_depths) if sample_depths else None
         if mapped_samples:
+            _fill_known_sample_ages(mapped_samples, depth_provenance)
             mapped_samples["depth_provenance"] = depth_provenance
-            self._attach_horizon_ids(mapped_samples)
             self._attach_horizon_ids(mapped_samples)
 
         return {

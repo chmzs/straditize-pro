@@ -1,6 +1,6 @@
 {
   "name": "straditize-modern-frontend",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "Modern Interactive Geological Pollen Diagram Digitizer Frontend",
   "type": "module",
   "scripts": {

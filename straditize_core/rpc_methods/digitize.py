@@ -14,6 +14,7 @@ def register(dispatcher: Any, session: Any) -> None:
         threshold: float | None = None,
         mode: str | None = None,
         extraction_mode: str | None = None,
+        return_overlay: bool = False,
     ) -> dict[str, Any]:
         """Segment ink from the background.
 
@@ -45,6 +46,7 @@ def register(dispatcher: Any, session: Any) -> None:
             threshold=threshold,
             extraction_mode=extraction_mode,
             column_edges=edges,
+            return_overlay=return_overlay,
             **forwarded,
         )
 

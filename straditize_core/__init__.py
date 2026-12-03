@@ -165,4 +165,4 @@ __all__ = [
     "trace_line_center",
 ]
 
-__version__ = "2.4.2"
+__version__ = "2.5.0"

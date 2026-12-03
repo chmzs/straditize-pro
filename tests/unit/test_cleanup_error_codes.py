@@ -30,7 +30,7 @@ from straditize_core.protocol import INTERNAL_ERROR, INVALID_PARAMS, JsonRpcDisp
 from straditize_core.rpc_methods import cleanup as cleanup_methods
 from straditize_core.session import StraditizeSession
 
-PLATE = "tests/data/figures/plates/han2026GPC_ngamringLake_withbackcolor.jpeg"
+PLATE = "straditize_core/assets/tutorials/rlgh3-pollen.png"
 INTERNAL_HINT = "请查看服务器控制台日志"
 
 

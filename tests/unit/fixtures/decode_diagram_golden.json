@@ -108,14 +108,14 @@
  },
  "path_plate": {
   "ok": {
-   "format": "JPEG",
-   "mode": "RGB",
-   "path": "han2026GPC_ngamringLake_withbackcolor.jpeg",
+   "format": "PNG",
+   "mode": "P",
+   "path": "rlgh3-pollen.png",
    "pdf_info": null,
    "raw_pdf_len": null,
    "size": [
-    2132,
-    928
+    3300,
+    1550
    ]
   }
  },
@@ -148,7 +148,7 @@
  "sample_unknown_key": {
   "raised": {
    "code": -32602,
-   "message": "未知的 sample_key 'no-such-sample'。可选范例：['beginner', 'hoya', 'verification']。"
+   "message": "未知的 sample_key 'no-such-sample'。可选范例：['allen1999', 'beginner', 'hoya', 'rlgh3', 'verification']。"
   }
  },
  "vector_pdf_b64": {

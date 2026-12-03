@@ -293,6 +293,21 @@ def _prepare_search_window(
             rule_box, px_ages, px_depths, w, h
         ):
             rx0, ry0, rx1, ry1 = rule_box
+            # When _detect_axis_rule_box misses a spine on one side, it falls back
+            # to the image border (0 or w/h). On multi-panel figures (e.g. Bacon
+            # MCMC trace panels above the main plot), an un-anchored border lets
+            # the search window swallow adjacent subplots; clamp any border-bound
+            # edge that overshoots the calibrated span back to the calibration margin.
+            overshoot_x = 0.35 * span_x
+            overshoot_y = 0.35 * span_y
+            if rx0 <= 0 and px_ages[0] - rx0 > overshoot_x:
+                rx0 = int(px_ages[0] - retain_frac * span_x)
+            if rx1 >= w and rx1 - px_ages[1] > overshoot_x:
+                rx1 = int(px_ages[1] + retain_frac * span_x) + 1
+            if ry0 <= 0 and px_depths[0] - ry0 > overshoot_y:
+                ry0 = int(px_depths[0] - retain_frac * span_y)
+            if ry1 >= h and ry1 - px_depths[1] > overshoot_y:
+                ry1 = int(px_depths[1] + retain_frac * span_y) + 1
             roi_source = f"axis rule extents {rule_box}"
         else:
             # No usable rule box (a frame-less or very light rendering, or the detected
@@ -531,6 +546,8 @@ def _trace_curve(
     thr: float,
     thr_loose: float,
     half_window: int,
+    *,
+    allow_row_adaptive: bool = False,
 ) -> tuple[list[int], list[float], list[float], list[float]]:
     """逐行追踪中值线，并测量其周围的包络。
 
@@ -550,7 +567,12 @@ def _trace_curve(
         if row_peak < max(20.0, thr * 0.55):
             # Nothing strong enough: a genuine gap (hiatus) or blank margin.
             continue
-        runs = _contiguous_runs(prof >= thr)
+        eff_thr = (
+            min(thr, max(20.0, row_peak * 0.75))
+            if (allow_row_adaptive and row_peak < thr)
+            else thr
+        )
+        runs = _contiguous_runs(prof >= eff_thr)
         keep: list[tuple[float, float, int, int]] = []
         for r0, r1 in runs:
             seg = prof[r0 : r1 + 1]
@@ -558,7 +580,7 @@ def _trace_curve(
             # 放宽相对峰值门槛至 0.50（原 0.80），避免同一行出现高亮测年符号/黑色箱线时把淡红虚线直接丢弃
             if peak < 0.50 * row_peak:
                 continue
-            weights = np.maximum(seg - thr * 0.5, 0.0)
+            weights = np.maximum(seg - eff_thr * 0.5, 0.0)
             w2 = weights ** 2
             if w2.sum() <= 0:
                 centroid = (r0 + r1) / 2.0
@@ -570,6 +592,47 @@ def _trace_curve(
         if keep:
             keep.sort(key=lambda c: c[1], reverse=True)
             candidates[row] = keep[:6]
+
+    # When dark 14C markers in one half of a figure push Otsu `thr` above the
+    # faint envelope of the remaining half (leaving >25 untraced rows), collect
+    # candidates in those untraced regions with a row-adaptive threshold so the
+    # curve is not truncated prematurely.
+    if candidates and not allow_row_adaptive:
+        traced_sorted = sorted(candidates)
+        untraced_ranges: list[range] = []
+        if traced_sorted[0] > 25:
+            untraced_ranges.append(range(0, traced_sorted[0]))
+        for prev_r, next_r in zip(traced_sorted, traced_sorted[1:]):
+            if next_r - prev_r - 1 > 25:
+                untraced_ranges.append(range(prev_r + 1, next_r))
+        if rh - 1 - traced_sorted[-1] > 25:
+            untraced_ranges.append(range(traced_sorted[-1] + 1, rh))
+        for r_range in untraced_ranges:
+            for row in r_range:
+                prof = channel[row]
+                row_peak = float(prof.max())
+                if row_peak < max(20.0, thr * 0.55):
+                    continue
+                eff_thr = min(thr, max(20.0, row_peak * 0.75))
+                runs = _contiguous_runs(prof >= eff_thr)
+                keep = []
+                for r0, r1 in runs:
+                    seg = prof[r0 : r1 + 1]
+                    peak = float(seg.max())
+                    if peak < 0.50 * row_peak:
+                        continue
+                    weights = np.maximum(seg - eff_thr * 0.5, 0.0)
+                    w2 = weights ** 2
+                    if w2.sum() <= 0:
+                        centroid = (r0 + r1) / 2.0
+                    else:
+                        centroid = float(
+                            r0 + (w2 * np.arange(seg.size)).sum() / w2.sum()
+                        )
+                    keep.append((centroid, peak, r0, r1))
+                if keep:
+                    keep.sort(key=lambda c: c[1], reverse=True)
+                    candidates[row] = keep[:6]
 
     if not candidates:
         return [], [], [], []
@@ -750,7 +813,12 @@ def _select_curve_channel(
 
     if chroma_available:
         c_rows, c_curve, c_min, c_max = _trace_curve(
-            chroma_smoothed, smoothed, thr_chroma, thr_loose, generous
+            chroma_smoothed,
+            smoothed,
+            thr_chroma,
+            thr_loose,
+            generous,
+            allow_row_adaptive=True,
         )
         span_ratio = len(c_rows) / max(1, len(row_idx))
         auto_prefers_chroma = len(c_rows) >= 5 and span_ratio >= 0.55
@@ -1036,11 +1104,12 @@ def _rows_to_model(
         notes=notes,
         axis_orientation=axis_orientation,
     )
+    age_px_flipped = calibrator.px2age(1.0) < calibrator.px2age(0.0)
     if axis_orientation == "x_depth_y_age":
         model.px_x = abs_rows
         model.px_y_curve = abs_curve
-        model.px_y_lower = abs_min
-        model.px_y_upper = abs_max
+        model.px_y_lower = abs_max if age_px_flipped else abs_min
+        model.px_y_upper = abs_min if age_px_flipped else abs_max
     else:
         model.px_y = abs_rows
         model.px_x_curve = abs_curve

@@ -27,6 +27,14 @@ const SAMPLE_TRUTH: Record<string, [number, number]> = {
   hoya: [2339, 1654],
   // straditize_core/assets/tutorials/beginner-tutorial.png
   beginner: [1923, 1796],
+  // straditize_core/assets/tutorials/allen1999-monticchio.jpg
+  allen1999: [1761, 1187],
+  // straditize_core/assets/tutorials/rlgh3-pollen.png
+  rlgh3: [3300, 1550],
+  // straditize_core/assets/demo_projects/allen1999_monticchio.tar
+  'demo:allen1999': [1761, 1187],
+  // straditize_core/assets/demo_projects/rlgh3_pollen.tar
+  'demo:rlgh3': [3300, 1550],
 };
 
 interface ImageState {

@@ -31,7 +31,7 @@ FIGURE_DIR = REPO_ROOT / "straditize_core" / "assets" / "age_models"
 
 
 def _bacon():
-    img = Image.open(FIGURE_DIR / "bacon_szek.png").convert("RGB")
+    img = Image.open(FIGURE_DIR / "szek-bacon.png").convert("RGB")
     cal = AgeDepthAxisCalibrator(
         depth_px=[32.0, 668.0],
         depth_vals=[0.0, 150.0],
