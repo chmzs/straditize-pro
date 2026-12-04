@@ -38,7 +38,19 @@ assert.deepEqual(payload, [
   { row: 511, x: 324, manual: true },
   { row: 521, x: 400, manual: false },
 ]);
-// 5. 非有限值不参与钳制（避免 NaN 传成 NaN 之外的东西）
+// 5. 保留可选 source 字段（夸大列内/外点切换写回依赖它）
+const payloadWithSource = controlPointsForWriteback(
+  [
+    { x: 350, y: 100, isManual: true, source: 'main_1x' },
+    { x: 380, y: 120, isManual: false, source: 'exagg_5x' },
+  ],
+  ZERO
+);
+assert.deepEqual(payloadWithSource, [
+  { row: 100, x: 350, manual: true, source: 'main_1x' },
+  { row: 120, x: 380, manual: false, source: 'exagg_5x' },
+]);
+// 6. 非有限值不参与钳制（避免 NaN 传成 NaN 之外的东西）
 assert.ok(Number.isNaN(clampToZeroPoint(Number.NaN, ZERO)));
 
 console.log('OK：写回载荷已按当前 0 点钳制');

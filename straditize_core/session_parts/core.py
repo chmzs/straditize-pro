@@ -1894,32 +1894,63 @@ class CoreMixin:
     def column_add(self, column: dict[str, Any]) -> dict[str, Any]:
         """Adds a column definition to the project."""
         self._record_history("Add column")
+        for idx, existing_col in enumerate(self.columns):
+            existing_col["col_index"] = idx
         c_idx = len(self.columns)
         col_code = f"col{c_idx + 1:02d}"
         name = column.get("species") or column.get("name") or col_code
-        col_dict = {
+        roi_id = column.get("roi_id") or getattr(self, "active_roi_id", None)
+        if not roi_id:
+            rois = getattr(self, "rois", None) or []
+            if rois and isinstance(rois[0], dict):
+                roi_id = rois[0].get("id")
+        existing_ids = {str(c.get("id")) for c in self.columns if c.get("id")}
+        candidate_id = str(column.get("id") or (f"{roi_id}_{col_code}" if roi_id else f"taxa_{c_idx}"))
+        seq = c_idx + 1
+        while candidate_id in existing_ids:
+            seq += 1
+            candidate_id = f"{roi_id}_col{seq:02d}" if roi_id else f"taxa_{seq}"
+        start_val = column.get("startX", column.get("start", 0))
+        end_val = column.get("endX", column.get("end", 100))
+        col_dict: dict[str, Any] = {
+            "id": candidate_id,
             "col_index": c_idx,
+            "_is_new_col": True,
             "name": name,
             "species": name,
-            "start": column.get("startX", column.get("start", 0)),
-            "end": column.get("endX", column.get("end", 100)),
+            "start": start_val,
+            "startX": start_val,
+            "end": end_val,
+            "endX": end_val,
             "scale_type": column.get("scale_type", "linear"),
             "x_ticks": column.get("x_ticks"),
             "startValue": column.get("startValue", 0),
             "tickValue": column.get("tickValue", 100),
-            "tickEndX": column.get("tickEndX", column.get("endX", 100)),
+            "tickEndX": column.get("tickEndX", end_val),
         }
+        if roi_id:
+            col_dict["roi_id"] = roi_id
         self.columns.append(col_dict)
-        self.taxa_names.append(name)
-        self.control_points[c_idx] = {}
-        # `manual_points` 只在 `_reset_columns()` 里建，`__init__` 不建；这里裸用
-        # `setdefault` 会让"还没走过一次分列就添列"的会话直接 AttributeError
-        # （经 `column.add` 冒成 -32603）。同文件 `:1751` 用的是 `getattr(...) or {}`，
-        # 两处口径必须一致：先确保容器存在，再写入。
+
+        # 按 ROI 顺序与 startX 从左到右重排，使中间插入列在侧栏与导出表头同步按序排列
+        roi_order = {
+            str(r.get("id")): idx
+            for idx, r in enumerate(getattr(self, "rois", None) or [])
+            if isinstance(r, dict) and r.get("id")
+        }
+        self.columns.sort(
+            key=lambda c: (
+                roi_order.get(str(c.get("roi_id") or ""), len(roi_order)),
+                float(c.get("startX", c.get("start", 0.0))),
+            )
+        )
+        self._reindex_columns(sync_taxa_names=True)
+        new_idx = int(col_dict["col_index"])
+        self.control_points.setdefault(new_idx, {})
         if not hasattr(self, "manual_points"):
             self.manual_points = {}
-        self.manual_points.setdefault(c_idx, {})
-        return {"col_index": c_idx, "column": col_dict}
+        self.manual_points.setdefault(new_idx, {})
+        return {"col_index": new_idx, "column": col_dict}
 
     def _resolve_col_index(self, col_index: int | str) -> int:
         """列的两种寻址：``col_index``(int) 或列 id(如 ``roi_1_col01``)。"""
@@ -1950,6 +1981,8 @@ class CoreMixin:
         old_column_points = getattr(self, "column_points", {}) or {}
         old_control_points = getattr(self, "control_points", {}) or {}
         old_manual_points = getattr(self, "manual_points", {}) or {}
+        old_deleted_points = getattr(self, "deleted_points", {}) or {}
+        new_deleted_points: dict[int, set[int]] = {}
         old_reader_types = getattr(self, "reader_types", {}) or {}
         old_x_scales = getattr(self, "x_scales", {}) or {}
         old_ctrl_cols = getattr(self, "control_point_columns", None) or set()
@@ -1970,6 +2003,8 @@ class CoreMixin:
                 # 变成匿名点，下一次重建即被覆盖。
                 if old_idx in old_manual_points:
                     new_manual_points[new_idx] = old_manual_points[old_idx]
+                if old_idx in old_deleted_points:
+                    new_deleted_points[new_idx] = set(old_deleted_points[old_idx])
                 if old_idx in old_reader_types:
                     new_reader_types[new_idx] = old_reader_types[old_idx]
                 if old_idx in old_x_scales:
@@ -1993,6 +2028,7 @@ class CoreMixin:
         self.column_points = new_column_points
         self.control_points = new_control_points
         self.manual_points = new_manual_points
+        self.deleted_points = new_deleted_points
         self.reader_types = new_reader_types
         self.x_scales = new_x_scales
         self.control_point_columns = new_control_point_columns
@@ -2058,6 +2094,8 @@ class CoreMixin:
         self.active_column_index = 0
         if hasattr(self, "manual_points"):
             self.manual_points = {}
+        if hasattr(self, "deleted_points"):
+            self.deleted_points = {}
         if hasattr(self, "taxa_names"):
             self.taxa_names = []
         return {"success": True, "count": 0}
@@ -2266,8 +2304,11 @@ class CoreMixin:
         peaks_points: list[tuple[int, int]] = []
         valleys_points: list[tuple[int, int]] = []
         bar_col_indices: set[int] = set()
+        # 记录每根真实 bar 的垂直跨度 (center_row, b_start, b_end)，防止其他列在 bar 边缘产生第 2 条线
+        bar_spans: list[tuple[int, int, int]] = []
 
         from .digitize import DigitizeSessionMixin
+        from .xscale import resolve_column_scale
 
         for _c_idx in range(len(self.columns)):
             col = self.columns[_c_idx]
@@ -2279,6 +2320,30 @@ class CoreMixin:
             if is_bar_like:
                 is_bar_diagram = True
                 bar_col_indices.add(int(_c_idx))
+                # 提取真实柱体行段 (b_start, b_end)
+                col_runs: list[tuple[int, int]] = []
+                if pts:
+                    zero_x = float(resolve_column_scale(self, col, _c_idx).abs_px0)
+                    thresh_x = max(c_start, zero_x) + 0.5
+                    run_s: int | None = None
+                    prev_r: int | None = None
+                    for p in pts:
+                        r_i = int(p["row"])
+                        if float(p["x"]) > thresh_x:
+                            if run_s is None:
+                                run_s = r_i
+                            elif prev_r is not None and r_i - prev_r > 1:
+                                col_runs.append((run_s, prev_r))
+                                run_s = r_i
+                            prev_r = r_i
+                        else:
+                            if run_s is not None and prev_r is not None:
+                                col_runs.append((run_s, prev_r))
+                                run_s = None
+                                prev_r = None
+                    if run_s is not None and prev_r is not None:
+                        col_runs.append((run_s, prev_r))
+
                 # 优先使用已有的控制点（保留用户在 Step 7 手工增删的柱体），否则从柱形像素提取中心行
                 existing_cps = (getattr(self, "control_points", None) or {}).get(_c_idx)
                 if existing_cps:
@@ -2288,7 +2353,13 @@ class CoreMixin:
                 else:
                     bar_rows = []
                 for _row in bar_rows:
-                    peaks_points.append((int(_row), int(_c_idx)))
+                    r_int = int(_row)
+                    peaks_points.append((r_int, int(_c_idx)))
+                    matched_run = next((rn for rn in col_runs if rn[0] <= r_int <= rn[1]), None)
+                    if matched_run is not None:
+                        bar_spans.append((r_int, matched_run[0], matched_run[1]))
+                    else:
+                        bar_spans.append((r_int, r_int - 2, r_int + 2))
                 continue
 
             if len(pts) < 5:
@@ -2443,6 +2514,37 @@ class CoreMixin:
                     else:
                         merged.append(h)
             horizons = merged
+
+        # 图谱含 bar 列时，原数据没有画 bar 的空白区代表无采样：
+        # 1) 落入某根真实 bar 垂直跨度 [b_start - 1, b_end + 1] 内的非 bar 边缘簇并入对应 bar 中心；
+        # 2) 落入 bar 外部空白区的非 bar 伪层位直接丢弃，不作为自动共识层位输出。
+        if bar_spans and horizons:
+            bar_horizons = [h for h in horizons if h["_cols"] & bar_col_indices]
+            if bar_horizons:
+                kept: list[dict[str, Any]] = []
+                for h in horizons:
+                    if h["_cols"] & bar_col_indices:
+                        kept.append(h)
+                        continue
+                    r_px = int(h["row_px"])
+                    covering = [
+                        (abs(r_px - c_r), c_r)
+                        for c_r, b_s, b_e in bar_spans
+                        if (b_s - 1) <= r_px <= (b_e + 1)
+                    ]
+                    if not covering:
+                        continue
+                    _, target_c_r = min(covering, key=lambda item: item[0])
+                    target_bh = min(
+                        bar_horizons,
+                        key=lambda bh: abs(int(bh["row_px"]) - target_c_r),
+                    )
+                    target_bh["_cols"] = target_bh["_cols"] | h["_cols"]
+                    target_bh["support_columns"] = len(target_bh["_cols"])
+                    target_bh["member_count"] += h["member_count"]
+                    if target_bh["polarity"] != h["polarity"]:
+                        target_bh["polarity"] = "mixed"
+                horizons = kept
 
         for h in horizons:
             h.pop("_cols", None)

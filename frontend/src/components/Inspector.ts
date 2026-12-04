@@ -14,6 +14,7 @@ export interface InspectorCallbacks {
   onDigitizeActiveColumn: () => Promise<void>;
   onAdvanceWorkflowStage?: (targetStage: number) => void;
   onFocusWorldPoint?: (worldPt: { x: number; y: number }, targetScale?: number) => void;
+  onFocusSampleRow?: (rowPx: number) => void;
   onFitToScreen?: () => void;
   onOpenDataViewer?: () => void;
   /** 打开 OCR 复核模态；由步骤 5 面板的【自动识别属种名】按钮调用。 */
@@ -31,6 +32,8 @@ export interface InspectorCallbacks {
   onClearAllXTicks?: () => Promise<void>;
   /** 步骤 4：清空并重新自动分列。 */
   onRedetectColumns?: () => Promise<void>;
+  /** 步骤 4：确认应用当前列划分。 */
+  onConfirmSplitColumns?: () => Promise<void>;
   onClearAllColumns?: () => Promise<void>;
   /** 步骤 3：清空 Y 轴两点标定。 */
   onClearYCalibration?: () => void;

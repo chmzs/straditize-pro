@@ -120,6 +120,7 @@ class QaMixin:
             ]
             horizons_data.append(
                 {
+                    "row_px": int(horizon_rows[h_idx]),
                     "depth": horizon_depths[h_idx],
                     "values": row_vals,
                 }

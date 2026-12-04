@@ -213,8 +213,11 @@ export function render(data: DiagramData): string {
                           ? `<span style="font-size: 8.5px; color: var(--accent-amber); background: rgba(245, 158, 11, 0.1); padding: 0 3px; border-radius: 2px;" title="95% CI: ${s.age_lower ?? s.age_min ?? '--'} ~ ${s.age_upper ?? s.age_max ?? '--'} cal yrBP">≈ ${Math.round(s.age_est ?? s.age ?? 0)} cal yrBP</span>`
                           : '';
                       const hid = s.horizon_id || ('H' + String(idx + 1).padStart(4, '0'));
+                      const isSel =
+                        data.selectedSampleRowPx != null &&
+                        Math.abs(s.row_px - data.selectedSampleRowPx) < 0.5;
                       return `
-                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 3px 6px; border-bottom: 1px solid rgba(0,0,0,0.04);">
+                        <div class="sample-horizon-row" data-row-px="${s.row_px}" style="display: flex; justify-content: space-between; align-items: center; padding: 3px 6px; border-bottom: 1px solid rgba(0,0,0,0.04); cursor: pointer; ${isSel ? 'background: rgba(239, 68, 68, 0.12);' : ''}">
                           <div style="display: flex; align-items: center; gap: 4px;">
                             <span><strong style="color: var(--accent-blue);">${hid}</strong> Y=${s.row_px}px</span>
                             ${polarityBadge}
@@ -417,6 +420,20 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     };
     applySamplesSnapshot(latest);
   };
+
+  // 点击层位列表行：在画布上以鲜红实线突出显示并垂直居中
+  root.querySelectorAll('.sample-horizon-row').forEach((rowEl) => {
+    rowEl.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement)?.closest('button')) return;
+      const rowPx = Number(rowEl.getAttribute('data-row-px'));
+      if (!Number.isFinite(rowPx)) return;
+      root.querySelectorAll('.sample-horizon-row').forEach((el) => {
+        (el as HTMLElement).style.background =
+          Number(el.getAttribute('data-row-px')) === rowPx ? 'rgba(239, 68, 68, 0.12)' : '';
+      });
+      ctx.onFocusSampleRow?.(rowPx);
+    });
+  });
 
   // 单行层位锁定/解锁切换 (issue #86 / #156：写前先校验 epoch，防陈旧快照整表回滚)
   root.querySelectorAll('.btn-toggle-lock-sample').forEach((btn) => {

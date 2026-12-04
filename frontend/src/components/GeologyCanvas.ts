@@ -713,6 +713,20 @@ private pointer: PointerState = {
     this.requestRender();
   }
 
+  /**
+   * 选中并高亮指定采样层位线（鲜红实线），并将视口垂直居中到该行。
+   */
+  public scrollToSampleRow(rowPx: number): void {
+    if (!Number.isFinite(rowPx)) return;
+    this.data.selectedSampleRowPx = rowPx;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.height > 0) {
+      this.viewport.panY = rect.height / 2 - rowPx * this.viewport.scale;
+      this.viewport.fittedToScreen = false;
+    }
+    this.requestRender();
+  }
+
   public getActiveColumn(): TaxaColumn | undefined {
     return this.data.columns.find((c) => c.id === this.data.activeTaxaId);
   }
@@ -859,14 +873,17 @@ private pointer: PointerState = {
         Boolean(this.data.selectedEntity) ||
         (this.workflowStage === STAGE.CLEANUP && Boolean(this.selectedGeometryId)),
       run: (e) => {
-        const step = e.shiftKey ? 10 : 1;
+        const isPointNudge =
+          !this.selectedGeometryId && this.data.selectedEntity?.type === 'point';
+        const xStep = e.shiftKey ? 10 : isPointNudge ? 1 / 3 : 1;
+        const yStep = e.shiftKey ? 10 : 1;
         let dx = 0;
         let dy = 0;
-        if (e.code === 'ArrowLeft') dx = -step;
-        if (e.code === 'ArrowRight') dx = step;
-        if (e.code === 'ArrowUp') dy = -step;
-        if (e.code === 'ArrowDown') dy = step;
-        // 步骤 4 的几何选中也走这里：tooltip 早就承诺「方向键 1px 精调」。
+        if (e.code === 'ArrowLeft') dx = -xStep;
+        if (e.code === 'ArrowRight') dx = xStep;
+        if (e.code === 'ArrowUp') dy = -yStep;
+        if (e.code === 'ArrowDown') dy = yStep;
+        // 步骤 4 的几何选中也走这里：保持 1px 精调；控制点水平微调为 1/3px（垂直保持 1px 整行）。
         if (this.selectedGeometryId && !this.data.selectedEntity) {
           this.nudgeSelectedGeometry(dx, dy);
         } else {
@@ -944,6 +961,17 @@ private pointer: PointerState = {
       label: 'D 删除控制点',
     },
     {
+      codes: ['KeyX'],
+      plain: true,
+      when: () =>
+        (this.workflowStage === STAGE.SPEARS_AND_SAMPLES || this.workflowStage === STAGE.QA) &&
+        this.data.selectedEntity?.type === 'point',
+      run: () => {
+        this.toggleSelectedPointsSource();
+      },
+      label: 'X 切换控制点内/外点 (Step 7/8)',
+    },
+    {
       codes: ['KeyM'],
       plain: true,
       run: () => {
@@ -957,16 +985,6 @@ private pointer: PointerState = {
         this.notifyNotice('测量尺 (M): 在图上按住左键拖一条线，读出 Δx / Δy / 距离 (px)');
       },
       label: 'M 测量尺',
-    },
-    {
-      codes: ['KeyC'],
-      plain: true,
-      run: () => {
-        if (!this.guardTool('addCol')) return;
-        this.setToolMode('addCol');
-        this.notifyNotice('切换工具: 添加属种列 (C) - 点击图表插入垂直基线');
-      },
-      label: 'C 添加属种列',
     },
     {
       codes: ['KeyH'],
@@ -1284,23 +1302,9 @@ private pointer: PointerState = {
   }
 
   private onDoubleClick(e: MouseEvent): void {
+    // 解放鼠标左键双击：编辑控制点连续快击时不再触发视口缩放或 Fit-to-Screen 跳变；
+    // 全图居中请使用快捷键 F 或工具栏「适应屏幕」按钮。
     if (e.button !== 0) return;
-    const screenPt = this.getCanvasPoint(e);
-    const hitAnchor = this.findHitAnchor(screenPt);
-
-    if (hitAnchor) {
-      const col = this.data.columns.find((c) => c.id === hitAnchor.taxaId);
-      const pt = col?.controlPoints.find((p) => p.id === hitAnchor.pointId);
-      if (col && pt) {
-        this.focusWorldPoint({ x: pt.x, y: pt.y }, 2.0);
-        this.notifyNotice(`已聚焦锚点: ${col.name} [X:${pt.x}, Y:${pt.y}]`);
-      }
-      return;
-    }
-
-    // 双击空白处：自适应居中适应屏幕 (Fit to Screen)
-    this.fitToScreen();
-    this.notifyNotice('双击快速适应屏幕居中 (Fit to Screen)');
   }
 
   private getToolContext(): ToolContext {
@@ -1314,6 +1318,10 @@ private pointer: PointerState = {
       notifyNotice: (msg) => this.notifyNotice(msg),
       commitControlPoints: (colId) => this.commitControlPoints(colId),
       recordControlPointsBeforeEdit: (colId) => this.recordControlPointsBeforeEdit(colId),
+      getSelectedPointIds: () => this.selectedPointIds,
+      setSelectedPointIds: (ids) => {
+        this.selectedPointIds = ids;
+      },
       updateCursor: () => this.updateCursor(),
       setToolMode: (mode) => this.setToolMode(mode),
       getActiveColumn: () => this.getActiveColumn() ?? null,
@@ -1713,8 +1721,46 @@ private pointer: PointerState = {
     this.callbacks.onControlPointsCommit?.(idx, points);
   }
 
+  private selectedPointIds: string[] = [];
   private nudgeTimer: number | null = null;
   private pendingColumnNudgeBounds = new Map<string, { startX: number; endX: number }>();
+
+  /**
+   * Step 7–8 专用：切换选中单点（或 Ctrl+左键连续区间）的内点/外点属性（`main_1x` ↔ `exagg_Nx`）。
+   */
+  public toggleSelectedPointsSource(): void {
+    if (this.workflowStage !== STAGE.SPEARS_AND_SAMPLES && this.workflowStage !== STAGE.QA) return;
+    if (this.data.selectedEntity?.type !== 'point') return;
+    const { colId, pointId } = this.data.selectedEntity;
+    const col = this.data.columns.find((c) => c.id === colId);
+    if (!col) return;
+
+    const mult = col.exaggeration_mult ?? this.groupOfColumn(col)?.exaggeration_mult;
+    if (typeof mult !== 'number' || !Number.isFinite(mult) || mult <= 1) {
+      this.notifyNotice(`列 "${col.name}" 未设置夸大倍数，无需切换内/外点`);
+      return;
+    }
+
+    const targetIdSet =
+      this.selectedPointIds.length > 0 ? new Set(this.selectedPointIds) : new Set([pointId]);
+    const targets = col.controlPoints.filter((p) => targetIdSet.has(p.id));
+    if (targets.length === 0) return;
+
+    const exaggTag = `exagg_${Math.round(mult)}x`;
+    const hasNonMain = targets.some((p) => p.source !== 'main_1x');
+    const nextSource = hasNonMain ? 'main_1x' : exaggTag;
+
+    this.recordControlPointsBeforeEdit(col.id);
+    for (const pt of targets) {
+      pt.source = nextSource;
+      pt.isManual = true;
+    }
+    this.commitControlPoints(col.id);
+    this.requestRender();
+    this.callbacks.onDataChange?.();
+    const label = nextSource === 'main_1x' ? '内点 (1×)' : `外点 (${Math.round(mult)}×)`;
+    this.notifyNotice(`已将 ${targets.length} 个控制点切换为 ${label}`);
+  }
 
   public nudgeSelectedEntity(dx: number, dy: number): void {
     if (!this.data.selectedEntity) return;
@@ -1732,7 +1778,12 @@ private pointer: PointerState = {
           col.controlPoints.sort((a, b) => a.y - b.y);
           this.requestRender();
           this.callbacks.onDataChange?.();
-          this.notifyNotice(`微调控制点: ${col.name} [X:${pt.x}, Y:${pt.y}] (${dx !== 0 ? (dx > 0 ? `+${dx}px` : `${dx}px`) : ''} ${dy !== 0 ? (dy > 0 ? `+${dy}px` : `${dy}px`) : ''})`);
+          const fmtNum = (n: number): string => String(Number(n.toFixed(2)));
+          const dxText = dx !== 0 ? `${dx > 0 ? '+' : ''}${fmtNum(dx)}px` : '';
+          const dyText = dy !== 0 ? `${dy > 0 ? '+' : ''}${fmtNum(dy)}px` : '';
+          this.notifyNotice(
+            `微调控制点: ${col.name} [X:${fmtNum(pt.x)}, Y:${fmtNum(pt.y)}] (${dxText} ${dyText})`
+          );
 
           // 连续微调 500ms 后提交控制点写回与撤销记录
           if (this.nudgeTimer) clearTimeout(this.nudgeTimer);
@@ -2335,6 +2386,7 @@ private pointer: PointerState = {
       activeColumn: this.getActiveColumn() ?? null,
       hoveredPointId: this.pointer.anchor?.pointId ?? null,
       draggingPointId: dragAnchor?.pointId ?? null,
+      selectedPointIds: new Set(this.selectedPointIds),
     });
   }
 

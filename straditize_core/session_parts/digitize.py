@@ -228,6 +228,72 @@ def _subpixel_left_boundary(
     return float(max(0.0, w_col - mirrored_right))
 
 
+def _patch_discrete_bar_rows(
+    patched_x: dict[int, float],
+    old_ctrls: dict[int, float],
+    ctrls: dict[int, float],
+    x_changed_rows: list[int],
+    zero_x: float,
+    patch_low: int,
+    patch_high: int,
+) -> None:
+    """离散柱状图/符号图控制点同步：删点清零整根柱条，改/加点平顶同步整根柱条，绝不跨柱线性插值。"""
+    sorted_rows = sorted(patched_x)
+    if not sorted_rows:
+        return
+    threshold = zero_x + 0.5
+    bar_runs: list[tuple[int, int]] = []
+    run_start: int | None = None
+    prev_r: int | None = None
+    for r in sorted_rows:
+        is_bar = patched_x[r] > threshold
+        if is_bar:
+            if run_start is None:
+                run_start = r
+            elif prev_r is not None and r - prev_r > 1:
+                bar_runs.append((run_start, prev_r))
+                run_start = r
+            prev_r = r
+        else:
+            if run_start is not None and prev_r is not None:
+                bar_runs.append((run_start, prev_r))
+                run_start = None
+                prev_r = None
+    if run_start is not None and prev_r is not None:
+        bar_runs.append((run_start, prev_r))
+
+    all_anchors = sorted(set(old_ctrls) | set(ctrls))
+
+    for r in x_changed_rows:
+        pos = bisect_right(all_anchors, r)
+        prev_other = all_anchors[pos - 2] if pos >= 2 else None
+        next_other = all_anchors[pos] if pos < len(all_anchors) else None
+        lo_guard = int((prev_other + r) // 2) + 1 if prev_other is not None else patch_low
+        hi_guard = int((r + next_other) // 2) if next_other is not None else patch_high
+
+        matched_run = next((run for run in bar_runs if run[0] <= r <= run[1]), None)
+        if r not in ctrls:
+            if matched_run is not None:
+                lo = max(matched_run[0], lo_guard)
+                hi = min(matched_run[1], hi_guard)
+                for row_i in range(lo, hi + 1):
+                    if row_i in patched_x:
+                        patched_x[row_i] = float(zero_x)
+        else:
+            new_x = float(ctrls[r])
+            if matched_run is not None:
+                lo = max(matched_run[0], lo_guard)
+                hi = min(matched_run[1], hi_guard)
+            elif new_x > threshold:
+                lo = max(patch_low, lo_guard, r - 2)
+                hi = min(patch_high, hi_guard, r + 2)
+            else:
+                lo, hi = r, r
+            for row_i in range(lo, hi + 1):
+                if row_i in patched_x:
+                    patched_x[row_i] = new_x
+
+
 def _is_exaggerated_border_truncation(
     runs: list[tuple[int, int]],
     w_col: int,
@@ -312,6 +378,14 @@ class DigitizeSessionMixin:
         if not isinstance(store, dict):
             store = {}
             self.manual_points = store
+        return store
+
+    def _deleted_store(self) -> dict[int, set[int]]:
+        """用户手工删除过的控制点行集合：`col_index -> set[row]`。"""
+        store = getattr(self, "deleted_points", None)
+        if not isinstance(store, dict):
+            store = {}
+            self.deleted_points = store
         return store
 
     def digitize(
@@ -450,9 +524,28 @@ class DigitizeSessionMixin:
         # 没有这一步，重分列/重识别会把手工点整体覆盖掉（2026-11-10 用户缺陷：
         # 重跑检测分列后 type 33→34、Chenopodiaceae 40→42，人工补的点全部消失）。
         manual = self._manual_store().get(col_index, {})
+        deleted_rows = self._deleted_store().get(col_index, set())
+        suppressed_rows: list[int] = []
+        suppressed_orig: dict[int, float] = {}
+        if deleted_rows:
+            for r_val in list(control_points):
+                r_int = int(r_val)
+                if r_int in manual:
+                    continue
+                if any(abs(r_int - d_r) <= 2 for d_r in deleted_rows):
+                    suppressed_rows.append(r_int)
+                    suppressed_orig[r_int] = float(control_points.pop(r_val))
+            if suppressed_rows:
+                suppressed_set = set(suppressed_rows)
+                ctrl_pts_list = [
+                    p
+                    for p in ctrl_pts_list
+                    if int(round(float(p["y"]))) not in suppressed_set
+                ]
+
         for m_row, rec in manual.items():
             control_points[int(m_row)] = float(rec["x"])
-        if manual:
+        if manual or suppressed_rows:
             existing_sources = {p["id"]: p.get("source") for p in ctrl_pts_list}
             ctrl_pts_list = [
                 {
@@ -461,12 +554,70 @@ class DigitizeSessionMixin:
                     "y": float(row_int),
                     "type": str(manual.get(row_int, {}).get("kind") or "peak"),
                     "isManual": row_int in manual,
-                    "source": "manual"
-                    if row_int in manual
-                    else existing_sources.get(f"pt_{col_index}_{row_int}", "read"),
+                    "source": (
+                        manual.get(row_int, {}).get("source")
+                        or existing_sources.get(f"pt_{col_index}_{row_int}")
+                        or "manual"
+                    ),
                 }
                 for row_int, x_val in sorted(control_points.items())
             ]
+
+            # 同步把手工删除抑制与手工增/微调点真正融进逐行曲线 points，
+            # 确保重识别后曲线经过手工点且避开已删除点。
+            pts_by_row = {
+                int(p["row"]): p
+                for p in points
+                if p.get("row") is not None
+            }
+            if pts_by_row:
+                patch_low = min(pts_by_row)
+                patch_high = max(pts_by_row)
+                patched_x_map = {r: float(p["x"]) for r, p in pts_by_row.items()}
+                if reader_type in ("bar", "symbol"):
+                    if suppressed_rows:
+                        _patch_discrete_bar_rows(
+                            patched_x_map,
+                            suppressed_orig,
+                            {},
+                            suppressed_rows,
+                            float(scale.abs_px0),
+                            patch_low,
+                            patch_high,
+                        )
+                    if manual:
+                        manual_ctrls = {int(k): float(v["x"]) for k, v in manual.items()}
+                        _patch_discrete_bar_rows(
+                            patched_x_map,
+                            {},
+                            manual_ctrls,
+                            sorted(manual_ctrls),
+                            float(scale.abs_px0),
+                            patch_low,
+                            patch_high,
+                        )
+                elif control_points and (manual or suppressed_rows):
+                    sorted_c_rows = sorted(int(r) for r in control_points)
+                    c_rows_arr = np.array(sorted_c_rows, dtype=float)
+                    c_xs_arr = np.array(
+                        [float(control_points[r]) for r in sorted_c_rows], dtype=float
+                    )
+                    trigger_rows = sorted(
+                        {int(k) for k in manual} | set(suppressed_rows)
+                    )
+                    for start_w, end_w in _merge_row_windows(
+                        trigger_rows, patch_low, patch_high
+                    ):
+                        rows_w = np.arange(start_w, end_w + 1)
+                        xs_w = np.interp(rows_w, c_rows_arr, c_xs_arr)
+                        for r_w, x_w in zip(rows_w, xs_w):
+                            r_int = int(r_w)
+                            if r_int in patched_x_map:
+                                patched_x_map[r_int] = float(x_w)
+                for r_int, p_entry in pts_by_row.items():
+                    p_entry["x"] = float(patched_x_map[r_int])
+                    if r_int in manual and manual[r_int].get("source"):
+                        p_entry["source"] = str(manual[r_int]["source"])
 
         self.column_points[col_index] = points
         self.control_points[col_index] = control_points
@@ -1571,6 +1722,7 @@ class DigitizeSessionMixin:
                 )
 
         ctrls: dict[int, float] = {}
+        explicit_sources: dict[int, str] = {}
         manual = dict(self._manual_store().get(c_idx, {}))
         for point in points or []:
             row_raw = point.get("row", point.get("y"))
@@ -1583,8 +1735,17 @@ class DigitizeSessionMixin:
             row = int(round(float(row_raw)))
             self._reject_below_zero_point(c_idx, row, float(x_raw))
             ctrls[row] = float(x_raw)
+            src_raw = point.get("source")
+            src_val = str(src_raw).strip() if isinstance(src_raw, str) and src_raw.strip() else None
+            if src_val is not None:
+                explicit_sources[row] = src_val
             if point.get("manual", True):
-                manual[row] = {"x": float(x_raw), "kind": "manual"}
+                rec: dict[str, Any] = {"x": float(x_raw), "kind": "manual"}
+                if src_val is not None:
+                    rec["source"] = src_val
+                elif isinstance(manual.get(row), dict) and manual[row].get("source"):
+                    rec["source"] = manual[row]["source"]
+                manual[row] = rec
             else:
                 manual.pop(row, None)
         # 整列替换语义：已从控制点列表删除的手工锚点必须同步移出 manual_points，
@@ -1592,7 +1753,19 @@ class DigitizeSessionMixin:
         for stale_row in [r for r in manual if r not in ctrls]:
             manual.pop(stale_row, None)
 
-        if not ctrls:
+        col = self.columns[c_idx]
+        scale = resolve_column_scale(self, col, c_idx)
+        mult = scale.exaggeration_mult
+        plot_type = (
+            "area_exaggerated"
+            if (mult is not None and mult > 1.0)
+            else normalize_reader_type(
+                col.get("reader_type") or self._resolve_col_plot_type(col) or "area"
+            )
+        )
+        is_discrete_bar = plot_type in ("bar", "symbol")
+
+        if not ctrls and not is_discrete_bar:
             raise JsonRpcError(
                 INVALID_PARAMS,
                 "控制点列表为空：至少要保留两个端点，否则这一列没有可插值的曲线。",
@@ -1622,31 +1795,43 @@ class DigitizeSessionMixin:
         # `y1`，每一次同步都会被判成"删掉 y1 那枚、加上 y1-1 那枚"，凭空多一个窗口，
         # 而且 `_rebuild_column_points_from_anchors` 会顺着它把行集撑回 y1。
         last_row = max(int(y0), int(y1) - 1)
-        if y0 not in ctrls:
-            ctrls[y0] = float(usable_xs[0])
-        if last_row not in ctrls:
-            ctrls[last_row] = float(usable_xs[-1])
+        if not is_discrete_bar:
+            if y0 not in ctrls:
+                ctrls[y0] = float(usable_xs[0])
+            if last_row not in ctrls:
+                ctrls[last_row] = float(usable_xs[-1])
         # 历史脏值：值为 None 的锚点喂给插值会抛 float() 型错误 → 直接剔除。
         for dirty_row in [r for r, v in list(ctrls.items()) if v is None]:
             ctrls.pop(dirty_row, None)
-        if len(ctrls) < 2:
+        if not is_discrete_bar and len(ctrls) < 2:
             raise JsonRpcError(
                 STATE_ERROR,
                 "该列的控制点不足（剔除无效值后少于 2 个）：请重新数字化该列，或重新添加控制点。",
             )
 
+        original = {
+            int(p["row"]): p
+            for p in (self.column_points.get(c_idx) or [])
+            if p.get("row") is not None
+        }
+        source_changed_rows = {
+            row
+            for row, src_val in explicit_sources.items()
+            if (original.get(row) or {}).get("source") != src_val
+        }
         old_ctrls = {
             int(r): float(v)
             for r, v in (self.control_points.get(c_idx) or {}).items()
             if v is not None
         }
-        changed_rows = sorted(
+        x_changed_rows = sorted(
             row
             for row in set(old_ctrls) | set(ctrls)
             if row not in old_ctrls
             or row not in ctrls
             or float(ctrls[row]) != old_ctrls[row]
         )
+        changed_rows = sorted(set(x_changed_rows) | source_changed_rows)
 
         # 幂等：同一批锚点连发（前端微调去抖后重发、双击触发两次 commit）不重写任何行，
         # 也不推一条空的撤销项 —— 用户没改动，撤销栈就不该多一格。
@@ -1685,6 +1870,15 @@ class DigitizeSessionMixin:
         base_rows = sorted(base_ctrls)
         base_row_pos = {r: idx for idx, r in enumerate(base_rows)}
 
+        deleted_col = self._deleted_store().setdefault(c_idx, set())
+        for r_del in set(old_ctrls) - set(ctrls):
+            deleted_col.add(int(r_del))
+        for r_keep, rec_keep in manual.items():
+            # 用户在某行显式增/改了手工点 → 撤销该行附近 ±2px 的删除屏蔽
+            for d_r in list(deleted_col):
+                if abs(int(r_keep) - int(d_r)) <= 2:
+                    deleted_col.discard(d_r)
+
         self.control_points[c_idx] = ctrls
         self._manual_store()[c_idx] = manual
 
@@ -1692,11 +1886,6 @@ class DigitizeSessionMixin:
         sorted_anchor_rows = sorted(ctrls)
         anchor_rows = np.array(sorted_anchor_rows, dtype=float)
         anchor_xs = np.array([float(ctrls[int(r)]) for r in sorted_anchor_rows], dtype=float)
-        original = {
-            int(p["row"]): p
-            for p in (self.column_points.get(c_idx) or [])
-            if p.get("row") is not None
-        }
         patched_x = {
             int(row): float(point["x"])
             for row, point in original.items()
@@ -1708,39 +1897,76 @@ class DigitizeSessionMixin:
         # 上界收到 `y1 - 1`：`y1` 那一行属图框、不在行集里，窗口覆盖它只会
         # 给一个没有实测点的行编数（见 `_read_column_profile`）。
         patch_high = min(last_row, max(original)) if original else last_row
-        patched_rows = _merge_row_windows(changed_rows, patch_low, patch_high)
+        if is_discrete_bar:
+            patched_rows = []
+            if x_changed_rows:
+                _patch_discrete_bar_rows(
+                    patched_x,
+                    old_ctrls,
+                    ctrls,
+                    x_changed_rows,
+                    float(scale.abs_px0),
+                    patch_low,
+                    patch_high,
+                )
+        else:
+            # 只对坐标 (x/增删) 发生变化的锚点邻域重插值；仅切换 source 时保留原墨迹 x。
+            patched_rows = _merge_row_windows(x_changed_rows, patch_low, patch_high)
 
-        def _segment_matches_baseline(row_int: int) -> bool:
-            if row_int not in base_x_col or not sorted_anchor_rows:
-                return False
-            pos = bisect_right(sorted_anchor_rows, row_int)
-            if pos > 0 and sorted_anchor_rows[pos - 1] == row_int:
-                return base_ctrls.get(row_int) == ctrls[row_int]
-            if pos == 0 or pos >= len(sorted_anchor_rows):
-                return False
-            r_lo = sorted_anchor_rows[pos - 1]
-            r_hi = sorted_anchor_rows[pos]
-            if base_ctrls.get(r_lo) != ctrls[r_lo] or base_ctrls.get(r_hi) != ctrls[r_hi]:
-                return False
-            idx_lo = base_row_pos.get(r_lo)
-            idx_hi = base_row_pos.get(r_hi)
-            return idx_lo is not None and idx_hi is not None and idx_hi == idx_lo + 1
+            def _segment_matches_baseline(row_int: int) -> bool:
+                if row_int not in base_x_col or not sorted_anchor_rows:
+                    return False
+                pos = bisect_right(sorted_anchor_rows, row_int)
+                if pos > 0 and sorted_anchor_rows[pos - 1] == row_int:
+                    return base_ctrls.get(row_int) == ctrls[row_int]
+                if pos == 0 or pos >= len(sorted_anchor_rows):
+                    return False
+                r_lo = sorted_anchor_rows[pos - 1]
+                r_hi = sorted_anchor_rows[pos]
+                if base_ctrls.get(r_lo) != ctrls[r_lo] or base_ctrls.get(r_hi) != ctrls[r_hi]:
+                    return False
+                idx_lo = base_row_pos.get(r_lo)
+                idx_hi = base_row_pos.get(r_hi)
+                return idx_lo is not None and idx_hi is not None and idx_hi == idx_lo + 1
 
-        for start, end in patched_rows:
-            rows = np.arange(start, end + 1)
-            xs = np.interp(rows, anchor_rows, anchor_xs)
-            for row_val, x_val in zip(rows, xs):
-                row_int = int(row_val)
-                if _segment_matches_baseline(row_int):
-                    patched_x[row_int] = base_x_col[row_int]
-                else:
-                    patched_x[row_int] = float(x_val)
+            for start, end in patched_rows:
+                rows = np.arange(start, end + 1)
+                xs = np.interp(rows, anchor_rows, anchor_xs)
+                for row_val, x_val in zip(rows, xs):
+                    row_int = int(row_val)
+                    if _segment_matches_baseline(row_int):
+                        patched_x[row_int] = base_x_col[row_int]
+                    else:
+                        patched_x[row_int] = float(x_val)
+
+        # 若用户显式切换了某些锚点的 source（main_1x ↔ exagg_Nx），按相邻锚点中点同步其邻域行 source。
+        patched_sources: dict[int, str] = {}
+        if source_changed_rows and sorted_anchor_rows:
+            for idx_a, a_row in enumerate(sorted_anchor_rows):
+                if a_row not in source_changed_rows:
+                    continue
+                new_src = explicit_sources[a_row]
+                lo_bound = (
+                    (sorted_anchor_rows[idx_a - 1] + a_row) / 2.0
+                    if idx_a > 0
+                    else float("-inf")
+                )
+                hi_bound = (
+                    (a_row + sorted_anchor_rows[idx_a + 1]) / 2.0
+                    if idx_a + 1 < len(sorted_anchor_rows)
+                    else float("inf")
+                )
+                for row in patched_x:
+                    if row == a_row or (lo_bound < row <= hi_bound):
+                        patched_sources[int(row)] = new_src
 
         rebuilt = []
         for row in sorted(patched_x):
             entry = dict(original.get(row) or {})
             entry["row"] = int(row)
             entry["x"] = float(patched_x[row])
+            if int(row) in patched_sources:
+                entry["source"] = patched_sources[int(row)]
             rebuilt.append(entry)
         self.column_points[c_idx] = rebuilt
 
@@ -1857,24 +2083,73 @@ class DigitizeSessionMixin:
                 )
             centers_map[center_y] = max_x
 
-        centers_map: dict[int, float] = {}
+        raw_runs: list[tuple[int, int]] = []
         in_bar = False
         start_idx = 0
 
         for i in range(len(is_bar)):
             gap_split = in_bar and (p_rows[i] - p_rows[i - 1] > 1)
             if gap_split:
-                _commit_run(start_idx, i)
+                raw_runs.append((start_idx, i))
                 in_bar = False
             if is_bar[i] and not in_bar:
                 in_bar = True
                 start_idx = i
             elif not is_bar[i] and in_bar:
-                _commit_run(start_idx, i)
+                raw_runs.append((start_idx, i))
                 in_bar = False
 
         if in_bar:
-            _commit_run(start_idx, len(is_bar))
+            raw_runs.append((start_idx, len(is_bar)))
+
+        if not raw_runs:
+            return {}
+
+        run_heights = [int(p_rows[e - 1] - p_rows[s] + 1) for s, e in raw_runs]
+        if len(run_heights) >= 3:
+            typical_h = float(np.clip(np.percentile(run_heights, 35), 3.0, 12.0))
+        elif len(run_heights) == 2:
+            typical_h = float(np.clip(min(run_heights), 3.0, 12.0))
+        else:
+            typical_h = 5.0
+        merged_height_thresh = max(8.0, 1.8 * typical_h)
+
+        centers_map: dict[int, float] = {}
+        try:
+            from scipy.signal import find_peaks as _find_peaks
+        except ImportError:
+            _find_peaks = None
+
+        for s_idx, e_idx in raw_runs:
+            h_run = int(p_rows[e_idx - 1] - p_rows[s_idx] + 1)
+            if h_run <= merged_height_thresh or _find_peaks is None or (e_idx - s_idx) < 5:
+                _commit_run(s_idx, e_idx)
+                continue
+
+            bar_rows = p_rows[s_idx:e_idx]
+            bar_xs = p_x[s_idx:e_idx]
+            # 两端加哨兵，确保紧贴粘连块上下边缘的首尾子柱也能被 find_peaks 检出
+            padded_xs = np.concatenate([[baseline_x], bar_xs, [baseline_x]])
+            min_dist = max(2, int(round(typical_h * 0.6)))
+            prom = max(1.0, dyn_range * 0.03)
+            peaks, props = _find_peaks(
+                padded_xs,
+                prominence=prom,
+                distance=min_dist,
+                plateau_size=True,
+            )
+            if len(peaks) >= 2:
+                left_edges = props.get("left_edges")
+                right_edges = props.get("right_edges")
+                for k, pk in enumerate(peaks):
+                    if left_edges is not None and right_edges is not None:
+                        c_idx_pad = int((int(left_edges[k]) + int(right_edges[k])) // 2)
+                    else:
+                        c_idx_pad = int(pk)
+                    local_idx = int(np.clip(c_idx_pad - 1, 0, len(bar_rows) - 1))
+                    centers_map[int(bar_rows[local_idx])] = float(bar_xs[local_idx])
+            else:
+                _commit_run(s_idx, e_idx)
 
         return centers_map
 
@@ -2016,6 +2291,7 @@ class DigitizeSessionMixin:
 
         if reset_manual:
             self.manual_points = {}
+            self.deleted_points = {}
 
         # Reset cached points to guarantee fresh extraction from _extraction_mask
         self.column_points = {}

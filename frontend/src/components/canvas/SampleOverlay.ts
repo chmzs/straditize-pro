@@ -89,14 +89,27 @@ export function draw(ctx: CanvasRenderingContext2D, data: DiagramData, vp: Viewp
   ctx.setLineDash([2 * inv, 4 * inv]);
   ctx.font = `${10 * inv}px monospace`;
 
+  const selectedRowPx = data.selectedSampleRowPx;
   for (const s of samples) {
-    const weight = supportWeight(s.support_columns);
-    if (weight === null) {
-      ctx.lineWidth = 1 * inv;
-      ctx.strokeStyle = sampleSourceColor(s.source);
+    const isSelected =
+      selectedRowPx !== null &&
+      selectedRowPx !== undefined &&
+      Math.abs(s.row_px - selectedRowPx) < 0.5;
+
+    ctx.save();
+    if (isSelected) {
+      ctx.setLineDash([]);
+      ctx.lineWidth = 2.5 * inv;
+      ctx.strokeStyle = '#ef4444';
     } else {
-      ctx.lineWidth = (1 + 2 * weight) * inv; // 1px → 3px
-      ctx.strokeStyle = sampleSourceColor(s.source, 0.4 + 0.8 * weight); // 淡 → 实
+      const weight = supportWeight(s.support_columns);
+      if (weight === null) {
+        ctx.lineWidth = 1 * inv;
+        ctx.strokeStyle = sampleSourceColor(s.source);
+      } else {
+        ctx.lineWidth = (1 + 2 * weight) * inv; // 1px → 3px
+        ctx.strokeStyle = sampleSourceColor(s.source, 0.4 + 0.8 * weight); // 淡 → 实
+      }
     }
 
     ctx.beginPath();
@@ -109,6 +122,7 @@ export function draw(ctx: CanvasRenderingContext2D, data: DiagramData, vp: Viewp
       const label = s.horizon_id ? `${s.horizon_id}: ${s.depth}` : `${s.depth}`;
       ctx.fillText(label, rx0 - 55 * inv, s.row_px + 3 * inv);
     }
+    ctx.restore();
   }
 
   ctx.restore();

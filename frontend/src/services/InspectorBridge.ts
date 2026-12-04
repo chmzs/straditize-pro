@@ -1,4 +1,5 @@
 import { RpcClient } from './RpcClient';
+import { setSplitConfirmed } from '../components/steps/NamingPanel';
 import { setGroupCalibMark } from '../components/canvas/groupCalibMarks';
 import { compensationNote, addCompensation } from '../core/compensationNote';
 import { runBatchDigitize } from '../core/batchDigitize';
@@ -123,6 +124,9 @@ export function createInspectorCallbacks(
     },
     onFocusWorldPoint: (worldPt: { x: number; y: number }, targetScale?: number) => {
       canvasComponent.focusWorldPoint(worldPt, targetScale);
+    },
+    onFocusSampleRow: (rowPx: number) => {
+      canvasComponent.scrollToSampleRow(rowPx);
     },
     onFitToScreen: () => {
       canvasComponent.fitToScreen();
@@ -824,6 +828,7 @@ export function createInspectorCallbacks(
     onClearAllColumns: async () => {
       try {
         await rpcClient.clearAllColumns();
+        setSplitConfirmed(false);
         canvasComponent.data.columns = [];
         canvasComponent.data.activeTaxaId = '';
         canvasComponent.requestRender();
@@ -836,27 +841,61 @@ export function createInspectorCallbacks(
         callbacks.reportBackendFailure('清空全部列', err);
       }
     },
-    onRedetectColumns: async () => {
-      const activeRoi =
-        canvasComponent.data.rois?.find((r) => r.id === canvasComponent.data.active_roi_id) ||
-        canvasComponent.data.rois?.[0];
-      if (!activeRoi) {
-        callbacks.reportBackendFailure('重新分列', new Error('未找到有效的数据区域 (ROI)'));
+    onConfirmSplitColumns: async () => {
+      if ((canvasComponent.data.columns ?? []).length === 0) {
+        callbacks.reportBackendFailure('确认分列', new Error('当前没有任何属种列，请先点击「开始分列」或按 C 添加列。'));
         return;
       }
-      const xlim = activeRoi.xlim || [canvasComponent.data.roi.xMin, canvasComponent.data.roi.xMax];
-      const ylim = activeRoi.ylim || [canvasComponent.data.roi.yMin, canvasComponent.data.roi.yMax];
       try {
-        callbacks.setHudNotice('正在重新自动分列，请稍候...', 2000);
-        const cols = await rpcClient.detectColumnsInRoi({
-          ...activeRoi,
-          xMin: xlim[0],
-          xMax: xlim[1],
-          yMin: ylim[0],
-          yMax: ylim[1],
-        });
-        canvasComponent.data.columns = cols;
-        callbacks.setHudNotice(`已重新分列：共识别出 ${cols.length} 个属种列。`, 4000);
+        const freshData = await rpcClient.getDiagramData();
+        canvasComponent.loadNewDiagram(freshData);
+        setSplitConfirmed(true);
+        canvasComponent.requestRender();
+        getInspector()?.updateData(canvasComponent.data);
+        getSidebar()?.updateData(canvasComponent.data);
+        getToolbar()?.updateHistoryState();
+        callbacks.updateFooter();
+        callbacks.scheduleAutosave();
+        callbacks.setHudNotice(
+          `已确认并应用 ${canvasComponent.data.columns.length} 个属种列划分，可执行「扫描匹配 taxa 名」或进入步骤 5。`,
+          4000
+        );
+      } catch (err) {
+        callbacks.reportBackendFailure('确认分列', err);
+      }
+    },
+    onRedetectColumns: async () => {
+      const rois = canvasComponent.data.rois ?? [];
+      const activeRoi =
+        rois.find((r) => r.id === canvasComponent.data.active_roi_id) || rois[0];
+      if (!activeRoi) {
+        callbacks.reportBackendFailure('开始分列', new Error('未找到有效的数据区域 (ROI)，请先在步骤 2 框选。'));
+        return;
+      }
+      const targets = rois.length > 0 ? rois : [activeRoi];
+      try {
+        callbacks.setHudNotice('正在基于有效区自动分列，请稍候...', 3000);
+        for (const r of targets) {
+          const xlim = r.xlim || [canvasComponent.data.roi.xMin, canvasComponent.data.roi.xMax];
+          const ylim = r.ylim || [canvasComponent.data.roi.yMin, canvasComponent.data.roi.yMax];
+          if (!xlim || !ylim || xlim[1] <= xlim[0] || ylim[1] <= ylim[0]) {
+            throw new Error(`ROI ${r.name || r.id || '(未命名)'} 尺寸无效，请先在步骤 2 框选。`);
+          }
+          await rpcClient.detectColumnsInRoi({
+            ...r,
+            xMin: xlim[0],
+            xMax: xlim[1],
+            yMin: ylim[0],
+            yMax: ylim[1],
+          });
+        }
+        const freshData = await rpcClient.getDiagramData();
+        setSplitConfirmed(false);
+        canvasComponent.loadNewDiagram(freshData);
+        callbacks.setHudNotice(
+          `已完成自动分列（共 ${freshData.columns.length} 列）。请在画布调整边界或增删列，完成后点击「确认分列」。`,
+          5000
+        );
         canvasComponent.requestRender();
         getInspector()?.updateData(canvasComponent.data);
         getSidebar()?.updateData(canvasComponent.data);
@@ -864,7 +903,7 @@ export function createInspectorCallbacks(
         callbacks.updateFooter();
         callbacks.scheduleAutosave();
       } catch (err) {
-        callbacks.reportBackendFailure('重新分列', err);
+        callbacks.reportBackendFailure('开始分列', err);
       }
     },
     onExtractConsensusHorizons: async (params?: {

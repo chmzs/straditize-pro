@@ -1051,10 +1051,13 @@ class ProjectSessionMixin:
                 # 老包没有 `isManual` 这个键 → `.get` 得 None → 按 false 处理，
                 # 行为与今天（"所有点都是算法的"）一致；只有显式 true 才记成手工。
                 if p.get("isManual"):
-                    manual[y_val] = {
+                    rec_m: dict[str, Any] = {
                         "x": x_val,
                         "kind": str(p.get("kind") or "manual"),
                     }
+                    if p.get("source"):
+                        rec_m["source"] = str(p["source"])
+                    manual[y_val] = rec_m
             self.control_points[idx] = ctrls
             if not isinstance(getattr(self, "manual_points", None), dict):
                 self.manual_points = {}
@@ -1449,16 +1452,17 @@ class ProjectSessionMixin:
             pts = []
             for y_r, x_c in ctrls.items():
                 rec = manual.get(int(y_r)) or manual.get(y_r) or {}
-                pts.append(
-                    {
-                        "x": float(x_c),
-                        "y": y_r,
-                        "value": float(x_c),
-                        "kind": str(rec.get("kind") or "peak"),
-                        "valid_segment": True,
-                        "isManual": bool(rec),
-                    }
-                )
+                pt_exp: dict[str, Any] = {
+                    "x": float(x_c),
+                    "y": y_r,
+                    "value": float(x_c),
+                    "kind": str(rec.get("kind") or "peak"),
+                    "valid_segment": True,
+                    "isManual": bool(rec),
+                }
+                if rec.get("source"):
+                    pt_exp["source"] = str(rec["source"])
+                pts.append(pt_exp)
             pts.sort(key=lambda p: p["y"])
             scale = resolve_column_scale(self, col, c_idx)
             cols_export.append(

@@ -94,6 +94,7 @@ export interface ControlPointWriteback {
   row: number;
   x: number;
   manual?: boolean;
+  source?: string;
 }
 
 /**
@@ -116,7 +117,7 @@ export function makeControlPointsUndo<TPoint>(
    * 用「点数 + 行号序列」足以区分 #143 的病根——"后端根本没变"时签名必然相同。
    */
   const signature = (pts: readonly ControlPointWriteback[]): string =>
-    `${pts.length}|${pts.map((point) => point.row).join(',')}`;
+    `${pts.length}|${pts.map((point) => `${point.row}:${point.source ?? ''}`).join(',')}`;
   return {
     label: `编辑控制点 ${colName}（${prevPoints.length} → ${nextPoints.length}）`,
     inverse: () => apply(prevWriteback, prevPoints),

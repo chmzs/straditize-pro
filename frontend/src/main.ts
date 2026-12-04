@@ -9,6 +9,7 @@ interface ControlPointLike {
   y?: number;
   x: number;
   manual?: boolean;
+  source?: string;
 }
 import {
   makeCalibrationUndo,
@@ -22,6 +23,7 @@ import { setGroupCalibMark, getGroupCalibMark } from './components/canvas/groupC
 import { resolveColumnGroup } from './core/columnGroup';
 import { resolveAxisStroke } from './core/axisStroke';
 import { handleTickPicked } from './components/steps/XTicksPanel';
+import { setSplitConfirmed } from './components/steps/NamingPanel';
 import { Toolbar } from './components/Toolbar';
 import { Sidebar } from './components/Sidebar';
 import { PropertyPanel } from './components/PropertyPanel';
@@ -338,6 +340,7 @@ async function bootstrap() {
       })();
     },
     onAddColumnCommit: (newCol) => {
+      setSplitConfirmed(false);
       const prevCount = Math.max(0, canvasComponent.data.columns.length - 1);
       const payload = {
         name: newCol.name,
@@ -399,6 +402,7 @@ async function bootstrap() {
       })();
     },
     onColumnBoundsCommit: (colIndex, prevBounds, nextBounds) => {
+      setSplitConfirmed(false);
       const col = canvasComponent.data.columns.find(
         (c, idx) => (c.col_index ?? idx) === colIndex
       );
@@ -495,6 +499,7 @@ async function bootstrap() {
               col.curvePoints = res.points.map((p) => ({
                 y: Number(p.row ?? p.y),
                 x: Number(p.x),
+                ...(p.source ? { source: p.source } : {}),
               }));
             }
             canvasComponent.requestRender();
@@ -512,6 +517,7 @@ async function bootstrap() {
             col.curvePoints = res.points.map((p) => ({
               y: Number(p.row ?? p.y),
               x: Number(p.x),
+              ...(p.source ? { source: p.source } : {}),
             }));
             canvasComponent.requestRender();
           }
@@ -531,6 +537,7 @@ async function bootstrap() {
                     row: Number(p.row ?? p.y),
                     x: Number(p.x),
                     manual: Boolean(p.manual),
+                    ...(p.source ? { source: p.source } : {}),
                   }));
                 }
               )
@@ -541,6 +548,16 @@ async function bootstrap() {
             });
           }
         } catch (err) {
+          if (undoPayload) {
+            const col = canvasComponent.data.columns[colIndex];
+            if (col) {
+              col.controlPoints = undoPayload.prevControlPoints.map((p) => ({ ...p }));
+              canvasComponent.requestRender();
+              sidebar?.updateData(canvasComponent.data);
+              inspector?.updateData(canvasComponent.data);
+              updateFooter();
+            }
+          }
           notifyError(
             `控制点同步失败（col ${colIndex}）：${err instanceof Error ? err.message : String(err)}`
           );

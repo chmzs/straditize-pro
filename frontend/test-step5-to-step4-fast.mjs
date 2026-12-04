@@ -38,10 +38,10 @@ assert.ok(
   'STAGE.SPLIT must short-circuit getDiagramData/loadNewDiagram when columns already exist'
 );
 
-// 4. WorkflowController.ts STAGE.SPLIT 失败时必须同时恢复 #btn-wf-next 的文字，且 action bar 不重复渲染编号 (#137)
+// 4. WorkflowController.ts STAGE.SPLIT 不得在进入步骤 4 时自动触发 detectColumnsInRoi（由步骤 4「开始分列」按钮主动触发），且 action bar 不重复渲染编号 (#137)
 assert.ok(
-  splitBlock.includes('prevNextText') && splitBlock.includes('wfNextBtn.textContent = prevNextText'),
-  'STAGE.SPLIT catch block must restore wfNextBtn.textContent on failure'
+  !splitBlock.includes('detectColumnsInRoi'),
+  'STAGE.SPLIT transition must not auto-run detectColumnsInRoi before user triggers it in Step 4'
 );
 const barStart = controllerSrc.indexOf('updateWorkflowBar(): void');
 assert.ok(barStart !== -1);

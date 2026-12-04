@@ -14,14 +14,20 @@ export function clampToZeroPoint(x: number, zeroX: number): number {
   return x < zeroX ? zeroX : x;
 }
 
-/** 整列写回的载荷：行取整、x 钳到当前 0 点、manual 缺省为 true。 */
+/** 整列写回的载荷：行取整、x 钳到当前 0 点、manual 缺省为 true，可选携带 source。 */
 export function controlPointsForWriteback(
-  points: Array<{ x: number; y: number; isManual?: boolean }>,
+  points: Array<{ x: number; y: number; isManual?: boolean; source?: string }>,
   zeroX: number
-): Array<{ row: number; x: number; manual: boolean }> {
-  return points.map((p) => ({
-    row: Math.round(p.y),
-    x: clampToZeroPoint(p.x, zeroX),
-    manual: p.isManual !== false,
-  }));
+): Array<{ row: number; x: number; manual: boolean; source?: string }> {
+  return points.map((p) => {
+    const entry: { row: number; x: number; manual: boolean; source?: string } = {
+      row: Math.round(p.y),
+      x: clampToZeroPoint(p.x, zeroX),
+      manual: p.isManual !== false,
+    };
+    if (p.source) {
+      entry.source = p.source;
+    }
+    return entry;
+  });
 }

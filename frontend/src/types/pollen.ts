@@ -422,7 +422,7 @@ export type ToolMode =
   | 'select' // 选择/微调模式 (S)
   | 'pan' // 抓手平移 (H / Space)
   | 'roi' // 数据有效区框选 (R)
-  | 'addCol' // 加列工具 (C)
+  | 'addCol' // 加列工具
   | 'addPoint' // 加控制点工具 (A)
   | 'eraser' // 橡皮擦删除工具 (D，步骤 5 起)
   | 'ycalib' // Y 轴两点标定 (Y)
@@ -505,6 +505,7 @@ export interface DiagramData {
   age_depth_model?: any;
 
   activeTaxaId: string;
+  selectedSampleRowPx?: number | null;
   isDesktopMode?: boolean; // 桌面模式显示右上角 [退出] 按钮，服务器模式隐藏
   selectedEntity:
     | { type: 'roi'; handle?: string }
@@ -544,6 +545,7 @@ export interface HistorySnapshot {
  */
 export interface QaHorizonSummary {
   depth: number | null;
+  row_px?: number;
   reason?: string;
   sum?: number;
 }

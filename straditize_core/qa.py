@@ -549,12 +549,13 @@ def compute_qa_summary(
         # Check for empty horizon (all zero / no ink read)
         is_empty = len(vals) == 0 or all(abs(v) < 1e-9 for v in vals)
         if is_empty:
-            empty_horizons.append(
-                {
-                    "depth": h.get("depth"),
-                    "reason": "no ink read",
-                }
-            )
+            empty_item: dict[str, Any] = {
+                "depth": h.get("depth"),
+                "reason": "no ink read",
+            }
+            if h.get("row_px") is not None:
+                empty_item["row_px"] = int(h["row_px"])
+            empty_horizons.append(empty_item)
 
     n_horizons_empty = len(empty_horizons)
     n_horizons_with_data = n_horizons - n_horizons_empty
@@ -578,12 +579,13 @@ def compute_qa_summary(
         threshold = 100.0 + float(tolerance)
         for h, s in zip(horizons, sums):
             if s > threshold:
-                violations_over.append(
-                    {
-                        "depth": h.get("depth"),
-                        "sum": round(s, 1),
-                    }
-                )
+                over_item: dict[str, Any] = {
+                    "depth": h.get("depth"),
+                    "sum": round(s, 1),
+                }
+                if h.get("row_px") is not None:
+                    over_item["row_px"] = int(h["row_px"])
+                violations_over.append(over_item)
 
     # Shortfall statistics: 100 - sum for horizons with data (excess horizons have 0 shortfall)
     if composition:

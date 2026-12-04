@@ -44,8 +44,13 @@ def validate_column_unique_name(
             target_col = columns[idx]
             target_idx = idx
     else:
+        target_str = str(target_col_id_or_index)
         for idx, c in enumerate(columns):
-            if c.get("id") == str(target_col_id_or_index):
+            if (
+                c.get("id") == target_str
+                or f"taxa_{idx}" == target_str
+                or f"col_{idx}" == target_str
+            ):
                 target_col = c
                 target_idx = idx
                 break
@@ -53,7 +58,7 @@ def validate_column_unique_name(
     if target_col is None:
         raise JsonRpcError(
             -32001,
-            f"前置状态缺失：未找到目标属种列 '{target_col_id_or_index}'。请先在【步骤 5: 分列】确认列切分。",
+            f"前置状态缺失：未找到目标属种列 '{target_col_id_or_index}'。请先在【步骤 4: 分列】确认列切分。",
         )
 
     target_roi_id = target_col.get("roi_id")
@@ -89,8 +94,13 @@ def register(dispatcher: Any, session: Any) -> None:
             idx = int(col_index)
             col = columns[idx]
         else:
+            target_str = str(col_index)
             idx = next(
-                i for i, c in enumerate(columns) if c.get("id") == str(col_index)
+                i
+                for i, c in enumerate(columns)
+                if c.get("id") == target_str
+                or f"taxa_{i}" == target_str
+                or f"col_{i}" == target_str
             )
             col = columns[idx]
 

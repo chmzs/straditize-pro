@@ -54,15 +54,12 @@ const ctrlZ = mk({ keys: ['z'], ctrl: true });
 assert.equal(matchesKeyBinding(ctrlZ, ev({ code: 'KeyZ', key: 'Z', ctrlKey: true })), true, 'Ctrl+Shift+Z 的 key 是大写也要命中');
 assert.equal(matchesKeyBinding(ctrlZ, ev({ code: 'KeyZ', key: 'z' })), false, '裸按 z 不得命中 Ctrl+Z');
 
-// 5) 回归哨兵：产品代码里 KeyC 只能绑定一次
+// 5) 回归哨兵：KeyC 已省出（0 处绑定），KeyX 只能绑定一次
 const src = readFileSync(new URL('./src/components/GeologyCanvas.ts', import.meta.url), 'utf8');
-// 只数真正参与绑定的写法（codes: ['KeyC']），注释里提到不算。
 const keycCount = (src.match(/codes:\s*\[\s*'KeyC'\s*\]/g) ?? []).length;
-assert.equal(
-  keycCount,
-  1,
-  `KeyC 必须只绑定一次，实测 ${keycCount} 处（曾因 KeyC 双绑定导致「高对比度」快捷键永远不可达）`
-);
+assert.equal(keycCount, 0, `KeyC 应已释放，实测 ${keycCount} 处`);
+const keyxCount = (src.match(/codes:\s*\[\s*'KeyX'\s*\]/g) ?? []).length;
+assert.equal(keyxCount, 1, `KeyX 必须只绑定一次，实测 ${keyxCount} 处`);
 
 // 6) 回归哨兵：TOOL_STAGE_HINT 必须包含 measure（步骤 7 按 M 不得静默）
 assert.match(

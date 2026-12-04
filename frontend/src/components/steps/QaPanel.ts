@@ -3,6 +3,7 @@ import type { QaSummary } from '../../types/pollen';
 import { StepContext } from './_registry';
 import { t } from '../../i18n';
 import { RpcClient } from '../../services/RpcClient';
+import { calUnitLabel } from '../../core/calUnit';
 import {
   aggregateHeadline,
   aggregateQaScope,
@@ -54,12 +55,15 @@ function renderExceptionsHtml(summary: QaSummary): string {
   if (summary.violations_over.length === 0 && summary.empty_horizons.length === 0) {
     return '<div style="color: var(--text-muted); text-align: center; padding: 8px; font-family: sans-serif;">未发现超标层位与空层位，指标正常</div>';
   }
+  const cal = cachedData?.calibration;
+  const axisLabel = cal?.primaryAxis === 'age' ? '年代' : '深度';
+  const unitSuffix = cal?.unit ? ` ${calUnitLabel(cal)}` : '';
   return `
     ${summary.violations_over
       .map(
         (v) => `
-      <div style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--accent-red); border-bottom: 1px solid rgba(0,0,0,0.04);">
-        <span>超标 深度: ${v.depth !== null ? `${v.depth}` : '[未标定]'}</span>
+      <div class="qa-exception-row" data-row-px="${v.row_px ?? ''}" style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--accent-red); border-bottom: 1px solid rgba(0,0,0,0.04); ${v.row_px != null ? 'cursor: pointer;' : ''}" title="${v.row_px != null ? '点击高亮并平移到对应层位线' : ''}">
+        <span>超标 ${axisLabel}: ${v.depth !== null ? `${v.depth}${unitSuffix}` : '[未标定]'}</span>
         <span>Σ = <strong>${v.sum}%</strong></span>
       </div>
     `
@@ -68,8 +72,8 @@ function renderExceptionsHtml(summary: QaSummary): string {
     ${summary.empty_horizons
       .map(
         (e) => `
-      <div style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--status-warning); border-bottom: 1px solid rgba(0,0,0,0.04);">
-        <span>空层 深度: ${e.depth !== null ? `${e.depth}` : '[未标定]'}</span>
+      <div class="qa-exception-row" data-row-px="${e.row_px ?? ''}" style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--status-warning); border-bottom: 1px solid rgba(0,0,0,0.04); ${e.row_px != null ? 'cursor: pointer;' : ''}" title="${e.row_px != null ? '点击高亮并平移到对应层位线' : ''}">
+        <span>空层 ${axisLabel}: ${e.depth !== null ? `${e.depth}${unitSuffix}` : '[未标定]'}</span>
         <span>${e.reason || 'no ink read'}</span>
       </div>
     `
@@ -263,7 +267,21 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     if (nEmpty) nEmpty.textContent = String(summary.n_horizons_empty);
 
     const exceptionsEl = root.querySelector('#qa-exceptions-container');
-    if (exceptionsEl) exceptionsEl.innerHTML = renderExceptionsHtml(summary);
+    if (exceptionsEl) {
+      exceptionsEl.innerHTML = renderExceptionsHtml(summary);
+      exceptionsEl.querySelectorAll('.qa-exception-row').forEach((rowEl) => {
+        rowEl.addEventListener('click', () => {
+          const raw = rowEl.getAttribute('data-row-px');
+          const rowPx = raw ? Number(raw) : Number.NaN;
+          if (!Number.isFinite(rowPx)) return;
+          exceptionsEl.querySelectorAll('.qa-exception-row').forEach((el) => {
+            (el as HTMLElement).style.background =
+              Number(el.getAttribute('data-row-px')) === rowPx ? 'rgba(239, 68, 68, 0.12)' : '';
+          });
+          ctx.onFocusSampleRow?.(rowPx);
+        });
+      });
+    }
 
     const peaksEl = root.querySelector('#qa-column-peaks-container');
     if (peaksEl) peaksEl.innerHTML = renderColumnPeaksHtml(summary);
@@ -285,10 +303,11 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     console.error('[QA] qa.summarize 失败:', err);
   };
 
-  const triggerSummarize = async () => {
+  const triggerSummarize = async (force = false) => {
     const inpTol = root.querySelector('#qa-inp-tolerance') as HTMLInputElement | null;
     const tol = inpTol ? parseFloat(inpTol.value) || 2.0 : currentTolerance;
     currentTolerance = tol;
+    const runBtn = root.querySelector('#btn-run-qa') as HTMLButtonElement | null;
 
     const rpc = ctx.rpcClient as RpcClient | undefined;
     if (!rpc) {
@@ -311,21 +330,38 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         .filter((s) => s.columnCount === 0)
         .map((s) => ({ roiId: s.roiId, roiName: s.roiName }));
 
+      const cal = cachedData?.calibration;
       const key = JSON.stringify({
         tol,
         scope: checked.map((s) => [s.roiId, s.columnCount]),
         samples: cachedData?.samples?.length ?? 0,
+        yCal: cal ? [cal.primaryAxis ?? '', cal.unit ?? '', cal.top_cm ?? '', cal.bottom_cm ?? ''] : null,
+        colsSig: columns.map((c) => {
+          const pts = c.controlPoints ?? [];
+          const sig = pts.reduce(
+            (sum, p) => sum + p.x + (p.source === 'main_1x' ? 0.13 : 0),
+            0
+          );
+          return `${pts.length}:${c.exaggeration_mult ?? ''}:${sig.toFixed(3)}`;
+        }),
       });
-      if (key === latestAggregateKey && latestAggregate) {
+      if (!force && key === latestAggregateKey && latestAggregate) {
         // 同一份状态：只重绘，不再打后端（修掉"进一次步骤 8 连发 3 条相同请求"）。
         updateDomWithAggregate(latestAggregate);
         return;
       }
-      if (key === inflightKey) {
+      if (!force && key === inflightKey) {
         // 同一份状态的另一次挂载已经在请求中：让它去完成并触发重绘，这里不再发一轮。
         return;
       }
+      if (force) {
+        latestAggregateKey = null;
+      }
       inflightKey = key;
+      if (runBtn) {
+        runBtn.disabled = true;
+        runBtn.textContent = '正在执行 QA 诊断...';
+      }
 
       const parts: QaScopePart[] = [];
       for (const { roiId, roiName, columnCount } of checked) {
@@ -354,11 +390,15 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       reportFailure(err);
     } finally {
       inflightKey = null;
+      if (runBtn) {
+        runBtn.disabled = false;
+        runBtn.textContent = '重新执行 QA 诊断';
+      }
     }
   };
 
   root.querySelector('#btn-run-qa')?.addEventListener('click', () => {
-    triggerSummarize();
+    void triggerSummarize(true);
   });
 
   root.querySelector('#qa-inp-tolerance')?.addEventListener('change', () => {

@@ -353,19 +353,26 @@ def _payload_column(session: Any, c: dict[str, Any]) -> dict[str, Any]:
     # 就是这么来的，而重分列会把这些点当算法结果重算掉（2026-11-10 用户缺陷）。
     manual_store = getattr(session, "manual_points", None) or {}
     manual = manual_store.get(c_idx, {}) if isinstance(manual_store, dict) else {}
+    col_point_sources = {
+        int(p["row"]): p.get("source")
+        for p in (session.column_points.get(c_idx) or [])
+        if p.get("row") is not None and p.get("source")
+    }
     pts = []
     for r_val, x_val in ctrls.items():
         rec = manual.get(int(r_val)) or manual.get(r_val) or {}
-        pts.append(
-            {
-                "id": f"pt_{c_idx}_{r_val}",
-                "x": float(x_val),
-                "y": int(r_val),
-                "type": str(rec.get("kind") or "peak"),
-                "isManual": bool(rec),
-                "createdAt": 1700000000000 + int(r_val),
-            }
-        )
+        pt_payload: dict[str, Any] = {
+            "id": f"pt_{c_idx}_{r_val}",
+            "x": float(x_val),
+            "y": int(r_val),
+            "type": str(rec.get("kind") or "peak"),
+            "isManual": bool(rec),
+            "createdAt": 1700000000000 + int(r_val),
+        }
+        src_val = rec.get("source") or col_point_sources.get(int(r_val))
+        if src_val:
+            pt_payload["source"] = str(src_val)
+        pts.append(pt_payload)
     pts.sort(key=lambda p: p["y"])
 
     scale = resolve_column_scale(session, c, c_idx)

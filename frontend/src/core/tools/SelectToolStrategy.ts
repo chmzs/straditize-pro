@@ -77,11 +77,33 @@ export class SelectToolStrategy implements ToolStrategy {
     // 2. 检查控制锚点
     const hitAnchor = ctx.findHitAnchor(screenPt);
     if (hitAnchor) {
+      const col = ctx.data.columns.find((c) => c.id === hitAnchor.taxaId);
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        col &&
+        ctx.data.selectedEntity?.type === 'point' &&
+        ctx.data.selectedEntity.colId === hitAnchor.taxaId
+      ) {
+        const sorted = [...col.controlPoints].sort((a, b) => a.y - b.y);
+        const anchorPointId = ctx.data.selectedEntity.pointId;
+        const idxA = sorted.findIndex((p) => p.id === anchorPointId);
+        const idxB = sorted.findIndex((p) => p.id === hitAnchor.pointId);
+        if (idxA >= 0 && idxB >= 0) {
+          const lo = Math.min(idxA, idxB);
+          const hi = Math.max(idxA, idxB);
+          const rangeIds = sorted.slice(lo, hi + 1).map((p) => p.id);
+          ctx.setSelectedPointIds?.(rangeIds);
+          ctx.notifyNotice(`已选中 ${rangeIds.length} 个连续控制点，按 X 键批量切换内/外点`);
+          ctx.requestRender();
+          return true;
+        }
+      }
+
+      ctx.setSelectedPointIds?.([]);
       this.draggingAnchor = hitAnchor;
       this.hasDraggedAnchor = false;
       ctx.data.activeTaxaId = hitAnchor.taxaId;
       ctx.data.selectedEntity = { type: 'point', colId: hitAnchor.taxaId, pointId: hitAnchor.pointId };
-      const col = ctx.data.columns.find((c) => c.id === hitAnchor.taxaId);
       const pt = col?.controlPoints.find((p) => p.id === hitAnchor.pointId);
       if (pt && col) {
         this.dragInitialPointPos = { x: pt.x, y: pt.y };
@@ -96,6 +118,7 @@ export class SelectToolStrategy implements ToolStrategy {
     // 3. 检查垂直分界标线 (startX / endX)
     const hitBoundary = ctx.findHitBoundary(screenPt);
     if (hitBoundary) {
+      ctx.setSelectedPointIds?.([]);
       this.draggingBoundary = {
         taxaId: hitBoundary.taxaId,
         type: hitBoundary.type,
@@ -114,6 +137,7 @@ export class SelectToolStrategy implements ToolStrategy {
     // 4. 点击属种列区域
     const hitCol = ctx.findHitColumn(worldPt);
     if (hitCol) {
+      ctx.setSelectedPointIds?.([]);
       ctx.data.activeTaxaId = hitCol.id;
       ctx.data.selectedEntity = { type: 'column', id: hitCol.id };
       ctx.notifyNotice(`已选中属种列: ${hitCol.name} (可直接在图上拉点修改)`);
@@ -123,6 +147,7 @@ export class SelectToolStrategy implements ToolStrategy {
     }
 
     // 5. 点击空白处取消选择
+    ctx.setSelectedPointIds?.([]);
     ctx.data.selectedEntity = null;
     ctx.setSelectedGeometryId(null);
     ctx.updateCursor();

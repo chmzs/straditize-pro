@@ -71,6 +71,8 @@ export interface ToolContext {
    */
   commitControlPoints: (colId: string) => void;
   recordControlPointsBeforeEdit?: (colId: string) => void;
+  getSelectedPointIds?: () => string[];
+  setSelectedPointIds?: (ids: string[]) => void;
   /** 触发光标重评估 */
   updateCursor: () => void;
   /** 切换工具模式 */

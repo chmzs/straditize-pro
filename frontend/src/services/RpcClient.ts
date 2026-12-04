@@ -1206,11 +1206,14 @@ export class RpcClient {
    */
   public async setControlPoints(
     colIndex: number,
-    points: Array<{ row: number; x: number; manual?: boolean }>
-  ): Promise<{ col_index: number; points: Array<{ row?: number; y?: number; x: number }> } | null> {
+    points: Array<{ row: number; x: number; manual?: boolean; source?: string }>
+  ): Promise<{
+    col_index: number;
+    points: Array<{ row?: number; y?: number; x: number; source?: string }>;
+  } | null> {
     const res = await this.call<
-      { col_index: number; points: Array<{ row: number; x: number; manual?: boolean }> },
-      { col_index: number; points: Array<{ row?: number; y?: number; x: number }> }
+      { col_index: number; points: Array<{ row: number; x: number; manual?: boolean; source?: string }> },
+      { col_index: number; points: Array<{ row?: number; y?: number; x: number; source?: string }> }
     >('column.setControlPoints', { col_index: colIndex, points });
     return res;
   }

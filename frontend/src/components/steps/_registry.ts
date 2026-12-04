@@ -19,6 +19,8 @@ export interface StepContext {
   onClearAllXTicks?: () => Promise<void>;
   /** 步骤 4：清空并重新自动分列。 */
   onRedetectColumns?: () => Promise<void>;
+  /** 步骤 4：确认应用当前列划分（同步后端并解锁 OCR 与下一步）。 */
+  onConfirmSplitColumns?: () => Promise<void>;
   /** 步骤 4：清空全部属种列。 */
   onClearAllColumns?: () => Promise<void>;
   /** 步骤 3：清空 Y 轴两点标定。 */
@@ -27,6 +29,8 @@ export interface StepContext {
   onSetToolMode?: (mode: any) => void;
   /** 快速跳转并放大到指定的图像世界坐标点 */
   onFocusWorldPoint?: (worldPt: { x: number; y: number }, targetScale?: number) => void;
+  /** 选中并高亮指定采样层位线并垂直居中画布 */
+  onFocusSampleRow?: (rowPx: number) => void;
   /** 视口重置适应屏幕居中 */
   onFitToScreen?: () => void;
   /** 步骤 7：样本层位变更后同步画布镜像、epoch 与撤销按钮 */

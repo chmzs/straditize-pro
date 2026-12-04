@@ -5,6 +5,7 @@ import { Sidebar } from '../components/Sidebar';
 import { Inspector } from '../components/Inspector';
 import { ExportModal } from '../components/ExportModal';
 import { STAGE } from '../core/WorkflowStage';
+import { setSplitConfirmed } from '../components/steps/NamingPanel';
 import { WORKFLOW_STAGES, WorkflowStage } from '../types/workflow';
 import { MessageKey, t } from '../i18n';
 
@@ -159,72 +160,21 @@ export class WorkflowController {
         5000
       );
     } else if (targetStage === STAGE.SPLIT) {
+      const wasPastSplit = this.currentStage > STAGE.SPLIT;
       // 从步骤 5+ 退回步骤 4 且已有分列数据时直接切回，避免重复 getDiagramData() + loadNewDiagram() 重解码大图导致 6-10s 卡顿 (#146)
-      if (this.currentStage <= STAGE.SPLIT || (this.canvasComponent.data.columns ?? []).length === 0) {
-        this.callbacks.setHudNotice('正在检查并加载属种分列...', 3000);
-        let authoritative;
+      if (!wasPastSplit || (this.canvasComponent.data.columns ?? []).length === 0) {
+        this.callbacks.setHudNotice('正在加载属种分列状态...', 2000);
         try {
-          authoritative = await this.rpcClient.getDiagramData();
+          const authoritative = await this.rpcClient.getDiagramData();
+          this.canvasComponent.loadNewDiagram(authoritative);
         } catch (err) {
-          this.callbacks.reportBackendFailure('分列识别', err);
+          this.callbacks.reportBackendFailure('进入步骤 4', err);
           this.callbacks.setHudNotice('读取图谱数据失败，已停留在当前步骤。', 6000);
           return;
         }
-        const existingCols = authoritative.columns ?? [];
-        // 只有在当前尚无任何列时，推进到步骤 4 才自动触发初始检测；
-        // 已有列时严禁自动重跑 detectColumnsInRoi，避免冲毁已有的列命名、标度与控制点！
-        if (existingCols.length === 0) {
-          const wfNextBtn = document.querySelector('#btn-wf-next') as HTMLButtonElement | null;
-          const prevNextText = wfNextBtn?.textContent ?? null;
-          if (wfNextBtn) {
-            wfNextBtn.disabled = true;
-            wfNextBtn.textContent = '正在切分属种基线...';
-          }
-          this.callbacks.setHudNotice(
-            '正在基于数据有效区切分各属种垂直基线，请稍候...',
-            5000
-          );
-          try {
-            const rois = authoritative.rois ?? [];
-            const targets = rois.length > 0 ? rois : [];
-            if (targets.length === 0) {
-              throw new Error(
-                '后端当前没有任何 ROI，无法分列。请回到步骤 2 先框定数据有效区。'
-              );
-            }
-            for (const r of targets) {
-              const xlim = r.xlim;
-              const ylim = r.ylim;
-              if (!xlim || !ylim || xlim[1] <= xlim[0] || ylim[1] <= ylim[0]) {
-                throw new Error(
-                  `ROI ${r.name || r.id || '(未命名)'} 尚未框选（尺寸为 0×0），无法分列。请回到步骤 2 拖拽框定该有效区。`
-                );
-              }
-              await this.rpcClient.detectColumnsInRoi({
-                ...r,
-                xMin: xlim[0],
-                xMax: xlim[1],
-                yMin: ylim[0],
-                yMax: ylim[1],
-              });
-            }
-            const freshData = await this.rpcClient.getDiagramData();
-            this.canvasComponent.loadNewDiagram(freshData);
-          } catch (err) {
-            if (wfNextBtn) {
-              wfNextBtn.disabled = false;
-              if (prevNextText !== null) {
-                wfNextBtn.textContent = prevNextText;
-              }
-            }
-            this.callbacks.reportBackendFailure('分列识别', err);
-            this.callbacks.setHudNotice('分列识别失败，已停留在步骤 3。请检查有效区后重试。', 6000);
-            return;
-          }
-        } else {
-          this.canvasComponent.loadNewDiagram(authoritative);
-        }
       }
+      const colCount = this.canvasComponent.data.columns.length;
+      setSplitConfirmed(wasPastSplit && colCount > 0);
       this.currentStage = STAGE.SPLIT;
       this.callbacks.onStageChange?.(this.currentStage);
       this.canvasComponent.setToolMode('select');
@@ -234,7 +184,9 @@ export class WorkflowController {
       this.callbacks.updateFooter();
       this.canvasComponent.requestRender();
       this.callbacks.setHudNotice(
-        `已进入步骤 4：属种分列。已切分 ${this.canvasComponent.data.columns.length} 个属种列。可点 OCR 识别，或在左栏输入各列名称。`,
+        colCount === 0
+          ? '已进入步骤 4：请点击「开始分列」自动切分属种列，或按 C 手工添加列。'
+          : `已进入步骤 4：当前共 ${colCount} 个属种列，可调整边界后点击「确认分列」。`,
         5000
       );
     } else if (targetStage === STAGE.CLEANUP) {

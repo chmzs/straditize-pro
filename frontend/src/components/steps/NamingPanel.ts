@@ -19,9 +19,18 @@ export interface LabelReconciliation {
 }
 
 let latestReconciliation: LabelReconciliation | null = null;
+let splitConfirmed = false;
 
 export function setLatestReconciliation(recon: LabelReconciliation | null): void {
   latestReconciliation = recon;
+}
+
+export function setSplitConfirmed(confirmed: boolean): void {
+  splitConfirmed = confirmed;
+}
+
+export function isSplitConfirmed(): boolean {
+  return splitConfirmed;
 }
 
 export function render(data: DiagramData): string {
@@ -48,12 +57,17 @@ export function render(data: DiagramData): string {
   // 分列正是产生色块标记的那一步（P1 suspect_block），必须在这一步就报出来。
   const suspectNotice = renderSplitSuspectNotice(columns);
 
+  const hasCols = columns.length > 0;
+  // 老工程（从步骤 5+ 退回或加载已有非默认命名列）视为已确认；新分列/增删改列后需显式点击「确认分列」落地。
+  const effectiveConfirmed = hasCols && splitConfirmed;
+
   return `
     <div class="step-panel" data-step="4"
          data-label-assign="${assignPairs.join(',')}"
          data-without-label="${recon.columns_without_label.join(',')}"
          data-without-column="${recon.labels_without_column.join(',')}"
          data-lost-x-ticks="${lostTicksNotice ? 'true' : 'false'}"
+         data-split-confirmed="${effectiveConfirmed ? 'true' : 'false'}"
          data-highlight-col="${activeColId}">
       <div class="step-title">${t('step4.title')}</div>
       <div class="step-desc">
@@ -63,10 +77,20 @@ export function render(data: DiagramData): string {
       ${suspectNotice}
       ${lostTicksNotice}
 
-      <!-- OCR 属种识别：按钮常驻（主操作），说明文字收进 title，不再占版面 -->
+      <!-- 1. 开始分列 + 2. 确认分列 -->
       <div style="display: flex; gap: 6px; margin-bottom: 6px;">
-        <button id="btn-trigger-ocr" class="ui-btn ui-btn--secondary" style="flex: 1; font-size: 11px; padding: 5px;" title="${t('step4.ocrDesc')}">
-          ${t('step4.ocrBtn')}
+        <button id="btn-start-split" class="ui-btn ui-btn--secondary" style="flex: 1; font-size: 11px; padding: 6px;" title="基于当前有效区自动切分属种垂直基线">
+          ${hasCols ? '重新开始分列' : '开始分列'}
+        </button>
+        <button id="btn-confirm-split" class="ui-btn ${effectiveConfirmed ? 'ui-btn--secondary' : 'ui-btn--primary'}" style="flex: 1; font-size: 11px; padding: 6px; font-weight: 600;" ${hasCols ? '' : 'disabled'} title="将当前调整好的列边界同步落地并解锁 OCR 与下一步">
+          ${effectiveConfirmed ? '✓ 已确认分列' : '确认分列'}
+        </button>
+      </div>
+
+      <!-- 3. 扫描匹配 taxa 名（仅确认分列后可用） -->
+      <div style="display: flex; gap: 6px; margin-bottom: 6px;">
+        <button id="btn-trigger-ocr" class="ui-btn ui-btn--secondary" style="flex: 1; font-size: 11px; padding: 5px;" ${effectiveConfirmed ? '' : 'disabled'} title="${effectiveConfirmed ? t('step4.ocrDesc') : '请先点击「确认分列」应用列划分后再执行 OCR 扫描'}">
+          扫描匹配 taxa 名
         </button>
       </div>
 
@@ -89,17 +113,17 @@ export function render(data: DiagramData): string {
         </div>
       </details>
 
-      <!-- 阶段提交按钮 -->
-      <button id="btn-apply-naming-next" class="ui-btn ui-btn--primary" style="width: 100%; padding: 8px 12px; font-size: 12px; font-weight: 600;">
-        ${t('step4.next')}
+      <!-- 5. 进入干扰清理(步骤 5) -->
+      <button id="btn-apply-naming-next" class="ui-btn ui-btn--primary" style="width: 100%; padding: 8px 12px; font-size: 12px; font-weight: 600;" ${effectiveConfirmed ? '' : 'disabled'} title="${effectiveConfirmed ? '推进到步骤 5：干扰清理' : '请先点击「确认分列」应用列划分'}">
+        进入干扰清理(步骤 5)
       </button>
 
-      <!-- 重设本步 (图2样式) -->
+      <!-- 4. 重置步骤4（清空所有分列，不自动重建） -->
       <div style="display: flex; justify-content: center; margin-top: 8px;">
         ${renderResetButton({
           id: 'btn-reset-step4-split',
-          title: '清空全部已切分的属种分列线并重新自动切分',
-          label: '重新切分列',
+          title: '清空当前所有已切分的属种分列线，不自动重建',
+          label: '重置步骤4',
         })}
       </div>
     </div>
@@ -107,7 +131,27 @@ export function render(data: DiagramData): string {
 }
 
 export function mount(root: HTMLElement, ctx: StepContext): void {
+  root.querySelector('#btn-start-split')?.addEventListener('click', async () => {
+    if (ctx.onRedetectColumns) {
+      splitConfirmed = false;
+      await ctx.onRedetectColumns();
+    }
+  });
+
+  root.querySelector('#btn-confirm-split')?.addEventListener('click', async () => {
+    if (ctx.onConfirmSplitColumns) {
+      await ctx.onConfirmSplitColumns();
+    } else {
+      splitConfirmed = true;
+      ctx.onDataChange();
+    }
+  });
+
   root.querySelector('#btn-trigger-ocr')?.addEventListener('click', () => {
+    if (!splitConfirmed) {
+      notifyError('请先点击「确认分列」应用列划分，再执行 OCR 扫描。');
+      return;
+    }
     if (ctx.onOpenOcrReviewModal) {
       ctx.onOpenOcrReviewModal();
       return;
@@ -116,26 +160,26 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
   });
 
   root.querySelector('#btn-apply-naming-next')?.addEventListener('click', () => {
+    if (!splitConfirmed) {
+      notifyError('请先点击「确认分列」应用列划分，再进入干扰清理。');
+      return;
+    }
     ctx.onAdvanceWorkflowStage?.(5);
   });
 
   root.querySelector('#btn-reset-step4-split')?.addEventListener('click', async () => {
     if (
       !(await showConfirmDialog(
-        '清空属种列',
-        '确定清空当前所有属种列吗？已有的列边界与命名将被重置。',
+        '重置分列',
+        '确定清空当前所有属种列吗？已有的列边界与命名将被清空，之后可重新点击「开始分列」。',
         { destructive: true }
       ))
     ) {
       return;
     }
+    splitConfirmed = false;
     if (ctx.onClearAllColumns) {
       await ctx.onClearAllColumns();
-    }
-    if (ctx.onRedetectColumns) {
-      await ctx.onRedetectColumns();
-    } else if (!ctx.onClearAllColumns) {
-      ctx.onAdvanceWorkflowStage?.(4);
     }
   });
 }

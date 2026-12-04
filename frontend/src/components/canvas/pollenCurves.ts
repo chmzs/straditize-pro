@@ -243,17 +243,47 @@ export interface AnchorEnv {
   activeColumn: TaxaColumn | null;
   hoveredPointId: string | null;
   draggingPointId: string | null;
+  selectedPointIds?: ReadonlySet<string>;
 }
 
 export function drawAnchorsOverlay(env: AnchorEnv): void {
-  const { ctx, scale, activeColumn, hoveredPointId, draggingPointId } = env;
+  const { ctx, scale, activeColumn, hoveredPointId, draggingPointId, selectedPointIds } = env;
   if (!activeColumn || !activeColumn.visible) return;
 
+  const hasExagg =
+    typeof activeColumn.exaggeration_mult === 'number' && activeColumn.exaggeration_mult > 1;
+
   ctx.save();
+
+  // 夸大列：在相邻控制点发生 main_1x ↔ exagg_Nx 切换处画一条水平虚线边界标，标明内外点交界。
+  if (hasExagg && activeColumn.controlPoints.length >= 2) {
+    const sorted = [...activeColumn.controlPoints].sort((a, b) => a.y - b.y);
+    ctx.save();
+    ctx.setLineDash([4 / scale, 3 / scale]);
+    ctx.lineWidth = 1.4 / scale;
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.85)';
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1];
+      const curr = sorted[i];
+      const prevIsMain = prev.source === 'main_1x';
+      const currIsMain = curr.source === 'main_1x';
+      if (prevIsMain !== currIsMain) {
+        const midY = (prev.y + curr.y) / 2;
+        const xMin = Math.min(prev.x, curr.x) - 8 / scale;
+        const xMax = Math.max(prev.x, curr.x) + 8 / scale;
+        ctx.beginPath();
+        ctx.moveTo(xMin, midY);
+        ctx.lineTo(xMax, midY);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
 
   activeColumn.controlPoints.forEach((pt) => {
     const isHovered = hoveredPointId === pt.id;
     const isDragging = draggingPointId === pt.id;
+    const isRangeSelected = Boolean(selectedPointIds?.has(pt.id));
 
     // 手柄半径屏幕恒定
     const baseRadius =
@@ -264,6 +294,15 @@ export function drawAnchorsOverlay(env: AnchorEnv): void {
           : 4.0;
     const radius =
       (isDragging ? baseRadius * 1.35 : isHovered ? baseRadius * 1.25 : baseRadius) / scale;
+
+    // 区间批量选中高亮环
+    if (isRangeSelected) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, radius + 4.0 / scale, 0, Math.PI * 2);
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 2.0 / scale;
+      ctx.stroke();
+    }
 
     // 悬停/拖动时光晕
     if (isHovered || isDragging) {
@@ -281,21 +320,32 @@ export function drawAnchorsOverlay(env: AnchorEnv): void {
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
 
-    // 控制点多色语义化：
-    // 1. 人工介入点：鲜明品红 (#d946ef) + 纯白描边，与黄/蓝拉开绝对色差
-    // 2. 截断内线点：蓝色 (#3b82f6) + 深蓝描边，代表外线截断回退抓内线
-    // 3. 常规外线点：默认黄色 (峰值 #fbbf24 / 谷值 #f59e0b)，直接画在外线上供视觉核验
-    if (pt.isManual || pt.type === 'manual') {
+    const isManual = Boolean(pt.isManual || pt.type === 'manual');
+    if (hasExagg) {
+      // 夸大列双通道编码：
+      // - 填充色反映 source：main_1x 为蓝色，exagg_Nx 为黄色
+      // - 轮廓色反映来源态：自动点为黑色 (#111827)，人工点为品红 (#d946ef)
+      if (pt.source === 'main_1x') {
+        ctx.fillStyle = isDragging ? '#2563eb' : '#3b82f6';
+      } else {
+        ctx.fillStyle = isDragging ? '#d97706' : pt.type === 'trough' ? '#f59e0b' : '#fbbf24';
+      }
+      ctx.fill();
+      ctx.strokeStyle = isManual ? '#d946ef' : '#111827';
+      ctx.lineWidth = (isManual ? 2.4 : 1.8) / scale;
+      ctx.stroke();
+    } else if (isManual) {
+      // 普通列人工点：品红填充 + 纯白描边
       ctx.fillStyle = isDragging ? '#c026d3' : '#d946ef';
       ctx.fill();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2.0 / scale;
       ctx.stroke();
     } else if (pt.source === 'main_1x') {
-      // 蓝色：截断内线点 (main_1x)
+      // 蓝色：内线点 (main_1x)
       ctx.fillStyle = isDragging ? '#2563eb' : '#3b82f6';
       ctx.fill();
-      ctx.strokeStyle = '#1e3a8a';
+      ctx.strokeStyle = '#111827';
       ctx.lineWidth = 1.8 / scale;
       ctx.stroke();
     } else if (pt.type === 'peak') {
