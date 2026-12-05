@@ -43,6 +43,19 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build Frontend Bundle
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
       - name: Setup Pixi
         uses: prefix-dev/setup-pixi@v0.8.3
         with:

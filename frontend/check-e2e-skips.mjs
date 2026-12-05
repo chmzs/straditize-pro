@@ -27,8 +27,9 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const DIR = new URL('./e2e/', import.meta.url).pathname.replace(/^\//, '');
+const DIR = fileURLToPath(new URL('./e2e/', import.meta.url));
 const UNCONDITIONAL = /test\.(?:fixme|skip)\(\s*true\b/g;
 const ANY_SKIP = /test\.skip\(/g;
 /** e2e 内任何 `interface QaSummary` / `type QaSummary` 声明（`QaSummaryStub` 不匹配）。 */

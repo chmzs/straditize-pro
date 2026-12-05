@@ -172,6 +172,15 @@ async function openBeginnerStep(page: Page, step: 5 | 6): Promise<void> {
     )
     .toMatchObject({ width: 1923 });
   await gotoStage(page, 4);
+  await page.locator('#btn-start-split').click();
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => ((window as any).__straditize.getState().columns || []).length),
+      { timeout: 20_000 }
+    )
+    .toBeGreaterThan(0);
+  await page.locator('#btn-confirm-split').click();
   await gotoStage(page, 5);
   if (step === 6) await gotoStage(page, 6);
 }

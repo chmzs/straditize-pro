@@ -47,6 +47,11 @@ test('微调模式点击不加点；加点模式才加点', async ({ page }) => 
     )
     .toEqual([1923, 1796]);
   await gotoStage(page, 4);
+  await page.locator('#btn-start-split').click();
+  await expect
+    .poll(async () => (await diagramData<Payload>(page)).columns.length, { timeout: 20_000 })
+    .toBeGreaterThan(0);
+  await page.locator('#btn-confirm-split').click();
   await gotoStage(page, 7);
 
   const data = await diagramData<Payload>(page);

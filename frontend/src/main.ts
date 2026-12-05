@@ -587,9 +587,10 @@ async function bootstrap() {
     },
     onDiagramReloaded: () => {
       const data = canvasComponent.data;
+      const hasRoi = (data.rois || []).length > 0;
       const hasCleanup =
         (data.line_candidates || []).length > 0 || (data.exclusion_regions || []).length > 0;
-      if (hasCleanup) {
+      if (hasRoi && hasCleanup) {
         void cleanupManager.recomposeCleanupState('重载后重算清理掩膜');
       }
     },

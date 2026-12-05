@@ -323,7 +323,7 @@ export function render(data: DiagramData): string {
           <div data-role="group-param-grid" style="display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 6px 6px; margin-bottom: 8px;">
             <label for="grp-unit-inp" style="font-size: var(--font-size-xs); color: var(--text-muted); align-self: start; padding-top: 3px;" title="本组量纲标签（默认 %）。% 的组按 rioja 惯例画（每列按本列最大值归一、画满宽）；非 % 的组按自身量程（min..max）画。">单位</label>
             <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 3px;">
-              <input id="grp-unit-inp" type="text" data-edit-preserve="1" value="${String(groupUnit).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="单位" style="height: 22px; width: 58px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 5px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px;" />
+              <input id="grp-unit-inp" type="text" data-edit-preserve="1" value="${String(groupUnit).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="单位" style="height: var(--control-h-sm); width: 58px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 5px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px;" />
               ${(['%', '‰', 'counts', '粒/g', '粒/cm³'] as const)
                 .map(
                   (u) =>
@@ -397,7 +397,7 @@ export function render(data: DiagramData): string {
               <input id="grp-target-color-inp" type="color"
                      value="${currentGroup?.target_colors?.[0] || '#2E9E2E'}"
                      title="目标提取颜色"
-                     style="width: 22px; height: 22px; padding: 1px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-tertiary); cursor: pointer;" />
+                     style="width: 22px; height: 22px; padding: 1px; font-size: var(--font-size-xs); border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-tertiary); cursor: pointer;" />
               <span id="grp-target-color-label" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-secondary);">${currentGroup?.target_colors?.[0] || '全色'}</span>
               <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-color-pick" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="在画布上点击采样目标颜色">吸管取色</button>
               <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-color-clear" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="清除目标色限制，恢复全色提取">全色</button>

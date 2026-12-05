@@ -21,8 +21,9 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = new URL('./src/', import.meta.url).pathname.replace(/^\//, '');
+const ROOT = fileURLToPath(new URL('./src/', import.meta.url));
 
 /** 允许「被引用但静态找不到创建点」的 id，必须写原因。 */
 const ALLOW_MISSING = new Map([

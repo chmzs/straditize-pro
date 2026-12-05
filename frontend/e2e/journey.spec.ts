@@ -360,7 +360,12 @@ test.describe('八步黄金旅程（全 DOM 点击驱动）', () => {
     expect(calibrated.calibration.bottom_px).toBe(1311);
     expect(calibrated.calibration.unit).toBe('cm');
 
-    // ===== Step 4：分列 → 清理 =====
+    // ===== Step 4：分列 → 确认分列 → 清理 =====
+    await page.locator('#btn-start-split').click();
+    await expect(page.getByText(/已完成自动分列/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#btn-confirm-split')).toBeEnabled({ timeout: 10_000 });
+    await page.locator('#btn-confirm-split').click();
+    await expect(page.locator('#btn-apply-naming-next')).toBeEnabled({ timeout: 10_000 });
     const split = await diagramData<DiagramData>(page);
     expect(split.columns.length, '分列必须真的产出属种列').toBeGreaterThan(0);
     await page.locator('#btn-apply-naming-next').click();

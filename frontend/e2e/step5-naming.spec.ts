@@ -213,6 +213,7 @@ test.describe('步骤 4 分列与命名', () => {
       await gotoStage(page, 4);
       await expect(page.locator('[id^="ocr-"]:visible')).toHaveCount(0);
 
+      await page.locator('#btn-confirm-split').click();
       await page.locator('.step-panel[data-step="4"] #btn-trigger-ocr').click();
 
       await expect(page.locator('#ocr-close-btn'), '该按钮必须打开 OCR 模态').toBeVisible();
