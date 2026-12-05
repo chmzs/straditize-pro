@@ -774,6 +774,39 @@ export function createInspectorCallbacks(
         callbacks.reportBackendFailure('清空列 X 刻度', err);
       }
     },
+    onPickGroupColor: (onPicked: (hex: string) => void) => {
+      callbacks.setHudNotice('请在画布上点击要提取的目标颜色像素（Esc 取消）', 5000);
+      canvasComponent.startColorPick(onPicked);
+    },
+    onPreviewGroupForeground: (opts: { threshold?: number | null; target_colors?: string[] | null }) => {
+      if (!canvasComponent.viewport.showBinaryOverlay && canvasComponent.viewport.imageMode !== 'binary') {
+        return;
+      }
+      const thresh = opts.threshold ?? null;
+      void rpcClient
+        .call<
+          {
+            threshold: number | null;
+            mode: string;
+            return_overlay: boolean;
+            preview_only: boolean;
+            target_colors: string[] | null;
+          },
+          { threshold?: number; overlay_png?: string }
+        >('core.extractForeground', {
+          threshold: thresh,
+          mode: thresh === null ? 'otsu' : 'binary',
+          return_overlay: true,
+          preview_only: true,
+          target_colors: opts.target_colors?.length ? opts.target_colors : null,
+        })
+        .then((res) => {
+          if (res?.overlay_png) {
+            canvasComponent.setLineOverlay(res.overlay_png);
+          }
+        })
+        .catch(() => {});
+    },
     onClearAllXTicks: async () => {
       const cols = canvasComponent.data.columns || [];
       const calibratedCols = cols.filter((c) => c.x_ticks && c.x_ticks.length > 0 && c.col_index != null);

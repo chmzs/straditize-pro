@@ -35,6 +35,10 @@ export interface StepContext {
   onFitToScreen?: () => void;
   /** 步骤 7：样本层位变更后同步画布镜像、epoch 与撤销按钮 */
   onSyncSamples?: (samples: DiagramData['samples'], samplesEpoch?: number) => void;
+  /** 步骤 6：进入画布吸管取色（点击底图返回 #RRGGBB） */
+  onPickGroupColor?: (onPicked: (hex: string) => void) => void;
+  /** 步骤 6：透视开启时，按当前组阈值/目标色刷新预览叠层 */
+  onPreviewGroupForeground?: (opts: { threshold?: number | null; target_colors?: string[] | null }) => void;
   [key: string]: any;
 }
 

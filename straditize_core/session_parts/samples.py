@@ -33,11 +33,21 @@ class SamplesMixin:
 
     samples: list[dict[str, Any]]
     samples_epoch: int
+    deleted_sample_rows: set[int]
 
     def _init_samples(self) -> None:
         """Initialize samples state."""
         self.samples = []
         self.samples_epoch = 0
+        self.deleted_sample_rows = set()
+
+    def _deleted_sample_rows_store(self) -> set[int]:
+        """用户手工删除过的共识层位行号集合（px），重提共识时跳过；清空全部时一并重置。"""
+        store = getattr(self, "deleted_sample_rows", None)
+        if not isinstance(store, set):
+            store = set(int(x) for x in store) if isinstance(store, (list, tuple)) else set()
+            self.deleted_sample_rows = store
+        return store
 
     def _depth_for_row_px(self, row_px: float) -> float | None:
         """Calculate real physical depth for pixel row, or return None if uncalibrated."""
@@ -250,6 +260,21 @@ class SamplesMixin:
         if callable(record_history):
             record_history(f"Set {len(valid_samples)} sample horizons")
 
+        if source != "auto":
+            deleted = self._deleted_sample_rows_store()
+            prev_auto_rows = [
+                int(round(float(s["row_px"])))
+                for s in (getattr(self, "samples", None) or [])
+                if s.get("source") == "auto" and s.get("row_px") is not None
+            ]
+            next_rows = [int(round(float(s["row_px"]))) for s in valid_samples]
+            for pr in prev_auto_rows:
+                if all(abs(pr - nr) > 1 for nr in next_rows):
+                    deleted.add(pr)
+            for nr in next_rows:
+                for dr in [d for d in deleted if abs(nr - d) <= 1]:
+                    deleted.discard(dr)
+
         self.samples = valid_samples
         self.samples_epoch = int(getattr(self, "samples_epoch", 0)) + 1
         self.session_epoch = int(getattr(self, "session_epoch", 0)) + 1
@@ -308,6 +333,7 @@ class SamplesMixin:
             self._init_samples()
         cleared_count = len(self.samples)
         self.samples = []
+        self._deleted_sample_rows_store().clear()
         self.samples_epoch = int(getattr(self, "samples_epoch", 0)) + 1
         self.session_epoch = int(getattr(self, "session_epoch", 0)) + 1
         return {
@@ -354,13 +380,15 @@ class SamplesMixin:
         diagnostics = {h["row_px"]: h for h in (res.get("horizons") or [])}
 
         protected_rows = [int(round(float(s["row_px"]))) for s in protected_samples]
+        deleted_rows = self._deleted_sample_rows_store()
 
         new_samples = list(protected_samples)
         for row in pixel_y:
             r_int = int(round(float(row)))
-            # 若新提取的共识行与某个受保护层位太接近（落在 tolerance_px 范围内），
-            # 优先使用保护层位，不生成重复算法项
+            # 若新提取的共识行与某个受保护层位或已手工删除的层位太接近，跳过不生成重复项
             if any(abs(r_int - pr) <= tolerance_px for pr in protected_rows):
+                continue
+            if any(abs(r_int - dr) <= tolerance_px for dr in deleted_rows):
                 continue
 
             entry: dict[str, Any] = {

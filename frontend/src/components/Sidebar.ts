@@ -25,6 +25,7 @@ export interface SidebarCallbacks {
   onToggleCollapse?: (collapsed: boolean) => void;
   onDigitizeColumn?: (taxaId: string) => Promise<void> | void;
   onRedigitizeColumn?: (taxaId: string) => Promise<void> | void;
+  onResetDigitizeColumn?: (taxaId: string) => Promise<void> | void;
   onExtractTurningPoints?: (taxaId: string) => Promise<void> | void;
   onDeleteColumn?: (taxaId: string) => Promise<void> | void;
   /** 批量形态修改 */
@@ -33,6 +34,8 @@ export interface SidebarCallbacks {
   onBatchDigitizeColumns?: (taxaIds: string[]) => Promise<void> | void;
   /** 批量重新识别轮廓与拐点 */
   onBatchRedigitizeColumns?: (taxaIds: string[]) => Promise<void> | void;
+  /** 批量重置识别（清空手工点后重抽） */
+  onBatchResetDigitizeColumns?: (taxaIds: string[]) => Promise<void> | void;
   /** 批量提取峰谷控制点 */
   onBatchExtractTurningPoints?: (taxaIds: string[]) => Promise<void> | void;
   /** 全量重设所有列轮廓与拐点 */
@@ -255,9 +258,12 @@ export class Sidebar {
                 <button type="button" id="btn-batch-clear-selection" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 9.5px; padding: 2px 7px; border-radius: 4px; border: 1px solid rgba(148,163,184,0.35); background: rgba(148,163,184,0.08); color: var(--text-secondary); font-weight: 500; cursor: pointer;">${t('sidebar.clearSelection')}</button>
               </div>
             </div>
-            <div>
-              <button type="button" id="btn-batch-redigitize" class="ui-btn ui-btn--primary ui-btn--xs" style="width: 100%; font-size: 11px; padding: 6px 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; text-align: center; gap: 4px;" title="${t('sidebar.batchRedigitizeTitle')}">
+            <div style="display: flex; gap: 6px;">
+              <button type="button" id="btn-batch-redigitize" class="ui-btn ui-btn--primary ui-btn--xs" style="flex: 1; font-size: 11px; padding: 6px 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; text-align: center; gap: 4px;" title="${t('sidebar.batchRedigitizeTitle')}">
                 <span>${t('sidebar.batchRedigitize')}</span>
+              </button>
+              <button type="button" id="btn-batch-reset-digitize" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 10.5px; padding: 6px 10px; font-weight: 600; color: var(--accent-red); border-color: rgba(220,38,38,0.35); background: rgba(220,38,38,0.06); display: flex; align-items: center; justify-content: center;" title="${t('sidebar.batchResetDigitizeTitle')}">
+                <span>${t('sidebar.batchResetDigitize')}</span>
               </button>
             </div>
           </div>
@@ -405,6 +411,9 @@ export class Sidebar {
           <button type="button" id="btn-col-digitize" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-digitize sidebar-btn-redigitize" data-col-id="${col.id}" style="flex: 1; font-size: 10.5px; font-weight: 600; padding: 4px 8px; color: var(--accent-blue); border-color: rgba(2,132,199,0.35); background: rgba(2,132,199,0.08); display: flex; align-items: center; justify-content: center; text-align: center;" title="${t('sidebar.redigitizeTitle')}">
             ${t('sidebar.redigitize')}
           </button>
+          <button type="button" id="btn-col-reset-digitize" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-reset-digitize" data-col-id="${col.id}" style="font-size: 10px; padding: 4px 8px; color: var(--text-secondary); border-color: rgba(148,163,184,0.35); background: rgba(148,163,184,0.08); display: flex; align-items: center; justify-content: center;" title="${t('sidebar.resetDigitizeTitle')}">
+            ${t('sidebar.resetDigitize')}
+          </button>
           <button type="button" id="btn-col-delete" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-delete-col" data-col-id="${col.id}" style="font-size: 10px; padding: 4px 10px; color: var(--accent-red); border-color: rgba(220,38,38,0.35); background: rgba(220,38,38,0.06); display: flex; align-items: center; justify-content: center;" title="${t('sidebar.deleteColTitle')}">
             ${t('sidebar.deleteCol')}
           </button>
@@ -512,6 +521,13 @@ export class Sidebar {
       if (this.selectedColumnIds.size > 0) {
         const ids = Array.from(this.selectedColumnIds);
         (this.callbacks.onBatchRedigitizeColumns || this.callbacks.onBatchDigitizeColumns)?.(ids);
+      }
+    });
+
+    this.element.querySelector('#btn-batch-reset-digitize')?.addEventListener('click', () => {
+      if (this.selectedColumnIds.size > 0) {
+        const ids = Array.from(this.selectedColumnIds);
+        this.callbacks.onBatchResetDigitizeColumns?.(ids);
       }
     });
 
@@ -624,6 +640,13 @@ export class Sidebar {
       if (target.closest('.sidebar-btn-redigitize, .sidebar-btn-digitize, #btn-col-digitize')) {
         e.stopPropagation();
         (this.callbacks.onRedigitizeColumn || this.callbacks.onDigitizeColumn)?.(taxaId);
+        return;
+      }
+
+      // 重置识别按钮（清空手工点后重新识别）
+      if (target.closest('.sidebar-btn-reset-digitize, #btn-col-reset-digitize')) {
+        e.stopPropagation();
+        this.callbacks.onResetDigitizeColumn?.(taxaId);
         return;
       }
 

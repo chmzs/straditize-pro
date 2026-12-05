@@ -174,6 +174,9 @@
     省略时按 `"standard"`（Otsu）重算，**不是**沿用会话当前模式；只有隐式重算路径
     （`_extract_foreground_from_settings`）才沿用会话值。`solid-over-shadow` 只取实心层，
     夸张包络单独存于 `shadow_mask`，由 `core.getShadowLayer` 取回、永不进入读数。
+  - `return_overlay` (boolean, 可选, 默认 `false`): 为 `true` 时在返回体附带高对比度青色前景叠层 `overlay_png`。
+  - `preview_only` (boolean, 可选, 默认 `false`): 为 `true` 时仅生成预览 `overlay_png` 与 `threshold`，不改写会话全局 `foreground_mask` / `threshold` 等持久化状态。
+  - `target_colors` (string[] | string, 可选): 颜色引导提取的目标十六进制颜色列表（如 `["#2F9E2F"]`），非空时走 `guided` 分割只保留目标颜色附近的前景像素。
 - **返回 (result)**：
   ```json
   {
@@ -331,6 +334,7 @@
     未知值返回 `-32602` —— **不静默退化**：那会让柱状图读数只有真值一半，
     而返回体里的 `reader_type` 仍回显用户传的名字（元数据说谎，详见
     `docs/findings/bench-issues/bench-pollen.md` P-04）。
+  - `reset_manual` (boolean, 可选, 默认 `false`): 为 `true` 时先清空该列手工增删改锚点记录（`manual_points` / `deleted_points`），再按最新前景掩膜完全重抽。
 - **返回 (result)**：
   ```json
   {

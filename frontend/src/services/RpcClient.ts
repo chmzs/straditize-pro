@@ -1225,7 +1225,10 @@ export class RpcClient {
    * 用户看到的是曲线，看不到"这几百行是补出来的"。调用方用
    * `core/compensationNote.ts` 把它翻成一句话放进 HUD。
    */
-  public async digitizeColumnWithStats(taxaId: string): Promise<{
+  public async digitizeColumnWithStats(
+    taxaId: string,
+    opts?: { resetManual?: boolean }
+  ): Promise<{
     points: ControlPoint[];
     curvePoints: Array<{ x: number; y: number }>;
     brokenRows: number;
@@ -1233,7 +1236,7 @@ export class RpcClient {
   }> {
     const colIndex = this.currentDiagramData.columns.findIndex((c) => c.id === taxaId);
     const res = await this.call<
-      { col_index: number },
+      { col_index: number; reset_manual?: boolean },
       {
         points: Array<{ row?: number; y?: number; x: number }>;
         control_points?: ControlPoint[];
@@ -1242,6 +1245,7 @@ export class RpcClient {
       }
     >('core.digitize', {
       col_index: Math.max(0, colIndex),
+      reset_manual: Boolean(opts?.resetManual),
     });
     const points = this.pickControlPoints(res as any);
     const curvePoints = Array.isArray(res.points)

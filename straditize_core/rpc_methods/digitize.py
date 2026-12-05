@@ -15,6 +15,8 @@ def register(dispatcher: Any, session: Any) -> None:
         mode: str | None = None,
         extraction_mode: str | None = None,
         return_overlay: bool = False,
+        preview_only: bool = False,
+        target_colors: list[str] | str | None = None,
     ) -> dict[str, Any]:
         """Segment ink from the background.
 
@@ -31,11 +33,17 @@ def register(dispatcher: Any, session: Any) -> None:
         未知取值返回 ``INVALID_PARAMS``，不静默回退——静默回退会让用户拿到错层取的读数，
         而返回体里的 ``extraction_mode`` 仍回显他传的名字。
         """
-        from ..image import normalize_extraction_mode
+        from ..image import normalize_extraction_mode, normalize_target_colors
 
         if extraction_mode is not None:
             try:
                 normalize_extraction_mode(extraction_mode)
+            except ValueError as exc:
+                raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
+        norm_colors: list[str] | None = None
+        if target_colors is not None:
+            try:
+                norm_colors = normalize_target_colors(target_colors) or None
             except ValueError as exc:
                 raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
         edges = session._column_band_edges()
@@ -47,6 +55,8 @@ def register(dispatcher: Any, session: Any) -> None:
             extraction_mode=extraction_mode,
             column_edges=edges,
             return_overlay=return_overlay,
+            preview_only=preview_only,
+            target_colors=norm_colors,
             **forwarded,
         )
 

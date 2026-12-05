@@ -392,6 +392,7 @@ class DigitizeSessionMixin:
         self,
         col_index: int,
         reader_type: str | None = None,
+        reset_manual: bool = False,
     ) -> dict[str, Any]:
         """Digitizes curve or bars in the specified column to extract data points."""
         explicit_reader = reader_type is not None
@@ -411,6 +412,9 @@ class DigitizeSessionMixin:
             )
 
         col = columns[col_index]
+        if reset_manual:
+            self._manual_store().pop(col_index, None)
+            self._deleted_store().pop(col_index, None)
         scale = resolve_column_scale(self, col, col_index)
         mult = scale.exaggeration_mult
 

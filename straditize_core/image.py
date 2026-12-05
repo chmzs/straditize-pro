@@ -547,19 +547,28 @@ def _draw_polyline(
         canvas[lo_y:hi_y, lo_x:hi_x] |= inside
 
 
-def mask_overlay_data_url(ink: np.ndarray, line_mask: np.ndarray) -> str:
-    """Render the line-removal QC overlay as a ``data:image/png;base64`` URL.
+def mask_overlay_data_url(
+    ink: np.ndarray,
+    line_mask: np.ndarray | None = None,
+    *,
+    ink_color: tuple[int, int, int, int] = (6, 182, 212, 175),
+) -> str:
+    """Render the line-removal / foreground QC overlay as a ``data:image/png;base64`` URL.
 
-    Transparent background, opaque white for ink that is kept, opaque red for
-    pixels the pipeline actually removes. The frontend draws exactly this image,
-    so what the user inspects under the B key *is* what extraction sees.
+    Transparent background, high-contrast cyan for kept ink so it stands out on
+    white paper, opaque red for removed/shadow pixels.
     """
     ink = np.asarray(ink, dtype=bool)
-    line_mask = np.asarray(line_mask, dtype=bool)
+    if line_mask is None:
+        line_mask_arr = np.zeros_like(ink, dtype=bool)
+    else:
+        line_mask_arr = np.asarray(line_mask, dtype=bool)
+        if line_mask_arr.shape != ink.shape:
+            line_mask_arr = np.broadcast_to(line_mask_arr, ink.shape)
     height, width = ink.shape
     rgba = np.zeros((height, width, 4), dtype=np.uint8)
-    rgba[ink & ~line_mask] = (255, 255, 255, 255)
-    rgba[line_mask] = (239, 68, 68, 235)
+    rgba[ink & ~line_mask_arr] = ink_color
+    rgba[line_mask_arr] = (239, 68, 68, 235)
     buffer = io.BytesIO()
     Image.fromarray(rgba).save(buffer, format="PNG", optimize=True)
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")

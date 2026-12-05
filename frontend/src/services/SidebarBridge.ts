@@ -12,6 +12,7 @@ import { makeRenameUndo, makeValueUndo } from '../core/undoActions';
 import { pushDigitizedControlPointsUndo } from './InspectorBridge';
 import { compensationNote } from '../core/compensationNote';
 import { runBatchDigitize } from '../core/batchDigitize';
+import { showConfirmDialog } from '../ui/confirm';
 
 export interface SidebarBridgeParams {
   rpcClient: RpcClient;
@@ -26,6 +27,81 @@ export interface SidebarBridgeParams {
 }
 
 export function createSidebarCallbacks(p: SidebarBridgeParams) {
+  const runSingleRedigitize = async (taxaId: string, resetManual: boolean): Promise<void> => {
+    const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
+    if (!col) return;
+    const prevPoints = col.controlPoints.map((pt) => ({ ...pt }));
+    try {
+      const { points, curvePoints, brokenRows, ambiguousRows } = await p.rpcClient.digitizeColumnWithStats(col.id, {
+        resetManual,
+      });
+      if (points.length > 0) {
+        col.controlPoints = points;
+        if (curvePoints && curvePoints.length > 0) {
+          col.curvePoints = curvePoints;
+        }
+        pushDigitizedControlPointsUndo(p.rpcClient, p.canvasComponent, col, prevPoints, () => {
+          p.canvasComponent.requestRender();
+          p.getSidebar()?.updateData(p.canvasComponent.data);
+          p.getInspector()?.updateData(p.canvasComponent.data);
+          p.updateFooter();
+          p.scheduleAutosave();
+        });
+        p.canvasComponent.requestRender();
+        p.getSidebar()?.updateData(p.canvasComponent.data);
+        p.getInspector()?.updateData(p.canvasComponent.data);
+        const verb = resetManual ? '已重置识别' : '轮廓与拐点已重新识别';
+        p.setHudNotice(
+          `属种 [${col.name}] ${verb}。` + compensationNote({ brokenRows, ambiguousRows }),
+          compensationNote({ brokenRows, ambiguousRows }) ? 6000 : 3000
+        );
+      }
+    } catch (err) {
+      reportBackendFailure(resetManual ? '属种重置识别' : '属种轮廓重识别', err);
+    }
+  };
+
+  const runBatchRedigitize = async (taxaIds: string[], resetManual: boolean): Promise<void> => {
+    if (!taxaIds || taxaIds.length === 0) return;
+    const targets = taxaIds
+      .map((tid) => p.canvasComponent.data.columns.find((c) => c.id === tid))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+    if (targets.length === 0) return;
+    const actionLabel = resetManual ? '重置识别' : '重新识别';
+    try {
+      const summary = await runBatchDigitize({
+        columns: targets,
+        digitizeOne: (tid) => p.rpcClient.digitizeColumnWithStats(tid, { resetManual }),
+        onProgress: (done, total, name) => {
+          p.setHudNotice(`正在${actionLabel}第 ${done}/${total} 列：${name}`, 2500);
+        },
+        onColumnDone: () => {
+          p.canvasComponent.requestRender();
+        },
+      });
+      p.canvasComponent.requestRender();
+      p.getSidebar()?.updateData(p.canvasComponent.data);
+      p.getInspector()?.updateData(p.canvasComponent.data);
+      const note = compensationNote({
+        brokenRows: summary.brokenRows,
+        ambiguousRows: summary.ambiguousRows,
+      });
+      if (summary.aborted) {
+        p.setHudNotice(
+          `已中止批量${actionLabel}：已完成 ${summary.completed}/${summary.total} 列（已完成的列已保留）。`,
+          5000
+        );
+      } else {
+        p.setHudNotice(
+          `已为所选 ${summary.completed} 列批量${actionLabel}轮廓与拐点。` + note,
+          note ? 6000 : 3500
+        );
+      }
+    } catch (err) {
+      reportBackendFailure(`批量${actionLabel}轮廓与拐点`, err);
+    }
+  };
+
   return {
     onSelectTaxa: (taxaId: string) => {
       p.canvasComponent.setActiveTaxa(taxaId);
@@ -231,35 +307,22 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
       }
     },
     onRedigitizeColumn: async (taxaId: string) => {
+      await runSingleRedigitize(taxaId, false);
+    },
+    onResetDigitizeColumn: async (taxaId: string) => {
       const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
       if (!col) return;
-      const prevPoints = col.controlPoints.map((pt) => ({ ...pt }));
-      try {
-        const { points, curvePoints, brokenRows, ambiguousRows } = await p.rpcClient.digitizeColumnWithStats(col.id);
-        if (points.length > 0) {
-          col.controlPoints = points;
-          if (curvePoints && curvePoints.length > 0) {
-            col.curvePoints = curvePoints;
-          }
-          pushDigitizedControlPointsUndo(p.rpcClient, p.canvasComponent, col, prevPoints, () => {
-            p.canvasComponent.requestRender();
-            p.getSidebar()?.updateData(p.canvasComponent.data);
-            p.getInspector()?.updateData(p.canvasComponent.data);
-            p.updateFooter();
-            p.scheduleAutosave();
-          });
-          p.canvasComponent.requestRender();
-          p.getSidebar()?.updateData(p.canvasComponent.data);
-          p.getInspector()?.updateData(p.canvasComponent.data);
-          p.setHudNotice(
-            `属种 [${col.name}] 轮廓与拐点已重新识别。`
-            + compensationNote({ brokenRows, ambiguousRows }),
-            compensationNote({ brokenRows, ambiguousRows }) ? 6000 : 3000
-          );
+      const confirmed = await showConfirmDialog(
+        '重置识别',
+        `确定清空属种 [${col.name}] 所有手工增删改的锚点，并按当前提取参数重新识别吗？`,
+        {
+          confirmText: '确认重置',
+          cancelText: '取消',
+          destructive: true,
         }
-      } catch (err) {
-        reportBackendFailure('属种轮廓重识别', err);
-      }
+      );
+      if (!confirmed) return;
+      await runSingleRedigitize(taxaId, true);
     },
     onExtractTurningPoints: async (taxaId: string) => {
       const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
@@ -420,43 +483,21 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
       }
     },
     onBatchRedigitizeColumns: async (taxaIds: string[]) => {
+      await runBatchRedigitize(taxaIds, false);
+    },
+    onBatchResetDigitizeColumns: async (taxaIds: string[]) => {
       if (!taxaIds || taxaIds.length === 0) return;
-      const targets = taxaIds
-        .map((tid) => p.canvasComponent.data.columns.find((c) => c.id === tid))
-        .filter((c): c is NonNullable<typeof c> => Boolean(c));
-      if (targets.length === 0) return;
-      try {
-        const summary = await runBatchDigitize({
-          columns: targets,
-          digitizeOne: (tid) => p.rpcClient.digitizeColumnWithStats(tid),
-          onProgress: (done, total, name) => {
-            p.setHudNotice(`正在重新识别第 ${done}/${total} 列：${name}`, 2500);
-          },
-          onColumnDone: () => {
-            p.canvasComponent.requestRender();
-          },
-        });
-        p.canvasComponent.requestRender();
-        p.getSidebar()?.updateData(p.canvasComponent.data);
-        p.getInspector()?.updateData(p.canvasComponent.data);
-        const note = compensationNote({
-          brokenRows: summary.brokenRows,
-          ambiguousRows: summary.ambiguousRows,
-        });
-        if (summary.aborted) {
-          p.setHudNotice(
-            `已中止批量重新识别：已完成 ${summary.completed}/${summary.total} 列（已完成的列已保留）。`,
-            5000
-          );
-        } else {
-          p.setHudNotice(
-            `已为所选 ${summary.completed} 列批量重新识别轮廓与拐点。` + note,
-            note ? 6000 : 3500
-          );
+      const confirmed = await showConfirmDialog(
+        '批量重置识别',
+        `确定清空所选 ${taxaIds.length} 列所有手工增删改的锚点，并按当前提取参数重新识别吗？`,
+        {
+          confirmText: '确认批量重置',
+          cancelText: '取消',
+          destructive: true,
         }
-      } catch (err) {
-        reportBackendFailure('批量重新识别轮廓与拐点', err);
-      }
+      );
+      if (!confirmed) return;
+      await runBatchRedigitize(taxaIds, true);
     },
     onBatchExtractTurningPoints: async (taxaIds: string[]) => {
       if (!taxaIds || taxaIds.length === 0) return;

@@ -157,11 +157,19 @@ export class Toolbar {
     }
   }
 
+  private findViewControl<T extends Element>(selector: string): T | null {
+    return (
+      (this.element.querySelector(selector) as T | null) ||
+      (this.viewControlsHost?.querySelector(selector) as T | null) ||
+      null
+    );
+  }
+
   public updateFilterState(mode: ImageDisplayMode, binaryOverlay: boolean): void {
     this.currentImageMode = mode;
     this.isBinaryOverlayActive = binaryOverlay;
 
-    const binaryBtn = document.getElementById('btn-toggle-binary') as HTMLButtonElement;
+    const binaryBtn = this.findViewControl<HTMLButtonElement>('#btn-toggle-binary');
     if (binaryBtn) {
       if (binaryOverlay || mode === 'binary') {
         binaryBtn.classList.add('active');
@@ -170,12 +178,12 @@ export class Toolbar {
       }
     }
 
-    const threshCtrl = this.element.querySelector('#binary-threshold-ctrl') as HTMLElement | null;
+    const threshCtrl = this.findViewControl<HTMLElement>('#binary-threshold-ctrl');
     if (threshCtrl) {
       threshCtrl.style.display = binaryOverlay || mode === 'binary' ? 'inline-flex' : 'none';
     }
 
-    const modeSelect = this.element.querySelector('#select-image-mode') as HTMLSelectElement;
+    const modeSelect = this.findViewControl<HTMLSelectElement>('#select-image-mode');
     if (modeSelect) {
       modeSelect.value = mode;
     }
@@ -183,8 +191,8 @@ export class Toolbar {
 
   public setBinaryThreshold(val: number): void {
     this.binaryThreshold = Math.max(0, Math.min(255, Math.round(val)));
-    const inp = this.element.querySelector('#inp-binary-threshold') as HTMLInputElement | null;
-    const lbl = this.element.querySelector('#lbl-binary-threshold') as HTMLElement | null;
+    const inp = this.findViewControl<HTMLInputElement>('#inp-binary-threshold');
+    const lbl = this.findViewControl<HTMLElement>('#lbl-binary-threshold');
     if (inp) inp.value = String(this.binaryThreshold);
     if (lbl) lbl.textContent = String(this.binaryThreshold);
   }

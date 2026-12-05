@@ -320,30 +320,28 @@ export function render(data: DiagramData): string {
                不同高），三件事看起来互不相干；现在三行左边界与控件高度都统一。
                单位是「组」属性，也是下游判量纲的唯一依据：列载荷 unit、LiPD units、
                随包 plot_strat.R 的 scale.percent 都读它。 -->
-          <div data-role="group-param-grid" style="display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 6px 8px;">
-            <label for="grp-unit-inp" style="font-size: var(--font-size-xs); color: var(--text-muted); padding-top: 5px;" title="本组量纲标签（默认 %）。% 的组按 rioja 惯例画（每列按本列最大值归一、画满宽）；非 % 的组按自身量程（min..max）画。">单位</label>
-            <div style="display: flex; flex-direction: column; gap: 5px;">
-              <input id="grp-unit-inp" type="text" data-edit-preserve="1" value="${String(groupUnit).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="输入或点击下方预设" style="height: var(--control-h-sm); width: 100%; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 6px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px;" />
-              <div style="display: flex; flex-wrap: wrap; gap: 4px;">
-                ${(['%', '‰', 'counts', '粒/g', '粒/cm³'] as const)
-                  .map(
-                    (u) =>
-                      `<button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-unit-pill ${
-                        groupUnit === u ? 'active-mode' : ''
-                      }" data-unit="${u}" style="padding: 1px 7px; font-size: var(--font-size-xs);">${u}</button>`
-                  )
-                  .join('')}
-              </div>
+          <div data-role="group-param-grid" style="display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 6px 6px; margin-bottom: 8px;">
+            <label for="grp-unit-inp" style="font-size: var(--font-size-xs); color: var(--text-muted); align-self: start; padding-top: 3px;" title="本组量纲标签（默认 %）。% 的组按 rioja 惯例画（每列按本列最大值归一、画满宽）；非 % 的组按自身量程（min..max）画。">单位</label>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 3px;">
+              <input id="grp-unit-inp" type="text" data-edit-preserve="1" value="${String(groupUnit).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="单位" style="height: 22px; width: 58px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 5px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px;" />
+              ${(['%', '‰', 'counts', '粒/g', '粒/cm³'] as const)
+                .map(
+                  (u) =>
+                    `<button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-unit-pill ${
+                      groupUnit === u ? 'active-mode' : ''
+                    }" data-unit="${u}" style="padding: 1px 6px; font-size: var(--font-size-xs);">${u}</button>`
+                )
+                .join('')}
             </div>
 
             <span style="font-size: var(--font-size-xs); color: var(--text-muted);">形态</span>
-            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 3px;">
               ${(['area', 'bar', 'line', 'symbol'] as const)
                 .map(
                   (t) =>
                     `<button class="ui-btn ui-btn--quiet ui-btn--xs grp-plottype-btn ${
                       currentGroup?.plot_type === t ? 'active-mode' : ''
-                    }" data-plottype="${t}" style="padding: 1px 7px; font-size: var(--font-size-xs);">${
+                    }" data-plottype="${t}" style="padding: 1px 6px; font-size: var(--font-size-xs);">${
                       t === 'area' ? '面积' : t === 'bar' ? '柱状' : t === 'line' ? '折线' : '符号'
                     }</button>`
                 )
@@ -351,48 +349,35 @@ export function render(data: DiagramData): string {
             </div>
 
             <span style="font-size: var(--font-size-xs); color: var(--text-muted);">尺度</span>
-            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 3px;">
               ${(['linear', 'log'] as const)
                 .map(
                   (t) =>
                     `<button class="ui-btn ui-btn--quiet ui-btn--xs grp-scaletype-btn ${
                       currentGroup?.scale_type === t ? 'active-mode' : ''
-                    }" data-scaletype="${t}" style="padding: 1px 7px; font-size: var(--font-size-xs);">${
+                    }" data-scaletype="${t}" style="padding: 1px 6px; font-size: var(--font-size-xs);">${
                       t === 'linear' ? '线性' : '对数'
                     }</button>`
                 )
                 .join('')}
             </div>
 
-            <!-- 组级放大倍数：论文里"某些类群 ×5、另一些 ×3"就是一组一个倍率。
-                 列级那个输入（Inspector）保留但会在本组 >1 时置灰——组才是真相源。 -->
-            <label for="grp-exag-inp" style="font-size: var(--font-size-xs); color: var(--text-muted);" title="${t('step6.groupExagTitle')}">${t('step6.groupExagLabel')}</label>
-            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+            <!-- 组级放大倍数：保留 ×1 与 5× 快捷按钮，紧凑单行排版 -->
+            <label for="grp-exag-inp" style="font-size: var(--font-size-xs); color: var(--text-muted);" title="${t('step6.groupExagTitle')} ${t('step6.groupExagHint')}">${t('step6.groupExagLabel')}</label>
+            <div style="display: flex; align-items: center; gap: 3px; flex-wrap: wrap;">
               <input id="grp-exag-inp" type="number" data-edit-preserve="1" min="1" max="100" step="0.5" value="${groupExagInputValue}" placeholder="1"
-                     title="${t('step6.groupExagTitle')}"
-                     style="height: var(--control-h-sm); width: 72px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 6px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; text-align: right;" />
+                     title="${t('step6.groupExagTitle')} ${t('step6.groupExagHint')}"
+                     style="height: 22px; width: 42px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 4px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; text-align: right;" />
               <span style="font-size: var(--font-size-xs); color: var(--text-muted);">×</span>
-              <!-- ×1 = 明确的"未放大"（issue #107）。「留空」是隐性写法，用户看不出它等
-                   于取消放大；给一个显式入口，点它把输入框填成字面 1（不是清空）。
-                   后端把 1 归一成 null（store_exaggeration），所以写 1 与写空在库里
-                   等价——差别只在用户看见的是"1"还是"一个空格子"。 -->
-              <button class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-exag-one" style="padding: 1px 7px; font-size: var(--font-size-xs);" title="${t('step6.groupExagOneTitle')}">×1</button>
-              ${([3, 5, 10] as const)
-                .map(
-                  (v) =>
-                    `<button class="ui-btn ui-btn--quiet ui-btn--xs grp-exag-btn" data-exag="${v}" style="padding: 1px 7px; font-size: var(--font-size-xs);" title="${t('step6.groupExagTitle')}">${v}×</button>`
-                )
-                .join('')}
-              ${groupExagMult === null ? '' : `<span data-role="exag-active-badge" style="font-size: var(--font-size-xs); color: var(--accent-violet); font-weight: 600;">${groupExagMult}× 启用</span>`}
-            </div>
-            <div data-role="exag-hint" style="grid-column: 1 / -1; font-size: var(--font-size-xs); line-height: 1.45; color: var(--text-muted); margin-top: -2px;">
-              ${t('step6.groupExagHint')}
+              <button class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-exag-one" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="${t('step6.groupExagOneTitle')}">×1</button>
+              <button class="ui-btn ui-btn--quiet ui-btn--xs grp-exag-btn" data-exag="5" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="${t('step6.groupExagTitle')}">5×</button>
+              ${groupExagMult === null ? '' : `<span data-role="exag-active-badge" style="font-size: var(--font-size-xs); color: var(--accent-violet); font-weight: 600; margin-left: 2px;">${groupExagMult}× 启用</span>`}
             </div>
             ${groupExagMult !== null && groupExagMult > 1 ? `
             <span style="font-size: var(--font-size-xs); color: var(--text-muted);">${t('step6.exaggStyleLabel')}</span>
-            <div data-role="exag-style-row" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
-              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-exagg-style-btn ${currentGroup?.exagg_style !== 'area' ? 'active-mode' : ''}" data-style="line" style="padding: 1px 7px; font-size: var(--font-size-xs);" title="${t('step6.exaggStyleLineDesc')}">${t('step6.exaggStyleLine')}</button>
-              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-exagg-style-btn ${currentGroup?.exagg_style === 'area' ? 'active-mode' : ''}" data-style="area" style="padding: 1px 7px; font-size: var(--font-size-xs);" title="${t('step6.exaggStyleAreaDesc')}">${t('step6.exaggStyleArea')}</button>
+            <div data-role="exag-style-row" style="display: flex; align-items: center; gap: 3px; flex-wrap: wrap;">
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-exagg-style-btn ${currentGroup?.exagg_style !== 'area' ? 'active-mode' : ''}" data-style="line" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="${t('step6.exaggStyleLineDesc')}">${t('step6.exaggStyleLine')}</button>
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-exagg-style-btn ${currentGroup?.exagg_style === 'area' ? 'active-mode' : ''}" data-style="area" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="${t('step6.exaggStyleAreaDesc')}">${t('step6.exaggStyleArea')}</button>
               <span style="font-size: var(--font-size-xs); color: var(--text-muted); margin-left: 2px;">${currentGroup?.exagg_style === 'area' ? '浅色填充 ÷N' : '外线骨架 ÷N'}</span>
             </div>
             ` : ''}
@@ -403,8 +388,19 @@ export function render(data: DiagramData): string {
                      value="${currentGroup?.threshold != null ? String(Math.round(Number(currentGroup.threshold))) : ''}"
                      placeholder="自动"
                      title="组级二值化阈值 (0–255)，留空跟随全局"
-                     style="height: var(--control-h-sm); width: 72px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 6px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; text-align: right;" />
-              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-threshold-auto" style="padding: 1px 7px; font-size: var(--font-size-xs);" title="清除组级覆写，跟随全局阈值">跟随全局</button>
+                     style="height: 22px; width: 48px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 5px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; text-align: right;" />
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-threshold-auto" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="清除组级覆写，跟随全局阈值">跟随全局</button>
+            </div>
+
+            <label for="grp-target-color-inp" style="font-size: var(--font-size-xs); color: var(--text-muted);" title="组级颜色引导提取：仅保留目标颜色附近的前景像素，用于剥离黑色点阵/轮廓干扰。">目标色</label>
+            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+              <input id="grp-target-color-inp" type="color"
+                     value="${currentGroup?.target_colors?.[0] || '#2E9E2E'}"
+                     title="目标提取颜色"
+                     style="width: 22px; height: 22px; padding: 1px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-tertiary); cursor: pointer;" />
+              <span id="grp-target-color-label" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-secondary);">${currentGroup?.target_colors?.[0] || '全色'}</span>
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-color-pick" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="在画布上点击采样目标颜色">吸管取色</button>
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-color-clear" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="清除目标色限制，恢复全色提取">全色</button>
             </div>
           </div>
 
@@ -978,6 +974,36 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         void patchGroup({ threshold: Math.round(num) });
       });
     }
+
+    const grpColorInput = root.querySelector<HTMLInputElement>('#grp-target-color-inp');
+    const grpColorLabel = root.querySelector<HTMLElement>('#grp-target-color-label');
+    const applyGroupColor = (colors: string[] | null) => {
+      if (grpColorInput && colors?.[0]) grpColorInput.value = colors[0];
+      if (grpColorLabel) grpColorLabel.textContent = colors?.[0] || '全色';
+      const roi = activeRoi();
+      const gid = effectiveGroupId();
+      const grp = roi?.x_groups?.find((g) => g.id === gid);
+      void patchGroup({ target_colors: colors }).then((ok) => {
+        if (ok) {
+          ctx.onPreviewGroupForeground?.({
+            threshold: grp?.threshold ?? null,
+            target_colors: colors,
+          });
+        }
+      });
+    };
+    grpColorInput?.addEventListener('change', () => {
+      applyGroupColor([grpColorInput.value.toUpperCase()]);
+    });
+    root.querySelector('#btn-group-color-pick')?.addEventListener('click', () => {
+      ctx.onPickGroupColor?.((hex) => {
+        applyGroupColor([hex]);
+        ctx.setHudNotice(`已设置组目标提取色: ${hex}（重新识别后生效）`, 3500);
+      });
+    });
+    root.querySelector('#btn-group-color-clear')?.addEventListener('click', () => {
+      applyGroupColor(null);
+    });
     if (exagInput) {
       exagInput.addEventListener('keydown', (ev) => {
         if ((ev as KeyboardEvent).key === 'Enter') exagInput.blur();

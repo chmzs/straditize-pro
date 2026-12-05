@@ -115,6 +115,14 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
     reportBackendFailure: p.reportBackendFailure,
   });
 
+  const resolveActiveGroupTargetColors = (): string[] | null => {
+    const data = p.canvasComponent.data;
+    const activeCol = data.columns?.find((c) => c.id === data.activeTaxaId) || data.columns?.[0];
+    const activeRoi = data.rois?.find((r) => r.id === (activeCol?.roi_id || data.active_roi_id)) || data.rois?.[0];
+    const activeGroup = activeRoi?.x_groups?.find((g) => g.id === (activeCol?.x_group_id || activeRoi?.default_group_id));
+    return activeGroup?.target_colors?.length ? activeGroup.target_colors : null;
+  };
+
   return {
     onFit: () => {
       p.canvasComponent.fitToScreen();
@@ -373,12 +381,13 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
       const active = p.canvasComponent.viewport.toggleBinaryOverlay();
       p.canvasComponent.requestRender();
       p.getToolbar()?.updateFilterState(p.canvasComponent.viewport.imageMode, active);
+      const targetColors = resolveActiveGroupTargetColors();
       if (active) {
         void p.rpcClient
-          .call<{ return_overlay: boolean }, { threshold?: number; overlay_png?: string }>(
-            'core.extractForeground',
-            { return_overlay: true }
-          )
+          .call<
+            { return_overlay: boolean; preview_only: boolean; target_colors: string[] | null },
+            { threshold?: number; overlay_png?: string }
+          >('core.extractForeground', { return_overlay: true, preview_only: true, target_colors: targetColors })
           .then((res) => {
             if (res?.overlay_png) {
               p.canvasComponent.setLineOverlay(res.overlay_png);
@@ -391,19 +400,28 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
       }
       p.setHudNotice(
         active
-          ? '透视遮罩: [开启] (可拖动右侧阈值滑块微调前景提取，快捷键 B)'
+          ? '透视遮罩: [开启] (拖动右侧滑块仅预览阈值效果，需在步骤 6 组「阈值」填入后重新识别生效)'
           : '透视遮罩: [关闭]'
       );
     },
     onChangeBinaryThreshold: (threshold: number | null) => {
+      const targetColors = resolveActiveGroupTargetColors();
       void p.rpcClient
         .call<
-          { threshold: number | null; mode: string; return_overlay: boolean },
+          {
+            threshold: number | null;
+            mode: string;
+            return_overlay: boolean;
+            preview_only: boolean;
+            target_colors: string[] | null;
+          },
           { threshold?: number; overlay_png?: string }
         >('core.extractForeground', {
           threshold,
           mode: threshold === null ? 'otsu' : 'binary',
           return_overlay: true,
+          preview_only: true,
+          target_colors: targetColors,
         })
         .then((res) => {
           if (res?.overlay_png) {
@@ -413,8 +431,8 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
             p.getToolbar()?.setBinaryThreshold(res.threshold);
             p.setHudNotice(
               threshold === null
-                ? `已恢复自动 Otsu 阈值 (${Math.round(res.threshold)})`
-                : `全局前景阈值已调至 ${Math.round(res.threshold)}`
+                ? `预览已恢复自动 Otsu 阈值 (${Math.round(res.threshold)})`
+                : `透视预览阈值: ${Math.round(res.threshold)}（仅预览，在步骤 6 组「阈值」填入后重新识别生效）`
             );
           }
         })

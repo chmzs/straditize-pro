@@ -546,6 +546,8 @@ class RoiMixin:
             "calib_mark",
             # 组级二值化阈值覆写（0..255）；None = 继承全局 threshold。
             "threshold",
+            # 组级颜色引导提取（#RRGGBB 列表）；None = 全色提取。
+            "target_colors",
         )
         default_gid = roi.get("default_group_id")
         is_single_or_primary = len(getattr(self, "rois", [])) <= 1 or roi_id == getattr(
@@ -619,6 +621,20 @@ class RoiMixin:
                         f"threshold 必须在 0 到 255 之间，收到 {_th!r}",
                     )
                 value = _th
+            if field == "target_colors":
+                if value is None or (isinstance(value, (list, tuple)) and len(value) == 0):
+                    target.pop("target_colors", None)
+                    continue
+                from ..image import normalize_target_colors
+
+                try:
+                    norm_colors = normalize_target_colors(value)
+                except ValueError as exc:
+                    raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
+                if not norm_colors:
+                    target.pop("target_colors", None)
+                    continue
+                value = norm_colors
             if field == "unit":
                 # 单位是下游判量纲的唯一依据（列载荷 / LiPD / 随包 R 脚本），
                 # 空串必须在写入端拒掉，不能让三个出口各自猜。

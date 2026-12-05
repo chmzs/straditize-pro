@@ -983,6 +983,8 @@ class CoreMixin:
         extraction_mode: str | None = None,
         column_edges: list[int] | None = None,
         return_overlay: bool = False,
+        preview_only: bool = False,
+        target_colors: list[str] | None = None,
     ) -> dict[str, Any]:
         """Segments the foreground (curves/bars) from diagram background.
 
@@ -1010,21 +1012,30 @@ class CoreMixin:
                 STATE_ERROR, "No image loaded. Please call core.loadImage first."
             )
 
-        from ..image import normalize_extraction_mode
+        from ..image import normalize_extraction_mode, normalize_target_colors
 
         ext_mode = normalize_extraction_mode(extraction_mode)
+        norm_colors = normalize_target_colors(target_colors) if target_colors else None
         gray = np.array(self.image.convert("L"))
 
         actual_thresh = self._resolve_foreground_threshold(gray, threshold, mode)
-        mask = self._build_foreground_mask(gray, actual_thresh, ext_mode, column_edges)
+        mask = self._build_foreground_mask(
+            gray,
+            actual_thresh,
+            ext_mode,
+            column_edges,
+            target_colors=norm_colors or None,
+        )
 
-        self.foreground_mask = mask
-        self.threshold = actual_thresh
-        self.segmentation_mode = mode
-        self.extraction_mode = ext_mode
-        self.foreground_column_edges = list(column_edges) if column_edges else None
-
-        self._apply_two_layer_split(ext_mode, column_edges)
+        shadow_mask_for_overlay = getattr(self, "shadow_mask", None)
+        if not preview_only:
+            self.foreground_mask = mask
+            self.threshold = actual_thresh
+            self.segmentation_mode = mode
+            self.extraction_mode = ext_mode
+            self.foreground_column_edges = list(column_edges) if column_edges else None
+            self._apply_two_layer_split(ext_mode, column_edges)
+            shadow_mask_for_overlay = getattr(self, "shadow_mask", None)
 
         fg_pixels = int(np.sum(mask))
         fg_ratio = float(fg_pixels / gray.size)
@@ -1037,7 +1048,9 @@ class CoreMixin:
             "foreground_ratio": fg_ratio,
             "shape": list(mask.shape),
         }
-        if ext_mode == "solid-over-shadow":
+        if preview_only:
+            result["preview_only"] = True
+        if not preview_only and ext_mode == "solid-over-shadow":
             result["shadow_pixels"] = int(self.shadow_mask.sum())
             result["solid_pixels"] = fg_pixels
             result["layers"] = self.solid_layers
@@ -1045,7 +1058,7 @@ class CoreMixin:
             from ..image import mask_overlay_data_url
 
             result["overlay_png"] = mask_overlay_data_url(
-                mask, getattr(self, "shadow_mask", None)
+                mask, shadow_mask_for_overlay
             )
         return result
 
@@ -1110,6 +1123,7 @@ class CoreMixin:
         actual_thresh: float,
         ext_mode: str,
         column_edges: list[int] | None,
+        target_colors: list[str] | None = None,
     ) -> np.ndarray:
         """把阈值变成掩膜。阈值只决定哪些黑白像素算墨，彩色像素由 extraction_mode 判定。
 
@@ -1132,6 +1146,8 @@ class CoreMixin:
             np.dstack([rgb, np.full(rgb.shape[:2], 255, dtype=np.uint8)]),
             threshold=actual_thresh * 3,
             extraction_mode=ext_mode,
+            segmentation_mode="guided" if target_colors else "auto",
+            target_colors=target_colors,
             column_edges=column_edges,
         )
         return mask
@@ -1868,7 +1884,7 @@ class CoreMixin:
     def _extraction_mask_for_column(
         self, col: dict[str, Any], roi_id: str | None = None
     ) -> np.ndarray | None:
-        """Returns the extraction mask for one column, honoring group-level threshold override."""
+        """Returns the extraction mask for one column, honoring group-level threshold and target_colors overrides."""
         base_mask = self._extraction_mask(roi_id=roi_id)
         if base_mask is None:
             return None
@@ -1876,7 +1892,10 @@ class CoreMixin:
 
         group = _resolve_column_group(self, col)
         group_thresh = group.get("threshold") if isinstance(group, dict) else None
-        if group_thresh is None or getattr(self, "image", None) is None:
+        group_colors = group.get("target_colors") if isinstance(group, dict) else None
+        if (
+            group_thresh is None and not group_colors
+        ) or getattr(self, "image", None) is None:
             return base_mask
 
         ext_mode = getattr(self, "extraction_mode", None) or "standard"
@@ -1884,8 +1903,21 @@ class CoreMixin:
         if edges is None:
             edges = self._column_band_edges()
         gray = np.array(self.image.convert("L"))
+        effective_thresh = (
+            float(group_thresh)
+            if group_thresh is not None
+            else float(
+                getattr(self, "threshold", None)
+                if getattr(self, "threshold", None) is not None
+                else self._otsu_threshold(gray)
+            )
+        )
         custom_mask = self._build_foreground_mask(
-            gray, float(group_thresh), ext_mode, edges
+            gray,
+            effective_thresh,
+            ext_mode,
+            edges,
+            target_colors=group_colors or None,
         )
         if getattr(self, "grid_line_mask", None) is not None:
             custom_mask = custom_mask & ~self.grid_line_mask

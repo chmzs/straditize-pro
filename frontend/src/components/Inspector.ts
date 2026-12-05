@@ -30,6 +30,10 @@ export interface InspectorCallbacks {
   onClearXTicks?: (colIndex: number) => void;
   /** 步骤 6：清空全部列的 X 标度。 */
   onClearAllXTicks?: () => Promise<void>;
+  /** 步骤 6：进入画布吸管取色（点击底图返回 #RRGGBB） */
+  onPickGroupColor?: (onPicked: (hex: string) => void) => void;
+  /** 步骤 6：透视开启时，按当前组阈值/目标色刷新预览叠层 */
+  onPreviewGroupForeground?: (opts: { threshold?: number | null; target_colors?: string[] | null }) => void;
   /** 步骤 4：清空并重新自动分列。 */
   onRedetectColumns?: () => Promise<void>;
   /** 步骤 4：确认应用当前列划分。 */

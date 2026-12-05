@@ -136,6 +136,8 @@ export interface ColumnGroup {
   ref_val_end?: number;
   /** 组级手动标定齿标记（0 点 + 用户点选的那条齿） */
   calib_mark?: { px: number; reading: number; dist?: number; col_id?: string } | null;
+  /** 组级颜色引导提取（#RRGGBB 列表）；null = 全色提取 */
+  target_colors?: string[] | null;
 }
 
 export interface Column {

@@ -1,5 +1,44 @@
 # 变更记录（CHANGELOG）
 
+## [2.5.1] - 2026-12-04
+
+### ✨ 新增功能 (Added)
+- **Step 7–8 夸大列内/外点手工切换与双通道编码**：
+  - [GeologyCanvas.ts](frontend/src/components/GeologyCanvas.ts)、[SelectToolStrategy.ts](frontend/src/core/tools/SelectToolStrategy.ts) 与 [digitize.py](straditize_core/session_parts/digitize.py) 新增 `X` 键（Step 7–8 生效）单点及 `Ctrl+左键` 连续区间批量切换控制点 `main_1x`（内点 1×）↔ `exagg_Nx`（外点 N×），仅改 `source` 时保留原墨迹 `x` 坐标，按相邻锚点中点同步邻域行并支持撤销/失败回滚；
+  - [pollenCurves.ts](frontend/src/components/canvas/pollenCurves.ts) 为夸大列采用双通道编码：填充色区分 `source`（蓝色 `main_1x` / 黄色 `exagg_Nx`），轮廓色区分来源态（黑色=自动、品红=人工），并在内外点交界处绘制水平虚线分界标。
+- **采样层位线鲜红实线高亮与 QA/层位列表点击定位**：
+  - [SampleOverlay.ts](frontend/src/components/canvas/SampleOverlay.ts) 与 [GeologyCanvas.ts](frontend/src/components/GeologyCanvas.ts) 支持将选中层位线以 `2.5px` 鲜红实线（`#ef4444`）突出显示并垂直居中；
+  - [SamplesPanel.ts](frontend/src/components/steps/SamplesPanel.ts) 与 [QaPanel.ts](frontend/src/components/steps/QaPanel.ts) 打通列表点击跳转定位，[session_parts/qa.py](straditize_core/session_parts/qa.py) 与 [qa.py](straditize_core/qa.py) 为 `violations_over` 与 `empty_horizons` 补齐 `row_px` 字段。
+- **组级目标色引导提取与吸管取色**：
+  - [roi.py](straditize_core/session_parts/roi.py)、[core.py](straditize_core/session_parts/core.py) 与 [XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 新增 `target_colors` 组级颜色引导提取与画布吸管取色（[GeologyCanvas.ts](frontend/src/components/GeologyCanvas.ts)），在保留实心主曲线的同时剥离黑色点阵与外轮廓干扰，并联动底栏「透视」预览。
+- **侧边栏单列/批量「重置识别」**：
+  - [digitize.py](straditize_core/session_parts/digitize.py) `core.digitize` 支持 `reset_manual=True` 清空单列手工增删改锚点并重抽；[Sidebar.ts](frontend/src/components/Sidebar.ts) 与 [SidebarBridge.ts](frontend/src/services/SidebarBridge.ts) 新增单列「重置」与「批量重置」按钮及确认弹窗。
+- **共识层位删除记忆**：
+  - [samples.py](straditize_core/session_parts/samples.py) 新增 `deleted_sample_rows` 记忆手工删掉的 `auto` 共识层位，重提共识时自动跳过；点击「清空全部层位」后一并重置。
+
+### ⚡ 体验与优化 (Changed)
+- **Step 4 工作流解耦与 5 按钮明确分工**：
+  - [WorkflowController.ts](frontend/src/services/WorkflowController.ts) 取消从 Step 3 切入 Step 4 时的自动分列；[NamingPanel.ts](frontend/src/components/steps/NamingPanel.ts) 重构为 `开始分列` → 画布调整 → `确认分列` → `扫描匹配 taxa 名`（确认后解锁）→ `进入干扰清理(步骤 5)` → `重置步骤4`（仅清空不重建）。
+- **画布编辑防误触与精调优化**：
+  - [GeologyCanvas.ts](frontend/src/components/GeologyCanvas.ts) 将控制点方向键水平微调步长减小为 `1/3px`（垂直保持 `1px` 整行），释放左键双击（不再触发视口缩放/自适应居中），并省出快捷键 `C`。
+- **重新数字化保留手工增删**：
+  - [digitize.py](straditize_core/session_parts/digitize.py) 新增 `deleted_points` 抑制表（`±2px` 容差，随列重排迁移），普通重识别保留手工增/微调点（曲线真正经过手工点）并避开手工删除点；`reset_manual=True` 时彻底重置。
+- **Step 8 QA 联动与刷新**：[QaPanel.ts](frontend/src/components/steps/QaPanel.ts) 点击「重新执行 QA 诊断」强制跳过缓存重算，异常列表联动显示 Y 轴属性（年代/深度）与单位。
+- **透视预览隔离、高对比配色与 Step 6 紧凑布局**：
+  - [core.py](straditize_core/session_parts/core.py) 与 [ToolbarBridge.ts](frontend/src/services/ToolbarBridge.ts) 将底栏「透视」滑条改为纯预览模式（`preview_only=True`），不污染全局掩膜与阈值；[image.py](straditize_core/image.py) 叠层改为高对比半透明青色 `(6, 182, 212, 175)`；
+  - [Toolbar.ts](frontend/src/components/Toolbar.ts) 修复底栏搬迁后关闭透视时滑条未同步隐藏的问题；[XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 收紧 Step 6 组参数控件高度与排版，「放大」精简为 `×1` / `5×` 快捷按钮。
+
+### 🐛 问题修复 (Fixed)
+- **修复中间插入列改名失败与排序错位**：[core.py](straditize_core/session_parts/core.py) `column_add` 写入唯一 `id`/`roi_id` 并按 `startX` 自动重排迁移索引；[naming.py](straditize_core/rpc_methods/naming.py) 兼容 `taxa_<idx>`/`col_<idx>` 寻址。
+- **修复 `bar` 图形编辑、共识双线与稠密粘连拆分**：
+  - [digitize.py](straditize_core/session_parts/digitize.py) 为 `bar`/`symbol` 列实现离散柱条同步（删点清零整根柱条、改点平顶同步、不注入 0 轴假点），并在 `_extract_bar_centers_map` 中对粘连高块按局部波峰拆分多柱；
+  - [core.py](straditize_core/session_parts/core.py) 修复 `bar` 列共识层位出现双线与空白区多余假线问题，确保仅在真实 `bar` 中心产出唯一共识层位。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- 新增后端单测 [test_exagg_source_toggle.py](tests/unit/test_exagg_source_toggle.py)、[test_bar_control_point_edit.py](tests/unit/test_bar_control_point_edit.py)、[test_column_add_order.py](tests/unit/test_column_add_order.py)、[test_redigitize_preserves_manual_and_deleted.py](tests/unit/test_redigitize_preserves_manual_and_deleted.py)、[test_bar_consensus_single_horizon.py](tests/unit/test_bar_consensus_single_horizon.py)、[test_bar_merged_split.py](tests/unit/test_bar_merged_split.py) 与 [test_threshold_preview_isolation.py](tests/unit/test_threshold_preview_isolation.py)，更新 `qa_summary_golden.json` 与 `digitize_golden.json`；
+- [ci.yml](.github/workflows/ci.yml) 拆分为 `frontend`（`ubuntu-latest`）、`backend`（`windows-latest`）、`e2e`（`windows-latest`）三路并行并启用 npm 缓存；
+- 全量后端测试、`pixi run lint`、`npm --prefix frontend run build` 与 `npm --prefix frontend test` 全部通过。
+
 ## [2.5.0] - 2026-12-03
 
 ### ✨ 新增功能 (Added)

@@ -562,6 +562,37 @@ private pointer: PointerState = {
     return this.lineOverlayUrl;
   }
 
+  private pendingColorPick: ((hex: string) => void) | null = null;
+
+  public startColorPick(onPicked: (hex: string) => void): void {
+    this.pendingColorPick = onPicked;
+    this.canvas.style.cursor = 'crosshair';
+  }
+
+  public cancelColorPick(): void {
+    if (!this.pendingColorPick) return;
+    this.pendingColorPick = null;
+    this.updateCursor();
+  }
+
+  private sampleDiagramPixelHex(worldPt: Point2D): string | null {
+    if (!this.diagramImage || !this.isImageLoaded) return null;
+    const px = Math.floor(worldPt.x);
+    const py = Math.floor(worldPt.y);
+    if (px < 0 || py < 0 || px >= this.diagramImage.naturalWidth || py >= this.diagramImage.naturalHeight) {
+      return null;
+    }
+    const offscreen = document.createElement('canvas');
+    offscreen.width = 1;
+    offscreen.height = 1;
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(this.diagramImage, px, py, 1, 1, 0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    const hex = [r, g, b].map((c) => c.toString(16).padStart(2, '0').toUpperCase()).join('');
+    return `#${hex}`;
+  }
+
   public fitToScreen(): void {
     const rect = this.container.getBoundingClientRect();
     const w = this.data.imageWidth || 1600;
@@ -1050,6 +1081,11 @@ private pointer: PointerState = {
       codes: ['Escape'],
       plain: true,
       run: () => {
+        if (this.pendingColorPick) {
+          this.cancelColorPick();
+          this.notifyNotice('已取消吸管取色');
+          return;
+        }
         if (this.toolModeManager.getMode() !== 'select') {
           this.setToolMode('select');
           this.notifyNotice('已返回微调与选择模式 (S)');
@@ -1436,6 +1472,19 @@ private pointer: PointerState = {
       e.preventDefault();
       this.isPanning = true;
       this.updateCursor();
+      return;
+    }
+
+    if (e.button === 0 && !this.isSpaceDown && this.pendingColorPick) {
+      const worldPt = this.viewport.screenToWorld(screenPt);
+      const hex = this.sampleDiagramPixelHex(worldPt);
+      const cb = this.pendingColorPick;
+      this.cancelColorPick();
+      if (hex) {
+        cb(hex);
+      } else {
+        this.notifyNotice('请点击底图有效区域内的颜色像素');
+      }
       return;
     }
 
