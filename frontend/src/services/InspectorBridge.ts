@@ -782,6 +782,7 @@ export function createInspectorCallbacks(
     onPreviewGroupForeground: (opts: {
       threshold?: number | null;
       target_colors?: string[] | null;
+      exclude_colors?: string[] | null;
       texture_mode?: 'none' | 'remove' | 'fill' | null;
     }) => {
       if (!canvasComponent.viewport.showBinaryOverlay && canvasComponent.viewport.imageMode !== 'binary') {
@@ -796,6 +797,7 @@ export function createInspectorCallbacks(
             return_overlay: boolean;
             preview_only: boolean;
             target_colors: string[] | null;
+            exclude_colors: string[] | null;
             texture_mode: string | null;
           },
           { threshold?: number; overlay_png?: string }
@@ -805,6 +807,7 @@ export function createInspectorCallbacks(
           return_overlay: true,
           preview_only: true,
           target_colors: opts.target_colors?.length ? opts.target_colors : null,
+          exclude_colors: opts.exclude_colors?.length ? opts.exclude_colors : null,
           texture_mode: opts.texture_mode && opts.texture_mode !== 'none' ? opts.texture_mode : null,
         })
         .then((res) => {

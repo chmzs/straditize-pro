@@ -548,6 +548,8 @@ class RoiMixin:
             "threshold",
             # 组级颜色引导提取（#RRGGBB 列表）；None = 全色提取。
             "target_colors",
+            # 组级背景/气候事件带排除色（#RRGGBB 列表）；None = 不排除。
+            "exclude_colors",
             # 组级纹理形态学处理（'none' | 'remove' | 'fill'）；None/'none' = 关闭。
             "texture_mode",
         )
@@ -623,9 +625,9 @@ class RoiMixin:
                         f"threshold 必须在 0 到 255 之间，收到 {_th!r}",
                     )
                 value = _th
-            if field == "target_colors":
+            if field in ("target_colors", "exclude_colors"):
                 if value is None or (isinstance(value, (list, tuple)) and len(value) == 0):
-                    target.pop("target_colors", None)
+                    target.pop(field, None)
                     continue
                 from ..image import normalize_target_colors
 
@@ -634,7 +636,7 @@ class RoiMixin:
                 except ValueError as exc:
                     raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
                 if not norm_colors:
-                    target.pop("target_colors", None)
+                    target.pop(field, None)
                     continue
                 value = norm_colors
             if field == "texture_mode":

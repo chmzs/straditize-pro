@@ -1104,6 +1104,19 @@ class DigitizeSessionMixin:
             gray_band = None
             l_bg, l_fg = 255.0, 0.0
 
+        if reader_type == "line" and not band_is_filled and band.shape[0] > 0:
+            return self._read_line_viterbi_profile(
+                band=band,
+                gray_band=gray_band,
+                c_start=c_start,
+                y0=y0,
+                y1=min(y1, self.height),
+                band_axis_offsets=band_axis_offsets,
+                band_labels=band_labels,
+                band_label_areas=band_label_areas,
+                zero_offset=zero_offset,
+            )
+
         for row_y in range(y0, y1):
             if row_y >= self.height:
                 break
@@ -1169,6 +1182,151 @@ class DigitizeSessionMixin:
             else:
                 feat_x = float(c_start)
 
+            points.append({"row": row_y, "x": feat_x, "y": float(row_y)})
+        return points
+
+    @staticmethod
+    def _read_line_viterbi_profile(
+        band: np.ndarray,
+        gray_band: np.ndarray | None,
+        c_start: int,
+        y0: int,
+        y1: int,
+        band_axis_offsets: set[int],
+        band_labels: np.ndarray,
+        band_label_areas: np.ndarray,
+        zero_offset: float = 0.0,
+    ) -> list[dict[str, float]]:
+        """全局最小代价 Viterbi 连续折线追踪器（抗空心散点、点阵与垂直虚线参考线干扰）。
+
+        对干净单线列，每行仅 1 个候选段，退化为精确线心；对叠加散点/虚线参考线/横贯带线的
+        复杂折线列，结合连通域主干面积、灰度暗度、垂直参考线惩罚与相邻行连续性代价，
+        稳定锁死主平滑曲线而不在参考竖线或散点处跳偏。
+        """
+        h = min(int(band.shape[0]), max(0, y1 - y0))
+        w = int(band.shape[1]) if band.ndim == 2 else 0
+        if h <= 0 or w <= 0:
+            return []
+
+        max_area = (
+            float(np.max(band_label_areas[1:])) if len(band_label_areas) > 1 else 1.0
+        )
+        # 1. 探测列内部垂直参考线（实线或虚线）：占据 >=28% 行且 >=65% 占据行横向宽度 <=3px
+        vref_cols = np.zeros(w, dtype=bool)
+        left_guard = max(4, int(round(zero_offset)) + 2)
+        for x in range(left_guard, max(left_guard, w - 3)):
+            col_ink = band[:h, x]
+            if float(np.mean(col_ink)) < 0.28:
+                continue
+            occ_rows = np.where(col_ink)[0]
+            narrow_hits = 0
+            for ry in occ_rows:
+                left = x
+                while left > 0 and band[ry, left - 1]:
+                    left -= 1
+                right = x
+                while right < w - 1 and band[ry, right + 1]:
+                    right += 1
+                if (right - left + 1) <= 3:
+                    narrow_hits += 1
+            if narrow_hits / max(1, len(occ_rows)) >= 0.65:
+                vref_cols[max(0, x - 1) : min(w, x + 2)] = True
+
+        # 2. 逐行收集候选前景段（跳过横贯整列的分区横线与左右边框）
+        spine_cutoff = max(2, int(round(zero_offset)) + 1)
+        row_cands: list[list[tuple[float, float]]] = []
+        for local_y in range(h):
+            fg = np.where(band[local_y])[0]
+            if len(fg) == 0 or (w >= 12 and len(fg) > 0.65 * w):
+                row_cands.append([])
+                continue
+            data_idx = _without_axis_ink(fg, band_axis_offsets)
+            if len(data_idx) == 0:
+                row_cands.append([])
+                continue
+            splits = np.where(np.diff(data_idx) > 1)[0] + 1
+            runs = np.split(data_idx, splits)
+            cands: list[tuple[float, float]] = []
+            for run in runs:
+                r0, r1 = int(run[0]), int(run[-1])
+                if w >= 10 and r0 >= w - 2:
+                    continue
+                cx = 0.5 * (r0 + r1)
+                r_width = r1 - r0 + 1
+                run_lbls = band_labels[local_y, run]
+                comp_area = max(
+                    (
+                        int(band_label_areas[int(lb)])
+                        for lb in run_lbls
+                        if 0 < int(lb) < len(band_label_areas)
+                    ),
+                    default=0,
+                )
+                area_norm = min(1.0, comp_area / max(1.0, max_area))
+                if gray_band is not None and local_y < gray_band.shape[0]:
+                    mean_g = float(np.mean(gray_band[local_y, run])) / 255.0
+                else:
+                    mean_g = 0.0
+                on_vref = bool(np.all(vref_cols[run])) and r_width <= 3
+                vref_pen = 18.0 if on_vref else 0.0
+                spine_pen = 12.0 if r1 <= spine_cutoff else 0.0
+                width_pen = 2.0 if r_width > 8 else 0.0
+                emit = (
+                    (1.0 - area_norm) * 8.0
+                    + mean_g * 6.0
+                    + vref_pen
+                    + spine_pen
+                    + width_pen
+                )
+                cands.append((cx, emit))
+            row_cands.append(cands)
+
+        valid_rows = [y for y, cs in enumerate(row_cands) if cs]
+        if not valid_rows:
+            return [
+                {"row": y0 + y, "x": float(c_start), "y": float(y0 + y)}
+                for y in range(h)
+            ]
+
+        # 3. Viterbi 动态规划求解全局最优连续曲线
+        dp_prev = np.array([c[1] for c in row_cands[valid_rows[0]]], dtype=float)
+        back: list[np.ndarray] = []
+        for idx in range(1, len(valid_rows)):
+            y_prev = valid_rows[idx - 1]
+            y_curr = valid_rows[idx]
+            dy = max(1, y_curr - y_prev)
+            prev_xs = np.array([c[0] for c in row_cands[y_prev]], dtype=float)
+            curr_cands = row_cands[y_curr]
+            dp_curr = np.empty(len(curr_cands), dtype=float)
+            bp = np.empty(len(curr_cands), dtype=int)
+            for j, (cx, emit) in enumerate(curr_cands):
+                dx = np.abs(cx - prev_xs)
+                trans = (dx / (1.0 + 0.25 * (dy - 1))) * 1.15 + 0.02 * (dx**2) / dy
+                scores = dp_prev + trans
+                best_i = int(np.argmin(scores))
+                dp_curr[j] = scores[best_i] + emit
+                bp[j] = best_i
+            dp_prev = dp_curr
+            back.append(bp)
+
+        chosen = np.empty(len(valid_rows), dtype=float)
+        best_idx = int(np.argmin(dp_prev))
+        chosen[-1] = row_cands[valid_rows[-1]][best_idx][0]
+        for idx in range(len(valid_rows) - 2, -1, -1):
+            best_idx = int(back[idx][best_idx])
+            chosen[idx] = row_cands[valid_rows[idx]][best_idx][0]
+
+        # 4. 仅在首末有效行之间插值补齐被横线/缺口跳过的行；首末之外保持 c_start（与原契约一致）
+        first_v, last_v = valid_rows[0], valid_rows[-1]
+        v_arr = np.array(valid_rows, dtype=float)
+        interp_xs = np.interp(np.arange(h, dtype=float), v_arr, chosen)
+        points: list[dict[str, float]] = []
+        for local_y in range(h):
+            row_y = y0 + local_y
+            if first_v <= local_y <= last_v:
+                feat_x = float(c_start + interp_xs[local_y])
+            else:
+                feat_x = float(c_start)
             points.append({"row": row_y, "x": feat_x, "y": float(row_y)})
         return points
 

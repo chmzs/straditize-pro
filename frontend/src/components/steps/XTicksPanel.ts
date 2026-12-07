@@ -403,13 +403,24 @@ export function render(data: DiagramData): string {
               <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-color-clear" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="清除目标色限制，恢复全色提取">全色</button>
             </div>
 
-            <span style="font-size: var(--font-size-xs); color: var(--text-muted);" title="点阵/短划/斜线纹理形态学处理：去纹理(抹掉点阵留实心)、填纹理(把点阵/斜线连成实心)">纹理</span>
+            <label for="grp-exclude-color-inp" style="font-size: var(--font-size-xs); color: var(--text-muted);" title="组级背景/气候事件带排除色：踢掉浅橙/浅黄等横跨全图的背景色带，同时保留穿过色带的黑色线条。">排除色</label>
+            <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+              <input id="grp-exclude-color-inp" type="color"
+                     value="${currentGroup?.exclude_colors?.[0] || '#FDD9B4'}"
+                     title="要排除的背景或事件带颜色"
+                     style="width: 22px; height: 22px; padding: 1px; font-size: var(--font-size-xs); border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-tertiary); cursor: pointer;" />
+              <span id="grp-exclude-color-label" style="font-size: var(--font-size-xs); font-family: var(--font-mono); color: var(--text-secondary);">${currentGroup?.exclude_colors?.[0] || '无'}</span>
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-exclude-pick" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="在画布上点击采样要排除的背景色带">吸管排除</button>
+              <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-exclude-clear" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="清除排除色">清除</button>
+            </div>
+
+            <span style="font-size: var(--font-size-xs); color: var(--text-muted);" title="点阵/短划/斜线纹理形态学处理：去纹理(抹掉点阵留实心与细轮廓)、填纹理(把网格/斜线连成实心)">纹理</span>
             <div style="display: flex; align-items: center; gap: 3px; flex-wrap: wrap;">
               ${(
                 [
                   { id: 'none', label: '无', title: '关闭纹理处理（默认）' },
-                  { id: 'remove', label: '去纹理', title: '3×3 开运算抹掉圆点/短划/细斜线，保留实心主曲线' },
-                  { id: 'fill', label: '填纹理', title: '5×5 闭运算 + 孔洞填充，将点阵/短划/斜线桥接成实心区域' },
+                  { id: 'remove', label: '去纹理', title: '8-连通小噪点滤除：抹掉孤立点阵/短划，保留实心曲线与连续细黑轮廓' },
+                  { id: 'fill', label: '填纹理', title: '去孤立点阵 + 闭运算 + 有界网格填充：将交叉网格/斜线桥接成实心且不淹没列空白区' },
                 ] as const
               )
                 .map((opt) => {
@@ -1006,6 +1017,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
           ctx.onPreviewGroupForeground?.({
             threshold: grp?.threshold ?? null,
             target_colors: colors,
+            exclude_colors: grp?.exclude_colors ?? null,
             texture_mode: grp?.texture_mode ?? null,
           });
         }
@@ -1024,6 +1036,38 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       applyGroupColor(null);
     });
 
+    const grpExcludeInput = root.querySelector<HTMLInputElement>('#grp-exclude-color-inp');
+    const grpExcludeLabel = root.querySelector<HTMLElement>('#grp-exclude-color-label');
+    const applyGroupExcludeColor = (colors: string[] | null) => {
+      if (grpExcludeInput && colors?.[0]) grpExcludeInput.value = colors[0];
+      if (grpExcludeLabel) grpExcludeLabel.textContent = colors?.[0] || '无';
+      const roi = activeRoi();
+      const gid = effectiveGroupId();
+      const grp = roi?.x_groups?.find((g) => g.id === gid);
+      void patchGroup({ exclude_colors: colors }).then((ok) => {
+        if (ok) {
+          ctx.onPreviewGroupForeground?.({
+            threshold: grp?.threshold ?? null,
+            target_colors: grp?.target_colors ?? null,
+            exclude_colors: colors,
+            texture_mode: grp?.texture_mode ?? null,
+          });
+        }
+      });
+    };
+    grpExcludeInput?.addEventListener('change', () => {
+      applyGroupExcludeColor([grpExcludeInput.value.toUpperCase()]);
+    });
+    root.querySelector('#btn-group-exclude-pick')?.addEventListener('click', () => {
+      ctx.onPickGroupColor?.((hex) => {
+        applyGroupExcludeColor([hex]);
+        ctx.setHudNotice(`已设置组排除色: ${hex}（重新识别后生效）`, 3500);
+      });
+    });
+    root.querySelector('#btn-group-exclude-clear')?.addEventListener('click', () => {
+      applyGroupExcludeColor(null);
+    });
+
     root.querySelectorAll('.grp-texture-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = (btn as HTMLElement).dataset.texture as 'none' | 'remove' | 'fill' | undefined;
@@ -1036,6 +1080,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
             ctx.onPreviewGroupForeground?.({
               threshold: grp?.threshold ?? null,
               target_colors: grp?.target_colors ?? null,
+              exclude_colors: grp?.exclude_colors ?? null,
               texture_mode: mode,
             });
           }

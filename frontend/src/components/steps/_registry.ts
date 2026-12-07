@@ -41,6 +41,7 @@ export interface StepContext {
   onPreviewGroupForeground?: (opts: {
     threshold?: number | null;
     target_colors?: string[] | null;
+    exclude_colors?: string[] | null;
     texture_mode?: 'none' | 'remove' | 'fill' | null;
   }) => void;
   [key: string]: any;

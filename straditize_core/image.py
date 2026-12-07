@@ -636,7 +636,7 @@ def apply_texture_morphology(
     mode = normalize_texture_mode(texture_mode)
     if mode == "none" or mask.size == 0 or not np.any(mask):
         return mask
-    from scipy.ndimage import binary_closing, binary_fill_holes
+    from scipy.ndimage import binary_closing
 
     if mode == "remove":
         # 8-连通小连通域滤除（<20px）：抹掉孤立点阵/短划/杂点，同时完整保留 1-2px 连续细轮廓与实心块，
@@ -657,17 +657,37 @@ def apply_texture_morphology(
             for x0, x1 in zip(edges[:-1], edges[1:]):
                 if x1 <= x0:
                     continue
-                band = mask[:, x0:x1]
+                band = np.asarray(mask[:, x0:x1], dtype=bool)
                 if not np.any(band):
                     continue
-                closed = binary_closing(band, structure=struct)
-                out[:, x0:x1] = remove_objects_smaller_than(
-                    np.asarray(binary_fill_holes(closed), dtype=bool), 20
+                # 1. 5×5 闭运算桥接密集点阵/短划与网格线；稀疏背景点阵不会被桥接
+                closed = np.asarray(binary_closing(band, structure=struct), dtype=bool)
+                # 2. 剥离未被桥接的稀疏背景孤立点阵(<20px)
+                cleaned = np.asarray(
+                    skim.remove_small_objects(closed, max_size=19, connectivity=2),
+                    dtype=bool,
+                )
+                if not np.any(cleaned):
+                    continue
+                # 3. 仅填充有界网格孔洞(<=450px^2)，严禁无界 binary_fill_holes 淹没整列外框空白区
+                out[:, x0:x1] = np.asarray(
+                    skim.remove_small_holes(cleaned, max_size=450),
+                    dtype=bool,
                 )
             return out
-        closed = binary_closing(mask, structure=struct)
-        return remove_objects_smaller_than(
-            np.asarray(binary_fill_holes(closed), dtype=bool), 20
+        closed = np.asarray(
+            binary_closing(np.asarray(mask, dtype=bool), structure=struct),
+            dtype=bool,
+        )
+        cleaned = np.asarray(
+            skim.remove_small_objects(closed, max_size=19, connectivity=2),
+            dtype=bool,
+        )
+        if not np.any(cleaned):
+            return cleaned
+        return np.asarray(
+            skim.remove_small_holes(cleaned, max_size=450),
+            dtype=bool,
         )
 
     return mask
@@ -735,6 +755,28 @@ def rgb_to_hsv_array(rgb: np.ndarray) -> np.ndarray:
         hsv = skcolor.rgb2hsv(reshaped)
         return hsv.reshape(orig_shape)
     return skcolor.rgb2hsv(rgb)
+
+
+def guided_exclude_color_mask(rgb: np.ndarray, exclude_colors: Any) -> np.ndarray:
+    """Return a boolean mask of background/event-band pixels matching ``exclude_colors``.
+
+    A luminance guard ensures dark ink strokes (curves, cross-hatch lines) crossing
+    over a pale colored climate band are never erased.
+    """
+    colors = target_color_rgb(exclude_colors)
+    if colors.size == 0:
+        return np.zeros(rgb.shape[:2], dtype=bool)
+    arr = np.asarray(rgb[..., :3], dtype=np.float32)
+    if arr.max() > 1.0:
+        arr = arr / 255.0
+    lum = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
+    excluded = np.zeros(rgb.shape[:2], dtype=bool)
+    for col_rgb in colors:
+        c_lum = float(0.299 * col_rgb[0] + 0.587 * col_rgb[1] + 0.114 * col_rgb[2])
+        dist = np.linalg.norm(arr - col_rgb[None, None, :], axis=-1)
+        lum_guard = lum >= max(0.35, c_lum - 0.28)
+        excluded |= (dist <= 0.20) & lum_guard
+    return excluded
 
 
 def guided_target_color_mask(rgb: np.ndarray, target_colors: Any) -> np.ndarray:

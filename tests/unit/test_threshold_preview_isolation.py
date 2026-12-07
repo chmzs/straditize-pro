@@ -266,3 +266,89 @@ def test_texture_remove_preserves_thin_continuous_outline_while_erasing_stipples
     assert int(cleaned[5:55, 18:42].any(axis=1).sum()) == 50
     # 点阵背景必须彻底清零
     assert int(cleaned[5:55, 44:58].sum()) == 0
+
+
+def test_texture_fill_closes_mesh_without_flooding_closed_column_frame() -> None:
+    from straditize_core.image import apply_texture_morphology
+
+    mask = np.zeros((100, 80), dtype=bool)
+    # 封闭外框（左脊 + 右框 + 上下框）
+    mask[:, 0:2] = True
+    mask[:, 78:80] = True
+    mask[0:2, :] = True
+    mask[98:100, :] = True
+    # 左侧 [2, 32] 交叉斜线网格填充
+    for y in range(2, 98):
+        for x in range(2, 32):
+            if (x + y) % 8 == 0 or (x - y) % 8 == 0:
+                mask[y, x] = True
+    # 右侧 [40, 74] 稀疏点阵背景
+    for y in range(6, 94, 9):
+        for x in range(42, 74, 9):
+            mask[y : y + 2, x : x + 2] = True
+
+    filled = apply_texture_morphology(mask, "fill", column_edges=[0, 80])
+    # 左侧交叉网格内部已被填实
+    assert float(filled[10:90, 6:28].mean()) > 0.85
+    # 右侧空白区不得被封闭外框淹没（点阵已剥离，前景占比必须 <5%）
+    assert float(filled[10:90, 40:74].mean()) < 0.05
+
+
+def test_exclude_colors_removes_pale_orange_band_while_preserving_crossing_black_ink() -> None:
+    arr = np.full((80, 80, 3), 255, dtype=np.uint8)
+    # 浅橙色横跨气候事件带 (#FDD9B4)
+    arr[25:55, :, :] = (253, 217, 180)
+    # 穿过事件带的黑色主曲线（RGB 25,25,25）
+    arr[10:70, 18:22, :] = (25, 25, 25)
+
+    session = StraditizeSession()
+    session.image = Image.fromarray(arr)
+    session.image_array = arr.copy()
+    session.width, session.height = 80, 80
+    session.data_xlim = (0, 80)
+    session.data_ylim = (0, 80)
+
+    session.extract_foreground(threshold=235, mode="binary", exclude_colors=["#FDD9B4"])
+    mask = session.foreground_mask
+    assert mask is not None
+    # 浅橙事件带纯色区必须被完全踢出
+    assert int(mask[25:55, 35:75].sum()) == 0
+    # 穿过事件带的黑线必须 100% 保留
+    assert float(mask[25:55, 18:22].mean()) == 1.0
+
+
+def test_line_viterbi_resists_vertical_dashed_reference_line_and_scatter_circles(tmp_path) -> None:
+    arr = np.full((120, 90, 3), 255, dtype=np.uint8)
+    # 左脊
+    arr[:, 10:12, :] = 20
+    # 内部垂直虚线参考线（x=45，每 6px 画 3px 短划）
+    for y in range(10, 110, 6):
+        arr[y : y + 3, 45:47, :] = 40
+    # 横贯全列的 1px 分区横线（y=60）
+    arr[60, 10:85, :] = 30
+    # 浅灰散点干扰（偏离主曲线）
+    for y in range(16, 106, 12):
+        arr[y : y + 3, 70:73, :] = 120
+    # 真实连续黑色斜向折线（从 x=30 穿过参考线 x=45 到 x=65）
+    true_xs = {}
+    for y in range(15, 105):
+        tx = int(round(30 + (y - 15) * (35.0 / 90.0)))
+        true_xs[y] = tx
+        arr[y, tx - 1 : tx + 2, :] = 15
+
+    img_path = tmp_path / "line_vref.png"
+    Image.fromarray(arr).save(img_path)
+
+    sess = StraditizeSession()
+    sess.load_image(str(img_path))
+    sess.data_xlim = [10, 85]
+    sess.data_ylim = [10, 110]
+    sess.extract_foreground(threshold=150, mode="binary")
+    sess.columns = [
+        {"name": "ACy", "species": "ACy", "start": 10, "end": 85, "startX": 10, "endX": 85, "plot_type": "line"}
+    ]
+    res = sess.digitize(0, reader_type="line", reset_manual=True)
+    by_row = {int(p["row"]): float(p["x"]) for p in res["points"]}
+    errs = [abs(by_row[y] - true_xs[y]) for y in range(15, 105)]
+    assert float(np.mean(errs)) <= 1.5
+    assert float(np.max(errs)) <= 3.0

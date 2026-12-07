@@ -17,6 +17,7 @@ def register(dispatcher: Any, session: Any) -> None:
         return_overlay: bool = False,
         preview_only: bool = False,
         target_colors: list[str] | str | None = None,
+        exclude_colors: list[str] | str | None = None,
         texture_mode: str | None = None,
     ) -> dict[str, Any]:
         """Segment ink from the background.
@@ -51,6 +52,12 @@ def register(dispatcher: Any, session: Any) -> None:
                 norm_colors = normalize_target_colors(target_colors) or None
             except ValueError as exc:
                 raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
+        norm_exclude_colors: list[str] | None = None
+        if exclude_colors is not None:
+            try:
+                norm_exclude_colors = normalize_target_colors(exclude_colors) or None
+            except ValueError as exc:
+                raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
         norm_texture: str | None = None
         if texture_mode is not None:
             try:
@@ -69,6 +76,7 @@ def register(dispatcher: Any, session: Any) -> None:
             return_overlay=return_overlay,
             preview_only=preview_only,
             target_colors=norm_colors,
+            exclude_colors=norm_exclude_colors,
             texture_mode=norm_texture,
             **forwarded,
         )

@@ -36,6 +36,7 @@ export interface InspectorCallbacks {
   onPreviewGroupForeground?: (opts: {
     threshold?: number | null;
     target_colors?: string[] | null;
+    exclude_colors?: string[] | null;
     texture_mode?: 'none' | 'remove' | 'fill' | null;
   }) => void;
   /** 步骤 4：清空并重新自动分列。 */

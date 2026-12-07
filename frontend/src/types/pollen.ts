@@ -138,6 +138,8 @@ export interface ColumnGroup {
   calib_mark?: { px: number; reading: number; dist?: number; col_id?: string } | null;
   /** 组级颜色引导提取（#RRGGBB 列表）；null = 全色提取 */
   target_colors?: string[] | null;
+  /** 组级背景/气候事件带排除色（#RRGGBB 列表）；null = 不排除 */
+  exclude_colors?: string[] | null;
   /** 组级形态学纹理处理：none(关闭) / remove(去纹理) / fill(填纹理) */
   texture_mode?: 'none' | 'remove' | 'fill' | null;
 }
