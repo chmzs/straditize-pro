@@ -121,6 +121,7 @@ export function draftToProjectPayload(draft: DiagramData): DraftRestorePayload {
         .find((r) => r.id === roiId)
         ?.x_groups?.find((g) => g.id === groupId);
       groupsByRoi[roiId].push({
+        ...(existingGroup ?? {}),
         id: groupId,
         name: existingGroup?.name ?? `${c.name ?? c.id}组`,
         unit: existingGroup?.unit ?? c.unit ?? '%',
@@ -300,6 +301,7 @@ export function normalizeProject(
     const rawPts = c.controlPoints || c.points || [];
 
     const pts: ControlPoint[] = rawPts.map((p: any, pIdx: number) => ({
+      ...p,
       id: p.id || `pt_${idx}_${pIdx}`,
       x: p.x,
       y: p.y,
@@ -320,7 +322,9 @@ export function normalizeProject(
     const exagMult =
       c.exaggeration_mult ?? (c.has_exaggeration && c.exaggeration_multiplier ? c.exaggeration_multiplier : c.exaggerationMult);
 
+    const { points: _legacyPoints, is_locked: _snakeLocked, ...colRest } = c;
     return {
+      ...colRest,
       id: c.id || `col_${idx}`,
       col_index: c.col_index ?? idx,
       roi_id: c.roi_id,
@@ -332,7 +336,7 @@ export function normalizeProject(
       startX,
       endX,
       unit: c.unit || '%',
-      isLocked: c.isLocked || false,
+      isLocked: Boolean(c.isLocked ?? _snakeLocked ?? false),
       visible: c.visible !== false,
       scale_type: c.scale_type || 'linear',
       plot_type: c.plot_type || undefined,
@@ -359,7 +363,14 @@ export function normalizeProject(
     fallbackData?.imageSrc ||
     '';
 
+  const {
+    image: _rawImage,
+    depth_calibration: _rawDepthCal,
+    ...parsedRest
+  } = parsed;
+
   return {
+    ...parsedRest,
     imageSrc: resolvedImageSrc,
     project_name: parsed.project_name || fallbackData?.project_name,
     image_name: parsed.image_name || fallbackData?.image_name,

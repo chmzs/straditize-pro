@@ -1303,15 +1303,30 @@ class ProjectSessionMixin:
                 age_unit=meta.get("age_unit", "cal yrBP"),
                 cal_curve=meta.get("calibration_curve", "IntCal20"),
                 notes=meta.get("notes", ""),
+                axis_orientation=meta.get("axis_orientation", "x_age_y_depth"),
             )
             px_pts = insp.get("px_points")
             if isinstance(px_pts, dict):
-                model.px_y = np.asarray(px_pts.get("y", []), dtype=float)
-                model.px_x_curve = np.asarray(
-                    px_pts.get("x_curve", []), dtype=float
-                )
-                model.px_x_min = np.asarray(px_pts.get("x_min", []), dtype=float)
-                model.px_x_max = np.asarray(px_pts.get("x_max", []), dtype=float)
+                if px_pts.get("y") is not None:
+                    model.px_y = np.asarray(px_pts["y"], dtype=float)
+                if px_pts.get("x_curve") is not None:
+                    model.px_x_curve = np.asarray(px_pts["x_curve"], dtype=float)
+                x_lo = px_pts.get("x_lower") if px_pts.get("x_lower") is not None else px_pts.get("x_min")
+                x_hi = px_pts.get("x_upper") if px_pts.get("x_upper") is not None else px_pts.get("x_max")
+                if x_lo is not None:
+                    model.px_x_lower = np.asarray(x_lo, dtype=float)
+                if x_hi is not None:
+                    model.px_x_upper = np.asarray(x_hi, dtype=float)
+                if px_pts.get("x") is not None:
+                    model.px_x = np.asarray(px_pts["x"], dtype=float)
+                if px_pts.get("y_curve") is not None:
+                    model.px_y_curve = np.asarray(px_pts["y_curve"], dtype=float)
+                y_lo = px_pts.get("y_lower") if px_pts.get("y_lower") is not None else px_pts.get("y_min")
+                y_hi = px_pts.get("y_upper") if px_pts.get("y_upper") is not None else px_pts.get("y_max")
+                if y_lo is not None:
+                    model.px_y_lower = np.asarray(y_lo, dtype=float)
+                if y_hi is not None:
+                    model.px_y_upper = np.asarray(y_hi, dtype=float)
             self.age_depth_model = model
         else:
             self.age_depth_model = None
