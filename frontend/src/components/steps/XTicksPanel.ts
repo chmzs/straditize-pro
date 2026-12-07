@@ -433,6 +433,8 @@ export function render(data: DiagramData): string {
             </div>
           </div>
 
+          <div id="grp-coverage-status" style="font-size: var(--font-size-xs); color: var(--text-muted); margin: -2px 0 6px 0; line-height: 1.4; display: none;"></div>
+
           <!-- 组内属种与批量划组管理 -->
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px;">
             <span style="font-size: var(--font-size-xs); color: var(--text-secondary);">包含 ${groupCols.length} 个属种列:</span>
@@ -976,10 +978,58 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       });
     });
 
+    const covStatusEl = root.querySelector<HTMLElement>('#grp-coverage-status');
+    const previewCurrentGroup = (overrides: {
+      threshold?: number | null;
+      target_colors?: string[] | null;
+      exclude_colors?: string[] | null;
+      texture_mode?: 'none' | 'remove' | 'fill' | null;
+    }) => {
+      const roi = activeRoi();
+      const gid = effectiveGroupId();
+      const grp = roi?.x_groups?.find((g) => g.id === gid);
+      const cols = ctx.data.columns || [];
+      const colIndices: number[] = [];
+      cols.forEach((c: any, idx: number) => {
+        if (roi && c.roi_id && c.roi_id !== roi.id) return;
+        const cGid = c.x_group_id || roi?.default_group_id;
+        if (cGid === gid) {
+          colIndices.push(typeof c.col_index === 'number' ? c.col_index : idx);
+        }
+      });
+      ctx.onPreviewGroupForeground?.({
+        threshold: overrides.threshold !== undefined ? overrides.threshold : (grp?.threshold ?? null),
+        target_colors: overrides.target_colors !== undefined ? overrides.target_colors : (grp?.target_colors ?? null),
+        exclude_colors: overrides.exclude_colors !== undefined ? overrides.exclude_colors : (grp?.exclude_colors ?? null),
+        texture_mode: overrides.texture_mode !== undefined ? overrides.texture_mode : (grp?.texture_mode ?? null),
+        column_indices: colIndices,
+        onCoverage: (items) => {
+          if (!covStatusEl || items.length === 0) return;
+          const sorted = [...items].sort((a, b) => a.coverage - b.coverage);
+          const low = sorted.filter((it) => it.coverage < 0.7);
+          covStatusEl.style.display = 'block';
+          if (low.length > 0) {
+            const topLow = low
+              .slice(0, 3)
+              .map((it) => `${it.name} ${Math.round(it.coverage * 100)}%`)
+              .join('、');
+            covStatusEl.style.color = 'var(--status-warning)';
+            covStatusEl.textContent = `注意：${low.length}/${items.length} 列有效行覆盖偏低: ${topLow}${low.length > 3 ? '…' : ''}`;
+          } else {
+            const minPct = Math.round(sorted[0].coverage * 100);
+            covStatusEl.style.color = 'var(--status-success)';
+            covStatusEl.textContent = `本组 ${items.length} 列有效行覆盖正常（最低 ${minPct}%）`;
+          }
+        },
+      });
+    };
+
     const grpThreshInput = root.querySelector<HTMLInputElement>('#grp-threshold-inp');
     root.querySelector('#btn-group-threshold-auto')?.addEventListener('click', () => {
       if (grpThreshInput) grpThreshInput.value = '';
-      void patchGroup({ threshold: null });
+      void patchGroup({ threshold: null }).then((ok) => {
+        if (ok) previewCurrentGroup({ threshold: null });
+      });
     });
     if (grpThreshInput) {
       grpThreshInput.addEventListener('keydown', (ev) => {
@@ -988,7 +1038,9 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       grpThreshInput.addEventListener('change', () => {
         const raw = grpThreshInput.value.trim();
         if (raw === '') {
-          void patchGroup({ threshold: null });
+          void patchGroup({ threshold: null }).then((ok) => {
+            if (ok) previewCurrentGroup({ threshold: null });
+          });
           return;
         }
         const num = Number(raw);
@@ -1000,7 +1052,10 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
           ctx.setHudNotice('组阈值必须在 0 到 255 之间', 3000);
           return;
         }
-        void patchGroup({ threshold: Math.round(num) });
+        const thVal = Math.round(num);
+        void patchGroup({ threshold: thVal }).then((ok) => {
+          if (ok) previewCurrentGroup({ threshold: thVal });
+        });
       });
     }
 
@@ -1009,18 +1064,8 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     const applyGroupColor = (colors: string[] | null) => {
       if (grpColorInput && colors?.[0]) grpColorInput.value = colors[0];
       if (grpColorLabel) grpColorLabel.textContent = colors?.[0] || '全色';
-      const roi = activeRoi();
-      const gid = effectiveGroupId();
-      const grp = roi?.x_groups?.find((g) => g.id === gid);
       void patchGroup({ target_colors: colors }).then((ok) => {
-        if (ok) {
-          ctx.onPreviewGroupForeground?.({
-            threshold: grp?.threshold ?? null,
-            target_colors: colors,
-            exclude_colors: grp?.exclude_colors ?? null,
-            texture_mode: grp?.texture_mode ?? null,
-          });
-        }
+        if (ok) previewCurrentGroup({ target_colors: colors });
       });
     };
     grpColorInput?.addEventListener('change', () => {
@@ -1041,18 +1086,8 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     const applyGroupExcludeColor = (colors: string[] | null) => {
       if (grpExcludeInput && colors?.[0]) grpExcludeInput.value = colors[0];
       if (grpExcludeLabel) grpExcludeLabel.textContent = colors?.[0] || '无';
-      const roi = activeRoi();
-      const gid = effectiveGroupId();
-      const grp = roi?.x_groups?.find((g) => g.id === gid);
       void patchGroup({ exclude_colors: colors }).then((ok) => {
-        if (ok) {
-          ctx.onPreviewGroupForeground?.({
-            threshold: grp?.threshold ?? null,
-            target_colors: grp?.target_colors ?? null,
-            exclude_colors: colors,
-            texture_mode: grp?.texture_mode ?? null,
-          });
-        }
+        if (ok) previewCurrentGroup({ exclude_colors: colors });
       });
     };
     grpExcludeInput?.addEventListener('change', () => {
@@ -1072,18 +1107,8 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       btn.addEventListener('click', () => {
         const mode = (btn as HTMLElement).dataset.texture as 'none' | 'remove' | 'fill' | undefined;
         if (!mode) return;
-        const roi = activeRoi();
-        const gid = effectiveGroupId();
-        const grp = roi?.x_groups?.find((g) => g.id === gid);
         void patchGroup({ texture_mode: mode === 'none' ? null : mode }).then((ok) => {
-          if (ok) {
-            ctx.onPreviewGroupForeground?.({
-              threshold: grp?.threshold ?? null,
-              target_colors: grp?.target_colors ?? null,
-              exclude_colors: grp?.exclude_colors ?? null,
-              texture_mode: mode,
-            });
-          }
+          if (ok) previewCurrentGroup({ texture_mode: mode });
         });
       });
     });

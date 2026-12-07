@@ -358,6 +358,10 @@ def _payload_column(session: Any, c: dict[str, Any]) -> dict[str, Any]:
         for p in (session.column_points.get(c_idx) or [])
         if p.get("row") is not None and p.get("source")
     }
+    restored_sources = c.get("_restored_point_sources")
+    if isinstance(restored_sources, dict):
+        for r_k, s_v in restored_sources.items():
+            col_point_sources.setdefault(int(r_k), s_v)
     pts = []
     for r_val, x_val in ctrls.items():
         rec = manual.get(int(r_val)) or manual.get(r_val) or {}

@@ -43,6 +43,8 @@ export interface StepContext {
     target_colors?: string[] | null;
     exclude_colors?: string[] | null;
     texture_mode?: 'none' | 'remove' | 'fill' | null;
+    column_indices?: number[] | null;
+    onCoverage?: (items: Array<{ col_index: number; name: string; coverage: number }>) => void;
   }) => void;
   [key: string]: any;
 }

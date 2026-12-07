@@ -308,6 +308,7 @@ export function normalizeProject(
       valid_segment: p.valid_segment ?? true,
       isManual: p.kind === 'manual' || p.isManual || false,
       type: p.kind || p.type || 'peak',
+      source: p.source || undefined,
       createdAt: p.createdAt || Date.now(),
     }));
 

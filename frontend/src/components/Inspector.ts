@@ -38,6 +38,8 @@ export interface InspectorCallbacks {
     target_colors?: string[] | null;
     exclude_colors?: string[] | null;
     texture_mode?: 'none' | 'remove' | 'fill' | null;
+    column_indices?: number[] | null;
+    onCoverage?: (items: Array<{ col_index: number; name: string; coverage: number }>) => void;
   }) => void;
   /** 步骤 4：清空并重新自动分列。 */
   onRedetectColumns?: () => Promise<void>;

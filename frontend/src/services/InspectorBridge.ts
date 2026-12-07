@@ -784,8 +784,14 @@ export function createInspectorCallbacks(
       target_colors?: string[] | null;
       exclude_colors?: string[] | null;
       texture_mode?: 'none' | 'remove' | 'fill' | null;
+      column_indices?: number[] | null;
+      onCoverage?: (items: Array<{ col_index: number; name: string; coverage: number }>) => void;
     }) => {
-      if (!canvasComponent.viewport.showBinaryOverlay && canvasComponent.viewport.imageMode !== 'binary') {
+      const wantOverlay =
+        Boolean(canvasComponent.viewport.showBinaryOverlay) ||
+        canvasComponent.viewport.imageMode === 'binary';
+      const wantCoverage = Boolean(opts.onCoverage && opts.column_indices && opts.column_indices.length > 0);
+      if (!wantOverlay && !wantCoverage) {
         return;
       }
       const thresh = opts.threshold ?? null;
@@ -799,20 +805,29 @@ export function createInspectorCallbacks(
             target_colors: string[] | null;
             exclude_colors: string[] | null;
             texture_mode: string | null;
+            preview_columns: number[] | null;
           },
-          { threshold?: number; overlay_png?: string }
+          {
+            threshold?: number;
+            overlay_png?: string;
+            column_coverage?: Array<{ col_index: number; name: string; coverage: number }>;
+          }
         >('core.extractForeground', {
           threshold: thresh,
           mode: thresh === null ? 'otsu' : 'binary',
-          return_overlay: true,
+          return_overlay: wantOverlay,
           preview_only: true,
           target_colors: opts.target_colors?.length ? opts.target_colors : null,
           exclude_colors: opts.exclude_colors?.length ? opts.exclude_colors : null,
           texture_mode: opts.texture_mode && opts.texture_mode !== 'none' ? opts.texture_mode : null,
+          preview_columns: opts.column_indices?.length ? opts.column_indices : null,
         })
         .then((res) => {
-          if (res?.overlay_png) {
+          if (wantOverlay && res?.overlay_png) {
             canvasComponent.setLineOverlay(res.overlay_png);
+          }
+          if (opts.onCoverage && Array.isArray(res?.column_coverage)) {
+            opts.onCoverage(res.column_coverage);
           }
         })
         .catch(() => {});

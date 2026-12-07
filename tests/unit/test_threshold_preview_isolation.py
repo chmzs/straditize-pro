@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64
 import io
 import numpy as np
+import pytest
 from PIL import Image
 
 from straditize_core.session import StraditizeSession
@@ -352,3 +353,79 @@ def test_line_viterbi_resists_vertical_dashed_reference_line_and_scatter_circles
     errs = [abs(by_row[y] - true_xs[y]) for y in range(15, 105)]
     assert float(np.mean(errs)) <= 1.5
     assert float(np.max(errs)) <= 3.0
+
+
+def test_extract_foreground_preview_columns_returns_coverage() -> None:
+    arr = np.full((60, 100, 3), 255, dtype=np.uint8)
+    # Col 0 [0, 50]: solid ink on all rows [10:50]
+    arr[10:50, 8:30, :] = 20
+    # Col 1 [50, 100]: ink only on half the rows [10:30]
+    arr[10:30, 58:80, :] = 20
+
+    sess = StraditizeSession()
+    sess.image = Image.fromarray(arr)
+    sess.image_array = arr.copy()
+    sess.width, sess.height = 100, 60
+    sess.data_xlim = (0, 100)
+    sess.data_ylim = (10, 50)
+    sess.columns = [
+        {"name": "FullCol", "start": 0, "end": 50, "startX": 0, "endX": 50},
+        {"name": "HalfCol", "start": 50, "end": 100, "startX": 50, "endX": 100},
+    ]
+
+    res = sess.extract_foreground(
+        threshold=128,
+        mode="binary",
+        return_overlay=True,
+        preview_only=True,
+        preview_columns=[0, 1],
+    )
+    cov = res.get("column_coverage")
+    assert cov is not None and len(cov) == 2
+    assert cov[0]["name"] == "FullCol" and cov[0]["coverage"] == pytest.approx(1.0)
+    assert cov[1]["name"] == "HalfCol" and cov[1]["coverage"] == pytest.approx(0.5)
+    assert sess.foreground_mask is None  # preview_only must not mutate session
+
+
+def test_main_1x_source_survives_export_and_payload_roundtrip(tmp_path) -> None:
+    from straditize_core.rpc_methods.system import _payload_column
+
+    arr = np.full((100, 100, 3), 255, dtype=np.uint8)
+    img_path = tmp_path / "exag.png"
+    Image.fromarray(arr).save(img_path)
+
+    sess = StraditizeSession()
+    sess.load_image(str(img_path))
+    sess.data_xlim = (0, 100)
+    sess.data_ylim = (10, 90)
+    sess.columns = [
+        {
+            "id": "taxa_0",
+            "col_index": 0,
+            "name": "Pinus",
+            "start": 10,
+            "end": 90,
+            "startX": 10,
+            "endX": 90,
+            "exaggeration_mult": 5.0,
+        }
+    ]
+    sess.column_points = {
+        0: [
+            {"row": 20, "x": 30.0, "source": "main_1x"},
+            {"row": 50, "x": 60.0, "source": "exagg_5x"},
+        ]
+    }
+    sess.control_points = {0: {20: 30.0, 50: 60.0}}
+    sess.manual_points = {}
+
+    proj_path = tmp_path / "exag_proj.json"
+    sess.save_project(str(proj_path))
+
+    sess2 = StraditizeSession()
+    sess2.load_project(str(proj_path))
+    col0 = dict(sess2.columns[0], col_index=0)
+    payload = _payload_column(sess2, col0)
+    p_by_y = {int(p["y"]): p for p in payload["controlPoints"]}
+    assert p_by_y[20].get("source") == "main_1x"
+    assert p_by_y[50].get("source") == "exagg_5x"

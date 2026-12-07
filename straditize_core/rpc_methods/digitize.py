@@ -19,6 +19,7 @@ def register(dispatcher: Any, session: Any) -> None:
         target_colors: list[str] | str | None = None,
         exclude_colors: list[str] | str | None = None,
         texture_mode: str | None = None,
+        preview_columns: list[int] | None = None,
     ) -> dict[str, Any]:
         """Segment ink from the background.
 
@@ -78,6 +79,7 @@ def register(dispatcher: Any, session: Any) -> None:
             target_colors=norm_colors,
             exclude_colors=norm_exclude_colors,
             texture_mode=norm_texture,
+            preview_columns=preview_columns,
             **forwarded,
         )
 

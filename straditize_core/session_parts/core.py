@@ -987,6 +987,7 @@ class CoreMixin:
         target_colors: list[str] | None = None,
         exclude_colors: list[str] | None = None,
         texture_mode: str | None = None,
+        preview_columns: list[int] | None = None,
     ) -> dict[str, Any]:
         """Segments the foreground (curves/bars) from diagram background.
 
@@ -1061,11 +1062,59 @@ class CoreMixin:
             result["shadow_pixels"] = int(self.shadow_mask.sum())
             result["solid_pixels"] = fg_pixels
             result["layers"] = self.solid_layers
+
+        overlay_mask = mask
+        if preview_columns is not None and getattr(self, "columns", None):
+            from .xscale import resolve_axis_stroke
+
+            h_m, w_m = mask.shape[:2]
+            ylim = getattr(self, "data_ylim", None)
+            if ylim and len(ylim) >= 2 and ylim[0] is not None and ylim[1] is not None:
+                y0_cov, y1_cov = sorted(
+                    (max(0, min(h_m, int(round(float(ylim[0]))))), max(0, min(h_m, int(round(float(ylim[1]))))))
+                )
+            else:
+                y0_cov, y1_cov = 0, h_m
+            if y1_cov <= y0_cov:
+                y0_cov, y1_cov = 0, h_m
+
+            clipped = np.zeros_like(mask, dtype=bool)
+            coverage_list: list[dict[str, Any]] = []
+            for raw_ci in preview_columns:
+                try:
+                    ci = int(raw_ci)
+                except (TypeError, ValueError):
+                    continue
+                if ci < 0 or ci >= len(self.columns):
+                    continue
+                col = self.columns[ci]
+                c_s = max(0, min(w_m, int(round(float(col.get("startX", col.get("start", 0)))))))
+                c_e = max(c_s, min(w_m, int(round(float(col.get("endX", col.get("end", w_m)))))))
+                if c_e <= c_s:
+                    continue
+                clipped[y0_cov:y1_cov, c_s:c_e] = mask[y0_cov:y1_cov, c_s:c_e]
+                stroke = max(1, int(round(float(resolve_axis_stroke(col, None)))))
+                inner_s = min(c_e, c_s + stroke)
+                if c_e > inner_s and y1_cov > y0_cov:
+                    cov = float(mask[y0_cov:y1_cov, inner_s:c_e].any(axis=1).mean())
+                else:
+                    cov = 0.0
+                coverage_list.append(
+                    {
+                        "col_index": ci,
+                        "name": str(col.get("name") or col.get("species") or f"Col {ci + 1}"),
+                        "coverage": round(cov, 4),
+                    }
+                )
+            result["column_coverage"] = coverage_list
+            if preview_only and coverage_list:
+                overlay_mask = clipped
+
         if return_overlay:
             from ..image import mask_overlay_data_url
 
             result["overlay_png"] = mask_overlay_data_url(
-                mask, shadow_mask_for_overlay
+                overlay_mask, shadow_mask_for_overlay
             )
         return result
 

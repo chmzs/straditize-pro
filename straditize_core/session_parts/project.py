@@ -1045,10 +1045,13 @@ class ProjectSessionMixin:
             pts = c.get("points") or c.get("controlPoints") or []
             ctrls: dict[int, float] = {}
             manual: dict[int, dict[str, Any]] = {}
+            col_point_sources: dict[int, str] = {}
             for p in pts:
                 y_val = round(p.get("y", 0))
                 x_val = float(p.get("x", 0))
                 ctrls[y_val] = x_val
+                if p.get("source"):
+                    col_point_sources[y_val] = str(p["source"])
                 # 老包没有 `isManual` 这个键 → `.get` 得 None → 按 false 处理，
                 # 行为与今天（"所有点都是算法的"）一致；只有显式 true 才记成手工。
                 if p.get("isManual"):
@@ -1060,6 +1063,8 @@ class ProjectSessionMixin:
                         rec_m["source"] = str(p["source"])
                     manual[y_val] = rec_m
             self.control_points[idx] = ctrls
+            if col_point_sources:
+                col_dict["_restored_point_sources"] = col_point_sources
             if not isinstance(getattr(self, "manual_points", None), dict):
                 self.manual_points = {}
             if manual:
@@ -1450,6 +1455,11 @@ class ProjectSessionMixin:
             manual = (
                 manual_store.get(c_idx, {}) if isinstance(manual_store, dict) else {}
             )
+            col_point_sources = {
+                int(p["row"]): str(p["source"])
+                for p in (getattr(self, "column_points", {}).get(c_idx) or [])
+                if p.get("row") is not None and p.get("source")
+            }
             pts = []
             for y_r, x_c in ctrls.items():
                 rec = manual.get(int(y_r)) or manual.get(y_r) or {}
@@ -1461,8 +1471,9 @@ class ProjectSessionMixin:
                     "valid_segment": True,
                     "isManual": bool(rec),
                 }
-                if rec.get("source"):
-                    pt_exp["source"] = str(rec["source"])
+                src_val = rec.get("source") or col_point_sources.get(int(y_r))
+                if src_val and str(src_val) != "read":
+                    pt_exp["source"] = str(src_val)
                 pts.append(pt_exp)
             pts.sort(key=lambda p: p["y"])
             scale = resolve_column_scale(self, col, c_idx)
