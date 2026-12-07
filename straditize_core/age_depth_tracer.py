@@ -404,8 +404,9 @@ def _build_response_channels(
 
         if has_red_stroke:
             # 有明确红线时，直接用纯红通道定位中值线，避免黄/绿/蓝等测年符号污染 chroma；
-            # 同时将蓝色 14C 分布块（B >> R,G）从 dark 与 chroma 中屏蔽，防止包络线被蓝块拉凹。
-            chroma = r_sig[ry0:ry1, rx0:rx1].astype(np.float32)
+            # 同时将蓝色 14C 分布块（B >> R,G）从 dark 与 chroma 中屏蔽（保护穿过蓝块的红线像素）。
+            r_roi = r_sig[ry0:ry1, rx0:rx1]
+            chroma = r_roi.astype(np.float32)
             blue_roi = b_sig[ry0:ry1, rx0:rx1] > 25
             if blue_roi.any():
                 blue_dilated = blue_roi.copy()
@@ -413,9 +414,21 @@ def _build_response_channels(
                 blue_dilated[:-1, :] |= blue_roi[1:, :]
                 blue_dilated[:, 1:] |= blue_roi[:, :-1]
                 blue_dilated[:, :-1] |= blue_roi[:, 1:]
-                dark[blue_dilated] = 0.0
-                chroma[blue_dilated] = 0.0
+                blue_clean = blue_dilated & (r_roi <= 25)
+                dark[blue_clean] = 0.0
+                chroma[blue_clean] = 0.0
         elif ink_mask.sum() >= 50:
+            # 无红线时（如黑白 Bchron / OxCal / 灰度 Bacon）：若蓝色仅局部出现（<45% 行高），
+            # 说明它是离散的 14C 概率分布块而非贯穿全图的蓝色中值线，将其从 dark 屏蔽以防拉偏包络。
+            blue_roi = b_sig[ry0:ry1, rx0:rx1] > 25
+            if blue_roi.any() and float(blue_roi.any(axis=1).mean()) < 0.45:
+                blue_dilated = blue_roi.copy()
+                blue_dilated[1:, :] |= blue_roi[:-1, :]
+                blue_dilated[:-1, :] |= blue_roi[1:, :]
+                blue_dilated[:, 1:] |= blue_roi[:, :-1]
+                blue_dilated[:, :-1] |= blue_roi[:, 1:]
+                # 保护穿过蓝块的深黑主曲线像素（dark >= 185），避免曲线末端坐落在底端 14C 蓝块上时被截断
+                dark[blue_dilated & (dark < 185.0)] = 0.0
             direction = centred[ink_mask].mean(axis=0).astype(np.float32)
             norm = float(np.linalg.norm(direction))
             if norm > 1e-6:
@@ -751,6 +764,61 @@ def _trace_curve(
         curve_out.append(centroid)
         min_out.append(min(env_min, centroid))
         max_out.append(max(env_max, centroid))
+
+    # 独立分离式 95% 虚线包络定向追踪：
+    # 当 95% 置信区间是两条与中值线间存在 >4px 白隙的细虚线（常见于无灰云填充的 Bchron/OxCal 线图）时，
+    # 向外连通扫描会在白隙处提前停步；此处在两侧探测连续存在的独立细边界并在确认覆盖 >=25% 行后定向串联。
+    if len(rows_out) >= 10:
+        max_detach_gap = max(24, int(round(half_window * 0.65)))
+        det_left_rows: list[int] = []
+        det_left_xs: list[float] = []
+        det_right_rows: list[int] = []
+        det_right_xs: list[float] = []
+
+        for idx, row in enumerate(rows_out):
+            prof = closed_env[row]
+            c_min = int(np.floor(min_out[idx]))
+            c_max = int(np.ceil(max_out[idx]))
+            lo_search = max(0, c_min - max_detach_gap)
+            hi_search = min(rw - 1, c_max + max_detach_gap)
+
+            # 左侧独立细边界（距连通边界 5..max_detach_gap px，宽度 <= 8px）
+            if c_min - 5 >= lo_search:
+                left_slice = prof[lo_search : c_min - 4]
+                l_runs = _contiguous_runs(left_slice >= thr_loose)
+                # 取离中值线最近的一条细边界
+                for r0, r1 in reversed(l_runs):
+                    if (r1 - r0 + 1) <= 8:
+                        det_left_rows.append(row)
+                        det_left_xs.append(float(lo_search + 0.5 * (r0 + r1)))
+                        break
+
+            # 右侧独立细边界
+            if c_max + 5 <= hi_search:
+                right_slice = prof[c_max + 5 : hi_search + 1]
+                r_runs = _contiguous_runs(right_slice >= thr_loose)
+                for r0, r1 in r_runs:
+                    if (r1 - r0 + 1) <= 8:
+                        det_right_rows.append(row)
+                        det_right_xs.append(float(c_max + 5 + 0.5 * (r0 + r1)))
+                        break
+
+        rows_np = np.asarray(rows_out, dtype=float)
+        if len(det_left_rows) / len(rows_out) >= 0.25:
+            dl_arr = np.asarray(det_left_xs, dtype=float)
+            if len(dl_arr) >= 5:
+                dl_arr = median_filter(dl_arr, size=min(7, len(dl_arr) // 2 * 2 + 1))
+            interp_l = np.interp(rows_np, np.asarray(det_left_rows, dtype=float), dl_arr)
+            for idx in range(len(rows_out)):
+                min_out[idx] = min(min_out[idx], float(interp_l[idx]))
+
+        if len(det_right_rows) / len(rows_out) >= 0.25:
+            dr_arr = np.asarray(det_right_xs, dtype=float)
+            if len(dr_arr) >= 5:
+                dr_arr = median_filter(dr_arr, size=min(7, len(dr_arr) // 2 * 2 + 1))
+            interp_r = np.interp(rows_np, np.asarray(det_right_rows, dtype=float), dr_arr)
+            for idx in range(len(rows_out)):
+                max_out[idx] = max(max_out[idx], float(interp_r[idx]))
 
     return rows_out, curve_out, min_out, max_out
 

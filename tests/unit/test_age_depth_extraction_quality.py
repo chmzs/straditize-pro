@@ -419,6 +419,73 @@ class TestAgeDepthExtractionQuality(unittest.TestCase):
         px_hi = np.asarray(model.px_x_upper, dtype=float)
         self.assertLess(float(np.max(px_hi - px_lo)), 50.0)
 
+    def test_grayscale_median_masks_discrete_blue_14c_bells(self):
+        """黑白中值线 + 离散蓝色 14C 分布块：蓝块必须被屏蔽，不得把 95% 包络横向拉宽。"""
+        h, w = 220, 260
+        arr = np.full((h, w, 3), 255, dtype=np.uint8)
+        # 黑色中值线：y=20..200, x 从 60 线性增至 180，带 ±5px 浅灰云
+        for y in range(20, 200):
+            cx = int(round(60 + (y - 20) * (120.0 / 180.0)))
+            arr[y, cx - 5 : cx + 6] = (190, 190, 190)
+            arr[y, cx - 1 : cx + 2] = (20, 20, 20)
+        # 3 处离散蓝色 14C 分布块（横向伸出 45px，垂直各占 10px，总行占比 < 18%）
+        for y_c in (65, 115, 165):
+            cx = int(round(60 + (y_c - 20) * (120.0 / 180.0)))
+            arr[y_c - 4 : y_c + 5, max(0, cx - 45) : min(w, cx + 46)] = (40, 100, 235)
+            # 重绘穿过蓝块的黑线
+            arr[y_c - 4 : y_c + 5, cx - 1 : cx + 2] = (20, 20, 20)
+
+        cal = AgeDepthAxisCalibrator(
+            depth_px=[20.0, 200.0],
+            depth_vals=[0.0, 180.0],
+            age_px=[60.0, 180.0],
+            age_vals=[0.0, 12000.0],
+        )
+        model = extract_age_depth_model(
+            Image.fromarray(arr),
+            cal,
+            roi_box=(10, 15, 250, 205),
+            enforce_monotonic=True,
+        )
+        insp = model.to_inspection_data()
+        px_lo = np.asarray(insp["px_points"]["x_lower"], dtype=float)
+        px_hi = np.asarray(insp["px_points"]["x_upper"], dtype=float)
+        # 若蓝块未屏蔽，包络全宽会被拉到 80-90px；屏蔽后应紧贴 ±5px 灰云（< 22px）
+        self.assertLess(float(np.max(px_hi - px_lo)), 22.0)
+
+    def test_detached_dashed_95_envelope_tracked_across_white_gap(self):
+        """无灰云填充、由白隙隔开的两条 95% 细虚线包络应被定向串联，不得塌陷到中值线上。"""
+        h, w = 220, 260
+        arr = np.full((h, w, 3), 255, dtype=np.uint8)
+        for y in range(20, 200):
+            cx = int(round(65 + (y - 20) * (110.0 / 180.0)))
+            # 实心黑中值线
+            arr[y, cx - 1 : cx + 2] = (15, 15, 15)
+            # 两侧距中值线 ±16px 的独立 95% 虚线（6px 画 4px 虚线）
+            if (y % 6) < 4:
+                arr[y, cx - 17 : cx - 15] = (60, 60, 60)
+                arr[y, cx + 16 : cx + 18] = (60, 60, 60)
+
+        cal = AgeDepthAxisCalibrator(
+            depth_px=[20.0, 200.0],
+            depth_vals=[0.0, 180.0],
+            age_px=[65.0, 175.0],
+            age_vals=[0.0, 11000.0],
+        )
+        model = extract_age_depth_model(
+            Image.fromarray(arr),
+            cal,
+            roi_box=(10, 15, 250, 205),
+            enforce_monotonic=True,
+        )
+        insp = model.to_inspection_data()
+        px_lo = np.asarray(insp["px_points"]["x_lower"], dtype=float)
+        px_hi = np.asarray(insp["px_points"]["x_upper"], dtype=float)
+        med_width = float(np.median(px_hi - px_lo))
+        # 期望全宽约 32px（±16px），绝不能塌陷到 2-4px
+        self.assertGreater(med_width, 24.0)
+        self.assertLess(med_width, 40.0)
+
 
 if __name__ == "__main__":
     unittest.main()
