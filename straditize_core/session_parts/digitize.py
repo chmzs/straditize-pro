@@ -22,6 +22,7 @@ from ..curve import (
     detect_turning_points_vertical,
     enforce_error_bound,
     prune_axis_pileups,
+    prune_slope_noise,
 )
 from ..digitize import (
     _axis_ink_offsets,
@@ -1722,11 +1723,25 @@ class DigitizeSessionMixin:
             turning_rows, turning_vals, is_mandatory
         )
         # 兜底：去堆叠的两点并一点可能把误差顶起来，这里把超差行补回去。
+        raw_rel_rows = np.arange(len(curve_profile), dtype=float)
         kept_rows, kept_vals = enforce_error_bound(
-            np.arange(len(curve_profile), dtype=float),
+            raw_rel_rows,
             curve_profile,
             kept_rows,
             kept_vals,
+        )
+        # 保峰去噪：移除斜坡上的冗余非极值过渡点（严守 P95 <= 2px、零吞峰、法向误差 <= 1.8px）。
+        mandatory_rows = {
+            int(round(turning_rows[i]))
+            for i in range(len(turning_rows))
+            if is_mandatory[i]
+        }
+        kept_rows, kept_vals = prune_slope_noise(
+            raw_rel_rows,
+            curve_profile,
+            kept_rows,
+            kept_vals,
+            mandatory_rows=mandatory_rows,
         )
 
         removed_hl_bands = []

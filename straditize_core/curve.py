@@ -306,7 +306,22 @@ def detect_turning_points_vertical(
 
         peaks, _ = find_peaks(seg_vals, prominence=prominence, distance=min_distance)
         valleys, _ = find_peaks(-seg_vals, prominence=prominence, distance=min_distance)
-        anchors = sorted({0, n_pts - 1} | set(peaks.tolist()) | set(valleys.tolist()))
+        # 高显著度尖峰/深谷允许更近距离（min_distance=2），避免密集图谱中相邻 2px 的真实尖峰被 distance=3 吞掉
+        sharp_prom = max(prominence * 2.0, 5.0)
+        sharp_dist = min(2, max(1, int(min_distance)))
+        sharp_peaks, _ = find_peaks(
+            seg_vals, prominence=sharp_prom, distance=sharp_dist
+        )
+        sharp_valleys, _ = find_peaks(
+            -seg_vals, prominence=sharp_prom, distance=sharp_dist
+        )
+        anchors = sorted(
+            {0, n_pts - 1}
+            | set(peaks.tolist())
+            | set(valleys.tolist())
+            | set(sharp_peaks.tolist())
+            | set(sharp_valleys.tolist())
+        )
 
         keep = set(anchors)
         for start, end in pairwise(anchors):
@@ -513,6 +528,114 @@ def prune_axis_pileups(
 
     idx = np.flatnonzero(alive)
     return rows[idx], values[idx]
+
+
+def prune_slope_noise(
+    raw_rows: Sequence[float],
+    raw_vals: Sequence[float],
+    ctrl_rows: Sequence[float],
+    ctrl_vals: Sequence[float],
+    mandatory_rows: set[int] | None = None,
+    p95_tol: float = VERTICAL_TOLERANCE_PX,
+    perp_tol: float = 1.8,
+    max_vert_cap: float = 6.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """保峰去噪：自底向上移除斜坡上的冗余非极值 RDP 过渡点。
+
+    每删一个非强制过渡点必须同时满足四条硬守卫：
+    1. 绝不删首末点或强制极值锚点（mandatory_rows），保证零吞峰；
+    2. 删后弦线到原始逐行轮廓的垂直（法向）距离 <= perp_tol（斜坡几何零削角）；
+    3. 删后局部竖直偏差 <= max_vert_cap（不拉平陡台阶）；
+    4. 全列竖直重构误差 P95 严格 <= p95_tol - 0.05（守住 P95 <= 2px 硬门禁）。
+    """
+    import heapq
+
+    r_raw = np.asarray(raw_rows, dtype=float)
+    v_raw = np.asarray(raw_vals, dtype=float)
+    r_ctrl = np.asarray(ctrl_rows, dtype=float)
+    v_ctrl = np.asarray(ctrl_vals, dtype=float)
+    n = len(r_ctrl)
+    if n <= 2 or len(r_raw) == 0:
+        return r_ctrl, v_ctrl
+
+    mand_set = mandatory_rows or set()
+    raw_idx = np.clip(np.searchsorted(r_raw, r_ctrl), 0, len(r_raw) - 1)
+    prev_i = list(range(-1, n - 1))
+    next_i = list(range(1, n)) + [-1]
+    alive = [True] * n
+    version = [0] * n
+    cur_err = np.abs(np.interp(r_raw, r_ctrl, v_ctrl) - v_raw)
+
+    def _eval_removal(k: int) -> tuple[float, float, np.ndarray | None]:
+        lo, hi = prev_i[k], next_i[k]
+        if lo == -1 or hi == -1:
+            return float("inf"), float("inf"), None
+        r0, r1 = int(raw_idx[lo]), int(raw_idx[hi])
+        if r1 <= r0:
+            return 0.0, 0.0, np.zeros(1, dtype=float)
+        seg_r = r_raw[r0 : r1 + 1]
+        seg_v = v_raw[r0 : r1 + 1]
+        x0, y0 = float(r_ctrl[lo]), float(v_ctrl[lo])
+        x1, y1 = float(r_ctrl[hi]), float(v_ctrl[hi])
+        chord = np.interp(seg_r, [x0, x1], [y0, y1])
+        vert_err = np.abs(chord - seg_v)
+        max_v = float(vert_err.max())
+        dx, dy = x1 - x0, y1 - y0
+        seg_len = float(np.hypot(dx, dy))
+        if seg_len < 1e-9:
+            max_p = max_v
+        else:
+            max_p = float(
+                np.max(np.abs(dx * (seg_v - y0) - dy * (seg_r - x0))) / seg_len
+            )
+        return max_p, max_v, vert_err
+
+    heap: list[tuple[float, float, int, int]] = []
+    for k in range(1, n - 1):
+        if int(round(r_ctrl[k])) in mand_set:
+            continue
+        max_p, max_v, _ = _eval_removal(k)
+        if max_p <= perp_tol + 1e-9 and max_v <= max_vert_cap + 1e-9:
+            heapq.heappush(heap, (max_p, max_v, k, version[k]))
+
+    p95_lim = max(0.0, float(p95_tol) - 0.05)
+    while heap:
+        _, _, k, ver = heapq.heappop(heap)
+        if not alive[k] or ver != version[k]:
+            continue
+        lo, hi = prev_i[k], next_i[k]
+        if lo == -1 or hi == -1:
+            continue
+        # 避免删除后把左右两个贴轴等值点并成新的贴轴密点
+        if (
+            r_ctrl[hi] - r_ctrl[lo] < AXIS_PILEUP_MIN_GAP_PX
+            and abs(v_ctrl[hi] - v_ctrl[lo]) <= AXIS_PILEUP_MIN_VALUE_GAP_PX + 1e-6
+        ):
+            continue
+        max_p, max_v, seg_err = _eval_removal(k)
+        if seg_err is None or max_p > perp_tol + 1e-9 or max_v > max_vert_cap + 1e-9:
+            continue
+        r0, r1 = int(raw_idx[lo]), int(raw_idx[hi])
+        saved = cur_err[r0 : r1 + 1].copy()
+        cur_err[r0 : r1 + 1] = seg_err
+        if float(np.percentile(cur_err, 95)) > p95_lim:
+            cur_err[r0 : r1 + 1] = saved
+            continue
+        alive[k] = False
+        next_i[lo] = hi
+        prev_i[hi] = lo
+        for nb in (lo, hi):
+            if nb in (0, n - 1) or not alive[nb]:
+                continue
+            if int(round(r_ctrl[nb])) in mand_set:
+                continue
+            version[nb] += 1
+            nb_p, nb_v, _ = _eval_removal(nb)
+            if nb_p <= perp_tol + 1e-9 and nb_v <= max_vert_cap + 1e-9:
+                heapq.heappush(heap, (nb_p, nb_v, nb, version[nb]))
+
+    keep = [i for i in range(n) if alive[i]]
+    return r_ctrl[keep], v_ctrl[keep]
 
 
 def enforce_error_bound(

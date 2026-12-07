@@ -318,3 +318,43 @@ def test_prune_axis_pileups_scales_linearly_277():
     assert elapsed < 1.0, f"prune_axis_pileups 耗时过高: {elapsed:.3f}s"
     err = np.abs(np.interp(rows, out_r, out_v) - vals)
     assert float(np.percentile(err, 95)) <= 2.0 + 1e-9
+
+
+def test_sharp_adjacent_peaks_2px_apart_preserved():
+    """密集图谱中相距 2 行的两个高显著度尖峰必须双双保留，不得被 distance=3 吞掉。"""
+    profile = np.full(30, 5.0, dtype=float)
+    profile[10] = 40.0
+    profile[11] = 12.0
+    profile[12] = 35.0
+    rows, vals, mand = detect_turning_points_vertical(
+        profile, epsilon=2.0, prominence=2.5, min_distance=3
+    )
+    kept = {int(round(r)): float(v) for r, v in zip(rows, vals)}
+    assert 10 in kept and kept[10] == pytest.approx(40.0)
+    assert 12 in kept and kept[12] == pytest.approx(35.0)
+
+
+def test_prune_slope_noise_removes_redundant_beads_while_keeping_peaks():
+    """斜坡上的冗余非极值过渡点应被安全裁剪，同时保持真实峰顶 0 误差与全列 P95 <= 2px。"""
+    from straditize_core.curve import prune_slope_noise
+
+    # 陡斜坡 (row 0..20: x 线性从 10 升到 90，叠加 2.5px 光栅锯齿) + 峰顶 row 20 + 回落到 row 40
+    raw_rows = np.arange(41, dtype=float)
+    raw_vals = np.concatenate(
+        [
+            np.linspace(10.0, 90.0, 21),
+            np.linspace(90.0, 10.0, 21)[1:],
+        ]
+    )
+    # 在斜坡中段制造 2.5px 竖直残差但法向偏移仅 ~0.6px 的阶梯抖动
+    raw_vals[6] += 2.4
+    raw_vals[12] -= 2.4
+    raw_vals[28] += 2.4
+
+    tr, tv, mand = detect_turning_points_vertical(raw_vals, epsilon=2.0, prominence=5.0)
+    mand_rows = {int(round(tr[i])) for i in range(len(tr)) if mand[i]}
+    nr, nv = prune_slope_noise(raw_rows, raw_vals, tr, tv, mandatory_rows=mand_rows)
+    assert len(nr) < len(tr)
+    recon = np.interp(raw_rows, nr, nv)
+    assert abs(recon[20] - 90.0) < 1e-6  # 峰顶零削峰
+    assert float(np.percentile(np.abs(recon - raw_vals), 95)) <= 2.0 + 1e-9
