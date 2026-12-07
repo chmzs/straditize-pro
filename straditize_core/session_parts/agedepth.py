@@ -625,8 +625,9 @@ class AgeDepthSessionMixin:
         age_min: list[float] | None = None,
         age_max: list[float] | None = None,
         metadata: dict[str, Any] | None = None,
+        calib_state: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Updates the session age-depth model from user-edited tabular data."""
+        """Updates the session age-depth model from user-edited tabular or manual data."""
         if len(depths) < 2 or len(ages) < 2:
             raise JsonRpcError(
                 INVALID_PARAMS,
@@ -680,6 +681,14 @@ class AgeDepthSessionMixin:
             "calibration_curve", prev_meta.get("calibration_curve", "IntCal20")
         )
         notes = meta.get("notes", prev_meta.get("notes", "User edited age-depth table"))
+
+        if isinstance(calib_state, dict) and (
+            "depth_px" in calib_state
+            and "age_px" in calib_state
+            and "depth_vals" in calib_state
+            and "age_vals" in calib_state
+        ):
+            self.age_depth_calib_state = dict(calib_state)
 
         cs = getattr(self, "age_depth_calib_state", None)
         axis_orientation = meta.get("axis_orientation") or (

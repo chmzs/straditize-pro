@@ -2226,6 +2226,8 @@ class CoreMixin:
                         col["axis_stroke_px"] = stroke
                     if col.get("axis_stroke_px") != old_stroke:
                         zero_changed = True
+                elif k in ("is_locked", "isLocked", "locked"):
+                    col["is_locked"] = bool(v)
                 else:
                     col[k] = v
 

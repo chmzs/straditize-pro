@@ -636,11 +636,15 @@ def apply_texture_morphology(
     mode = normalize_texture_mode(texture_mode)
     if mode == "none" or mask.size == 0 or not np.any(mask):
         return mask
-    from scipy.ndimage import binary_closing, binary_fill_holes, binary_opening
+    from scipy.ndimage import binary_closing, binary_fill_holes
 
     if mode == "remove":
+        # 8-连通小连通域滤除（<20px）：抹掉孤立点阵/短划/杂点，同时完整保留 1-2px 连续细轮廓与实心块，
+        # 避免 3×3 开运算把浅灰填充区的细黑外轮廓腐蚀断导致曲线掉回 0 轴。
         return np.asarray(
-            binary_opening(mask, structure=np.ones((3, 3), dtype=bool)),
+            skim.remove_small_objects(
+                np.asarray(mask, dtype=bool), max_size=19, connectivity=2
+            ),
             dtype=bool,
         )
 

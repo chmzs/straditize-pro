@@ -76,9 +76,7 @@ export class AgeDepthModal {
       onModelRefitted: () => {
         const insp = this.canvasComp?.getInspectionData() || null;
         this.tableComp?.setInspectionData(insp);
-        if (insp && this.controller) {
-          void this.controller.syncModelToBackend(insp);
-        }
+        void this.syncCurrentModel(insp);
       },
       onCalibMarkersChanged: () => {
         this.canvasComp?.updateCalibReadout();
@@ -103,9 +101,7 @@ export class AgeDepthModal {
         this.canvasComp?.renderCanvas();
         this.deriveAndSetMappedSamples();
         const insp = this.canvasComp?.getInspectionData();
-        if (insp && this.controller) {
-          void this.controller.syncModelToBackend(insp);
-        }
+        void this.syncCurrentModel(insp);
       },
       onDatingPointsChanged: (points) => {
         this.canvasComp?.setDatingPoints(points);
@@ -114,32 +110,21 @@ export class AgeDepthModal {
       onControlPointModified: (idx, age, depth) => {
         this.canvasComp?.updateControlPointAgeDepth(idx, age, depth);
         this.deriveAndSetMappedSamples();
-        const insp = this.canvasComp?.getInspectionData() || null;
-        if (insp && this.controller) {
-          void this.controller.syncModelToBackend(insp);
-        }
+        void this.syncCurrentModel(this.canvasComp?.getInspectionData());
       },
       onControlPointDeleted: (idx) => {
         this.canvasComp?.deleteControlPointByIndex(idx);
         this.deriveAndSetMappedSamples();
-        const insp = this.canvasComp?.getInspectionData() || null;
-        if (insp && this.controller) {
-          void this.controller.syncModelToBackend(insp);
-        }
+        void this.syncCurrentModel(this.canvasComp?.getInspectionData());
       },
       onControlPointAdded: (age, depth, kind) => {
         this.canvasComp?.addControlPointAgeDepth(age, depth, kind);
         this.deriveAndSetMappedSamples();
-        const insp = this.canvasComp?.getInspectionData() || null;
-        if (insp && this.controller) {
-          void this.controller.syncModelToBackend(insp);
-        }
+        void this.syncCurrentModel(this.canvasComp?.getInspectionData());
       },
       onRequestSyncModel: async () => {
         const insp = this.tableComp?.getInspectionData() || this.canvasComp?.getInspectionData();
-        if (insp && this.controller) {
-          await this.controller.syncModelToBackend(insp);
-        }
+        await this.syncCurrentModel(insp);
       },
       onSwitchTab: (tab) => this.switchTab(tab),
       onSamplesModified: async (mappedSamples) => {
@@ -569,11 +554,22 @@ export class AgeDepthModal {
     this.tableComp.setMappedSamples(mapped);
   }
 
+  private async syncCurrentModel(
+    insp: AgeDepthModelInspectionData | null | undefined
+  ): Promise<void> {
+    if (!insp || !this.controller) return;
+    const calibState = this.canvasComp
+      ? this.controller.collectCalibState(
+          this.canvasComp.getCalibMarkers(),
+          this.canvasComp.getExcludeBoxes()
+        )
+      : null;
+    await this.controller.syncModelToBackend(insp, calibState);
+  }
+
   public close(): void {
     const insp = this.canvasComp?.getInspectionData();
-    if (insp && this.controller) {
-      void this.controller.syncModelToBackend(insp);
-    }
+    void this.syncCurrentModel(insp);
 
     this.disposers.forEach((fn) => {
       try {
@@ -829,15 +825,46 @@ export class AgeDepthModal {
       });
     });
 
+    // 手动描点模式（跳过自动识别）
+    modal.querySelector('#ad-btn-manual-mode')?.addEventListener('click', () => {
+      if (!this.canvasComp || !this.controller) return;
+      const errEl = modal.querySelector('#ad-extract-error') as HTMLElement | null;
+      const calibState = this.controller.collectCalibState(
+        this.canvasComp.getCalibMarkers(),
+        this.canvasComp.getExcludeBoxes()
+      );
+      if (!calibState) {
+        if (errEl) {
+          errEl.textContent = '请先完成步骤 ① 的四点标定并填完 4 个坐标轴数值，再开始手动描点。';
+          errEl.style.display = 'block';
+        }
+        return;
+      }
+      if (errEl) {
+        errEl.textContent = '';
+        errEl.style.display = 'none';
+      }
+      this.canvasComp.setActiveFMode('add');
+      this.canvasComp.updateFModeUI('add');
+      this.canvasComp.setEditTarget('curve');
+      this.canvasComp.showHudNotice(
+        '已进入手动描点模式：在图上依次点击 ≥2 个均值线控制点即自动拟合保存，完成后点击「确认应用」。'
+      );
+      const statusEl = modal.querySelector('#ad-status-msg');
+      if (statusEl) {
+        statusEl.textContent = '手动描点模式：直接点击画布添加 ≥2 个控制点（按 1/2/3 可切换均值/下界/上界）。';
+      }
+    });
+
     // 确认应用
     modal.querySelector('#ad-btn-apply')?.addEventListener('click', async () => {
       const inspection = this.canvasComp?.getInspectionData();
-      if (!inspection) {
-        notifyError('请先运行提取或生成年代模型。');
+      if (!inspection || !inspection.depths || inspection.depths.length < 2) {
+        notifyError('请先运行提取，或在手动描点模式下添加至少 2 个控制点。');
         return;
       }
       try {
-        if (this.controller) await this.controller.syncModelToBackend(inspection);
+        await this.syncCurrentModel(inspection);
       } catch (err) {
         console.warn('Sync age model to backend warning:', err);
       }

@@ -30,6 +30,10 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
   const runSingleRedigitize = async (taxaId: string, resetManual: boolean): Promise<void> => {
     const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
     if (!col) return;
+    if (col.isLocked) {
+      p.setHudNotice(`列 [${col.name}] 已锁定，请先解锁再操作。`, 3000);
+      return;
+    }
     const prevPoints = col.controlPoints.map((pt) => ({ ...pt }));
     try {
       const { points, curvePoints, brokenRows, ambiguousRows } = await p.rpcClient.digitizeColumnWithStats(col.id, {
@@ -63,11 +67,19 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
 
   const runBatchRedigitize = async (taxaIds: string[], resetManual: boolean): Promise<void> => {
     if (!taxaIds || taxaIds.length === 0) return;
-    const targets = taxaIds
+    const allTargets = taxaIds
       .map((tid) => p.canvasComponent.data.columns.find((c) => c.id === tid))
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
-    if (targets.length === 0) return;
+    const targets = allTargets.filter((c) => !c.isLocked);
+    const skippedLocked = allTargets.length - targets.length;
+    if (targets.length === 0) {
+      if (skippedLocked > 0) {
+        p.setHudNotice(`所选 ${skippedLocked} 列均已锁定，未执行操作。`, 3000);
+      }
+      return;
+    }
     const actionLabel = resetManual ? '重置识别' : '重新识别';
+    const lockNote = skippedLocked > 0 ? `（已跳过 ${skippedLocked} 个锁定列）` : '';
     try {
       const summary = await runBatchDigitize({
         columns: targets,
@@ -93,7 +105,7 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
         );
       } else {
         p.setHudNotice(
-          `已为所选 ${summary.completed} 列批量${actionLabel}轮廓与拐点。` + note,
+          `已为所选 ${summary.completed} 列批量${actionLabel}轮廓与拐点${lockNote}。` + note,
           note ? 6000 : 3500
         );
       }
@@ -114,6 +126,28 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
         col.visible = !col.visible;
         p.canvasComponent.requestRender();
         p.getSidebar()?.updateData(p.canvasComponent.data);
+      }
+    },
+    onToggleLock: async (taxaId: string) => {
+      const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
+      if (!col) return;
+      const colIndex = col.col_index ?? p.canvasComponent.data.columns.indexOf(col);
+      const nextLocked = !Boolean(col.isLocked);
+      try {
+        await p.rpcClient.updateColumn(colIndex, { isLocked: nextLocked });
+        col.isLocked = nextLocked;
+        p.canvasComponent.requestRender();
+        p.getSidebar()?.updateData(p.canvasComponent.data);
+        p.getInspector()?.updateData(p.canvasComponent.data);
+        p.scheduleAutosave();
+        p.setHudNotice(
+          nextLocked
+            ? `已锁定列 [${col.name}]（批量重识别将自动跳过，画布防误改）。`
+            : `已解锁列 [${col.name}]。`,
+          3000
+        );
+      } catch (err) {
+        reportBackendFailure(nextLocked ? '锁定列' : '解锁列', err);
       }
     },
     onUpdateTaxaColor: (taxaId: string, color: string) => {
@@ -312,6 +346,10 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
     onResetDigitizeColumn: async (taxaId: string) => {
       const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
       if (!col) return;
+      if (col.isLocked) {
+        p.setHudNotice(`列 [${col.name}] 已锁定，请先解锁再重置。`, 3000);
+        return;
+      }
       const confirmed = await showConfirmDialog(
         '重置识别',
         `确定清空属种 [${col.name}] 所有手工增删改的锚点，并按当前提取参数重新识别吗？`,
@@ -323,6 +361,37 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
       );
       if (!confirmed) return;
       await runSingleRedigitize(taxaId, true);
+    },
+    onClearColumnPoints: async (taxaId: string) => {
+      const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
+      if (!col) return;
+      if (col.isLocked) {
+        p.setHudNotice(`列 [${col.name}] 已锁定，请先解锁再清空控制点。`, 3000);
+        return;
+      }
+      const confirmed = await showConfirmDialog(
+        '清空控制点（转纯手动）',
+        `确定清空属种 [${col.name}] 的全部控制点吗？清空后可直接按 A 键手动描点。`,
+        {
+          confirmText: '确认清空',
+          cancelText: '取消',
+          destructive: true,
+        }
+      );
+      if (!confirmed) return;
+      try {
+        await p.rpcClient.clearColumnPoints(col.id);
+        col.controlPoints = [];
+        col.curvePoints = [];
+        p.canvasComponent.requestRender();
+        p.getSidebar()?.updateData(p.canvasComponent.data);
+        p.getInspector()?.updateData(p.canvasComponent.data);
+        p.updateFooter();
+        p.scheduleAutosave();
+        p.setHudNotice(`已清空 [${col.name}] 的控制点，请按 A 键手动描点，完成后可点击锁图标锁定。`, 4500);
+      } catch (err) {
+        reportBackendFailure('清空列控制点', err);
+      }
     },
     onExtractTurningPoints: async (taxaId: string) => {
       const col = p.canvasComponent.data.columns.find((c) => c.id === taxaId);
@@ -366,15 +435,27 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
             p.canvasComponent.loadNewDiagram(freshData);
             p.getSidebar()?.updateData(p.canvasComponent.data);
             p.getInspector()?.updateData(p.canvasComponent.data);
-            p.setHudNotice(`已重设全部 ${res.columns_count} 列的轮廓线与拐点。`, 4000);
+            const lockNote =
+              res.skipped_locked_count && res.skipped_locked_count > 0
+                ? `（已跳过 ${res.skipped_locked_count} 个锁定列）`
+                : '';
+            p.setHudNotice(`已重设 ${res.columns_count} 列的轮廓线与拐点${lockNote}。`, 4000);
           }
         } catch (err) {
           reportBackendFailure('重设所有列轮廓与拐点', err);
         }
         return;
       }
-      const cols = [...p.canvasComponent.data.columns];
-      if (cols.length === 0) return;
+      const allCols = [...p.canvasComponent.data.columns];
+      const cols = allCols.filter((c) => !c.isLocked);
+      const skippedLocked = allCols.length - cols.length;
+      if (cols.length === 0) {
+        if (skippedLocked > 0) {
+          p.setHudNotice(`全部 ${skippedLocked} 列均已锁定，未执行重识别。`, 3500);
+        }
+        return;
+      }
+      const lockNote = skippedLocked > 0 ? `（已跳过 ${skippedLocked} 个锁定列）` : '';
       try {
         const summary = await runBatchDigitize({
           columns: cols,
@@ -400,7 +481,7 @@ export function createSidebarCallbacks(p: SidebarBridgeParams) {
           );
         } else {
           p.setHudNotice(
-            `已重设全部 ${summary.completed} 列的轮廓线与拐点。` + note,
+            `已重设 ${summary.completed} 列的轮廓线与拐点${lockNote}。` + note,
             note ? 6000 : 4000
           );
         }

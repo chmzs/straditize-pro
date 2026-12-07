@@ -245,3 +245,24 @@ def test_group_texture_mode_remove_and_fill_stipples_and_dashes() -> None:
     # 3. 设回 none 清除覆写
     res_none = session.roi_group_update("roi_1", "grp_1", {"texture_mode": "none"})
     assert "texture_mode" not in res_none["group"]
+
+
+def test_texture_remove_preserves_thin_continuous_outline_while_erasing_stipples() -> None:
+    from straditize_core.image import apply_texture_morphology
+
+    mask = np.zeros((60, 60), dtype=bool)
+    mask[:, 0:2] = True
+    # 1px 连续斜向细黑外轮廓（模拟浅灰填充未被阈值吃进时仅剩外轮廓的情形）
+    for y in range(5, 55):
+        x = 20 + (y // 3)
+        mask[y, x] = True
+    # 右侧点阵背景 (2x2px)
+    for y in range(6, 54, 5):
+        for x in range(44, 58, 5):
+            mask[y : y + 2, x : x + 2] = True
+
+    cleaned = apply_texture_morphology(mask, "remove")
+    # 1px 连续轮廓必须 100% 保留，不得腐蚀断裂导致曲线掉 0
+    assert int(cleaned[5:55, 18:42].any(axis=1).sum()) == 50
+    # 点阵背景必须彻底清零
+    assert int(cleaned[5:55, 44:58].sum()) == 0

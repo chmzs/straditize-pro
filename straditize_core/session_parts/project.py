@@ -1034,6 +1034,7 @@ class ProjectSessionMixin:
                 # 而整列读数按 value_per_px 系统性偏移（0.16129×2 = 0.3226），
                 # 界面上看不出任何异常。老包没有这个键 → `.get` 得 None → 行为与今天一致。
                 "axis_stroke_px": c.get("axis_stroke_px"),
+                "is_locked": bool(c.get("is_locked", c.get("isLocked", False))),
             }
             if c.get("reader_type"):
                 col_dict["reader_type"] = c.get("reader_type")
@@ -1497,6 +1498,7 @@ class ProjectSessionMixin:
                     "reader_type": reader_types.get(c_idx),
                     "tickEndX": scale.abs_px1,
                     "points": pts,
+                    **({"is_locked": True} if col.get("is_locked") else {}),
                 }
             )
         return cols_export

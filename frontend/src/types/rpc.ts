@@ -66,6 +66,7 @@ export type RpcMethod =
   | 'column.add'
   | 'column.calibrateXTicks'
   | 'column.clearAll'
+  | 'column.clearPoints'
   | 'column.clearXTicks'
   | 'column.redigitizeAll'
   | 'column.remove'

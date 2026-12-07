@@ -1553,6 +1553,10 @@ export class AgeDepthCanvas {
       }
 
       if (this.activeFMode === 'add') {
+        if (!this.pxToAgeDepth(pt.x, pt.y)) {
+          this.showHudNotice('请先完成四点标定并填写坐标轴刻度数值，再手动添加控制点。');
+          return;
+        }
         this.history.push('添加控制点', this.captureState());
         const px = this.inspectionData?.px_points;
         const newCp: ControlPoint = {

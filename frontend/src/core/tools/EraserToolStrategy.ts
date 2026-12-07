@@ -32,6 +32,10 @@ export class EraserToolStrategy implements ToolStrategy {
     if (hitAnchor) {
       const col = ctx.data.columns.find((c) => c.id === hitAnchor.taxaId);
       if (col) {
+        if (col.isLocked) {
+          ctx.notifyNotice(`列 [${col.name}] 已锁定，请先解锁再删除控制点`);
+          return false;
+        }
         const pt = col.controlPoints.find((p) => p.id === hitAnchor.pointId);
         if (pt) {
           ctx.recordControlPointsBeforeEdit?.(col.id);

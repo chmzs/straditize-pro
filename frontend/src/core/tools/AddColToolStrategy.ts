@@ -26,7 +26,7 @@ export class AddColToolStrategy implements ToolStrategy {
       plot_type: 'area',
       scale_type: 'linear',
       visible: true,
-      isLocked: true,
+      isLocked: false,
       controlPoints: [
         { id: `pt_${Date.now()}_top`, x: newX + 5, y: ctx.data.roi.yMin, type: 'manual', createdAt: Date.now() },
         { id: `pt_${Date.now()}_bot`, x: newX + 5, y: ctx.data.roi.yMax, type: 'manual', createdAt: Date.now() + 1 },

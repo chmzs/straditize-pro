@@ -24,7 +24,6 @@ export class AddPointCommand implements Command {
     const col = data.columns.find((c) => c.id === this.colId);
     if (!col) return;
     col.controlPoints.push({ ...this.point });
-    col.isLocked = true;
     col.controlPoints.sort((a, b) => a.y - b.y);
   }
 
@@ -53,7 +52,6 @@ export class DeletePointCommand implements Command {
     const col = data.columns.find((c) => c.id === this.colId);
     if (!col) return;
     col.controlPoints = col.controlPoints.filter((p) => p.id !== this.deletedPoint.id);
-    col.isLocked = true;
   }
 
   public undo(data: DiagramData): void {

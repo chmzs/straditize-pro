@@ -412,6 +412,34 @@ class DigitizeSessionMixin:
             )
 
         col = columns[col_index]
+        if col.get("is_locked"):
+            existing_pts = self.column_points.get(col_index) or []
+            existing_ctrls = self.control_points.get(col_index) or {}
+            manual_col = self._manual_store().get(col_index, {})
+            ctrl_pts_list = [
+                {
+                    "row": int(r),
+                    "x": float(x_v),
+                    "manual": int(r) in manual_col,
+                    "kind": str(manual_col[int(r)].get("kind", "manual"))
+                    if int(r) in manual_col
+                    else "auto",
+                }
+                for r, x_v in sorted(existing_ctrls.items())
+                if x_v is not None
+            ]
+            return {
+                "col_index": col_index,
+                "reader_type": self.reader_types.get(col_index, "area"),
+                "points": existing_pts,
+                "control_points": ctrl_pts_list,
+                "control_points_count": len(existing_ctrls),
+                "broken_rows": 0,
+                "ambiguous_rows": 0,
+                "unreadable_rows": 0,
+                "skipped_locked": True,
+            }
+        col.pop("_manual_cleared", None)
         if reset_manual:
             self._manual_store().pop(col_index, None)
             self._deleted_store().pop(col_index, None)
@@ -1792,6 +1820,11 @@ class DigitizeSessionMixin:
         线性重算；窗口外的行若原本不存在，仍然不存在（不给没测过的行编数）。
         """
         c_idx = self._resolve_col_index(col_index)
+        if 0 <= c_idx < len(self.columns) and self.columns[c_idx].get("is_locked"):
+            raise JsonRpcError(
+                STATE_ERROR,
+                "该列已锁定，请先解锁再编辑控制点。",
+            )
         if c_idx not in self.column_points:
             try:
                 self._digitize_column(c_idx)
@@ -1865,6 +1898,19 @@ class DigitizeSessionMixin:
             if p.get("x") is not None
         ]
         if not usable_xs:
+            if col.get("_manual_cleared") and ctrls:
+                self._record_history("Sync control points")
+                self.control_points[c_idx] = ctrls
+                self._manual_store()[c_idx] = manual
+                self._rebuild_column_points_from_anchors(c_idx, ctrls)
+                return {
+                    "col_index": c_idx,
+                    "action": "manual_rebuilt",
+                    "unchanged": False,
+                    "patched_rows": sorted(ctrls),
+                    "control_points_count": len(ctrls),
+                    "points": self.column_points.get(c_idx) or [],
+                }
             raise JsonRpcError(
                 STATE_ERROR,
                 "该列缺少可读点（点的 x 全为空）：请先重新数字化该列，再编辑控制点。",
@@ -2067,8 +2113,13 @@ class DigitizeSessionMixin:
         kind: str = "peak",
     ) -> dict[str, Any]:
         """Adds or updates a control point in a column."""
-        self._record_history("Add point")
         c_idx = self._resolve_col_index(col_index)
+        if 0 <= c_idx < len(self.columns) and self.columns[c_idx].get("is_locked"):
+            raise JsonRpcError(
+                STATE_ERROR,
+                "该列已锁定，请先解锁再添加或移动控制点。",
+            )
+        self._record_history("Add point")
         y_int = round(y)
         if c_idx not in self.control_points:
             self.control_points[c_idx] = {}
@@ -2103,8 +2154,13 @@ class DigitizeSessionMixin:
         y: float,
     ) -> dict[str, Any]:
         """Removes a control point."""
-        self._record_history("Remove point")
         c_idx = self._resolve_col_index(col_index)
+        if 0 <= c_idx < len(self.columns) and self.columns[c_idx].get("is_locked"):
+            raise JsonRpcError(
+                STATE_ERROR,
+                "该列已锁定，请先解锁再删除控制点。",
+            )
+        self._record_history("Remove point")
         y_int = round(y)
         if c_idx in self.control_points and y_int in self.control_points[c_idx]:
             del self.control_points[c_idx][y_int]
@@ -2357,31 +2413,79 @@ class DigitizeSessionMixin:
         self._record_history("Extract turning points")
         return {"success": True, "columns_updated": updated}
 
-    def redigitize_all_columns(self, reset_manual: bool = False) -> dict[str, Any]:
-        """Redigitize all columns and regenerate turning control points based on the latest mask.
+    def clear_column_points(self, col_index: int | str) -> dict[str, Any]:
+        """Clears all digitized and manual points for a single column to enter pure manual mode."""
+        c_idx = self._resolve_col_index(col_index)
+        if c_idx < 0 or c_idx >= len(self.columns):
+            raise JsonRpcError(
+                INVALID_PARAMS,
+                f"col_index {col_index} out of range",
+            )
+        col = self.columns[c_idx]
+        if col.get("is_locked"):
+            raise JsonRpcError(
+                STATE_ERROR,
+                "该列已锁定，请先解锁再清空控制点。",
+            )
+        self._record_history("Clear column points")
+        col["_manual_cleared"] = True
+        self.column_points[c_idx] = []
+        self.control_points[c_idx] = {}
+        self._manual_store().pop(c_idx, None)
+        self._deleted_store().pop(c_idx, None)
+        for attr in ("_anchor_patch_baseline_ctrls", "_anchor_patch_baseline_x"):
+            store = getattr(self, attr, None)
+            if isinstance(store, dict):
+                store.pop(c_idx, None)
+        return {"success": True, "col_index": c_idx}
 
-        If reset_manual is True, wipes manual control points before regeneration.
+    def redigitize_all_columns(self, reset_manual: bool = False) -> dict[str, Any]:
+        """Redigitize all unlocked columns and regenerate turning control points based on the latest mask.
+
+        Locked columns are preserved intact. If reset_manual is True, wipes manual
+        control points of unlocked columns before regeneration.
         """
         if not getattr(self, "columns", None):
             return {
                 "success": False,
                 "message": "No columns available",
                 "columns_count": 0,
+                "skipped_locked_count": 0,
             }
 
+        locked_indices = {
+            c_idx
+            for c_idx, col in enumerate(self.columns)
+            if col.get("is_locked")
+        }
+
         if reset_manual:
-            self.manual_points = {}
-            self.deleted_points = {}
+            manual_store = self._manual_store()
+            deleted_store = self._deleted_store()
+            for c_idx in range(len(self.columns)):
+                if c_idx not in locked_indices:
+                    manual_store.pop(c_idx, None)
+                    deleted_store.pop(c_idx, None)
 
-        # Reset cached points to guarantee fresh extraction from _extraction_mask
-        self.column_points = {}
-        self.control_points = {}
-
+        # Reset cached points only for unlocked columns
         for c_idx in range(len(self.columns)):
+            if c_idx not in locked_indices:
+                self.column_points.pop(c_idx, None)
+                self.control_points.pop(c_idx, None)
+
+        updated_count = 0
+        for c_idx in range(len(self.columns)):
+            if c_idx in locked_indices:
+                continue
             self.digitize(c_idx)
+            updated_count += 1
 
         self._record_history("Redigitize all columns")
-        return {"success": True, "columns_count": len(self.columns)}
+        return {
+            "success": True,
+            "columns_count": updated_count,
+            "skipped_locked_count": len(locked_indices),
+        }
 
 
 DigitizeMixin = DigitizeSessionMixin

@@ -145,6 +145,7 @@ const MUTATING_RPC_METHODS = new Set<string>([
   'column.add',
   'column.calibrateXTicks',
   'column.clearAll',
+  'column.clearPoints',
   'column.clearXTicks',
   'column.redigitizeAll',
   'column.remove',
@@ -1081,7 +1082,7 @@ export class RpcClient {
             startX: c.startX ?? c.start,
             endX: c.endX ?? c.end,
             unit: '%',
-            isLocked: false,
+            isLocked: Boolean(c.isLocked ?? c.is_locked ?? false),
             visible: true,
             controlPoints: [],
             scale_type: c.scale_type || 'linear',
@@ -1269,10 +1270,25 @@ export class RpcClient {
   public async redigitizeAllColumns(resetManual: boolean = false): Promise<{
     success: boolean;
     columns_count: number;
+    skipped_locked_count?: number;
   }> {
-    return await this.call<{ reset_manual?: boolean }, { success: boolean; columns_count: number }>(
+    return await this.call<
+      { reset_manual?: boolean },
+      { success: boolean; columns_count: number; skipped_locked_count?: number }
+    >(
       'column.redigitizeAll',
       { reset_manual: resetManual }
+    );
+  }
+
+  public async clearColumnPoints(taxaId: string): Promise<{
+    success: boolean;
+    col_index: number;
+  }> {
+    const colIndex = this.currentDiagramData.columns.findIndex((c) => c.id === taxaId);
+    return await this.call<{ col_index: number }, { success: boolean; col_index: number }>(
+      'column.clearPoints',
+      { col_index: Math.max(0, colIndex) }
     );
   }
 

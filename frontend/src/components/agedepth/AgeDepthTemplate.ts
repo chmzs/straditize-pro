@@ -265,9 +265,14 @@ export function createAgeDepthModalHtml(): string {
               <div id="ad-channel-reason" style="font-size: 9.5px; color: var(--text-muted); margin-top: 4px; line-height: 1.5;"></div>
             </div>
 
-            <button class="ui-btn ui-btn--primary" id="ad-btn-extract" style="padding: 7px 10px; font-size: 11.5px; font-weight: 700;">
-              ③ 运行识别并叠加视觉校对
-            </button>
+            <div style="display: flex; gap: 6px;">
+              <button class="ui-btn ui-btn--primary" id="ad-btn-extract" style="flex: 1; padding: 7px 10px; font-size: 11.5px; font-weight: 700;">
+                ③ 运行识别并叠加视觉校对
+              </button>
+              <button class="ui-btn ui-btn--quiet" id="ad-btn-manual-mode" style="padding: 7px 10px; font-size: 11px; font-weight: 600; white-space: nowrap;" title="跳过自动识别，在完成四点标定后直接手工描点构建年代-深度曲线">
+                手动描点
+              </button>
+            </div>
 
             <div id="ad-extract-error" style="display: none; font-size: 10px; color: var(--accent-red); line-height: 1.5; padding: 6px 8px; border-radius: 4px; background: rgba(239, 68, 68, 0.08);"></div>
 

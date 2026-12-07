@@ -461,7 +461,7 @@ def _payload_column(session: Any, c: dict[str, Any]) -> dict[str, Any]:
         "maxPercent": max(scale.val0, scale.val1),
         "unit": scale.unit,
         "visible": True,
-        "isLocked": False,
+        "isLocked": bool(c.get("is_locked", False)),
         "controlPoints": pts,
         # 稠密逐行读数（= 导出读的那条曲线）。空数组 ⇔ 这一列没有可渲染的点，
         # 前端据此回退控制点折线并在画布上标「控制点近似」。

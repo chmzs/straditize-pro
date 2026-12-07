@@ -26,6 +26,10 @@ export class AddPointToolStrategy implements ToolStrategy {
       ctx.notifyNotice('请先在画布上选中一列再按 A 加点');
       return true;
     }
+    if (activeCol.isLocked) {
+      ctx.notifyNotice(`列 [${activeCol.name}] 已锁定，请先解锁再添加控制点`);
+      return true;
+    }
     if (!ctx.isWithinDiagramBounds(worldPt)) {
       ctx.notifyNotice('请在图表区域内点击以添加控制点');
       return true;

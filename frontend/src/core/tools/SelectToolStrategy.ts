@@ -100,10 +100,19 @@ export class SelectToolStrategy implements ToolStrategy {
       }
 
       ctx.setSelectedPointIds?.([]);
-      this.draggingAnchor = hitAnchor;
-      this.hasDraggedAnchor = false;
       ctx.data.activeTaxaId = hitAnchor.taxaId;
       ctx.data.selectedEntity = { type: 'point', colId: hitAnchor.taxaId, pointId: hitAnchor.pointId };
+      if (col?.isLocked) {
+        this.draggingAnchor = null;
+        this.hasDraggedAnchor = false;
+        ctx.notifyNotice(`列 [${col.name}] 已锁定，请先解锁再拖动控制点`);
+        ctx.callbacks.onTaxaChange?.(hitAnchor.taxaId);
+        ctx.updateCursor();
+        ctx.requestRender();
+        return true;
+      }
+      this.draggingAnchor = hitAnchor;
+      this.hasDraggedAnchor = false;
       const pt = col?.controlPoints.find((p) => p.id === hitAnchor.pointId);
       if (pt && col) {
         this.dragInitialPointPos = { x: pt.x, y: pt.y };

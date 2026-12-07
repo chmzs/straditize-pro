@@ -353,18 +353,85 @@ export class AgeDepthController {
 
   // --- Backend Model Sync ---
 
-  public async syncModelToBackend(inspectionData: AgeDepthModelInspectionData): Promise<void> {
+  public collectCalibState(
+    calibMarkers: CalibMarker[],
+    excludeBoxes: number[][] = []
+  ): Record<string, any> | null {
+    const map = {} as Record<string, CalibMarker>;
+    for (const mk of calibMarkers) map[mk.kind] = mk;
+    if (!map.ageA || !map.ageB || !map.depthA || !map.depthB) return null;
+
+    const ageVals = [
+      this.readNumber('ad-inp-age-left'),
+      this.readNumber('ad-inp-age-right'),
+    ];
+    const depthVals = [
+      this.readNumber('ad-inp-depth-top'),
+      this.readNumber('ad-inp-depth-bottom'),
+    ];
+    if (ageVals.some((v) => v === null) || depthVals.some((v) => v === null)) {
+      return null;
+    }
+
+    const ageLog = Boolean(
+      (this.container.querySelector('#ad-chk-age-log') as HTMLInputElement | null)?.checked
+    );
+    const depthLog = Boolean(
+      (this.container.querySelector('#ad-chk-depth-log') as HTMLInputElement | null)?.checked
+    );
+    if (ageLog && (ageVals as number[]).some((v) => v <= 0)) return null;
+    if (depthLog && (depthVals as number[]).some((v) => v <= 0)) return null;
+
+    const orientStd =
+      (this.container.querySelector('#ad-orient-std') as HTMLInputElement | null)?.checked ?? true;
+    const axisOrientation = orientStd ? 'x_age_y_depth' : 'x_depth_y_age';
+    const depthPx = orientStd
+      ? [map.depthA.y, map.depthB.y]
+      : [map.depthA.x, map.depthB.x];
+    const agePx = orientStd
+      ? [map.ageA.x, map.ageB.x]
+      : [map.ageA.y, map.ageB.y];
+    const depthUnit =
+      (this.container.querySelector('#ad-inp-depth-unit') as HTMLInputElement | null)?.value?.trim() || 'cm';
+    const ageUnit =
+      (this.container.querySelector('#ad-inp-age-unit') as HTMLInputElement | null)?.value?.trim() || 'cal yrBP';
+
+    return {
+      depth_px: depthPx,
+      depth_vals: depthVals,
+      age_px: agePx,
+      age_vals: ageVals,
+      depth_unit: depthUnit,
+      age_unit: ageUnit,
+      depth_log: depthLog,
+      age_log: ageLog,
+      exclude_boxes: excludeBoxes,
+      calib_markers: calibMarkers.map((mk) => ({ kind: mk.kind, x: mk.x, y: mk.y })),
+      axis_orientation: axisOrientation,
+    };
+  }
+
+  public async syncModelToBackend(
+    inspectionData: AgeDepthModelInspectionData,
+    calibState?: Record<string, any> | null
+  ): Promise<void> {
     if (!inspectionData || inspectionData.depths.length < 2) return;
     const statusEl = this.container.querySelector('#ad-table-sync-status');
     if (statusEl) statusEl.textContent = '正在同步模型到后端...';
     try {
-      await this.rpcClient.call('agedepth.updateModel', {
+      const payload: Record<string, any> = {
         depths: inspectionData.depths,
         ages: inspectionData.ages,
-        age_min: inspectionData.age_min,
-        age_max: inspectionData.age_max,
+        age_lower: inspectionData.age_lower ?? inspectionData.age_min,
+        age_upper: inspectionData.age_upper ?? inspectionData.age_max,
+        age_min: inspectionData.age_min ?? inspectionData.age_lower,
+        age_max: inspectionData.age_max ?? inspectionData.age_upper,
         metadata: inspectionData.metadata,
-      });
+      };
+      if (calibState) {
+        payload.calib_state = calibState;
+      }
+      await this.rpcClient.call('agedepth.updateModel', payload);
       if (statusEl) {
         statusEl.textContent = `已将 ${inspectionData.depths.length} 行修改后的年代-深度数据同步到工程。`;
         setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);

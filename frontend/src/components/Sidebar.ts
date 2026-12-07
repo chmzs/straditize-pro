@@ -17,6 +17,7 @@ function formatScaleValue(v: number): string {
 export interface SidebarCallbacks {
   onSelectTaxa: (taxaId: string) => void;
   onToggleVisible: (taxaId: string) => void;
+  onToggleLock?: (taxaId: string) => Promise<void> | void;
   onUpdateTaxaColor: (taxaId: string, color: string) => void;
   /** `null` = 清除列级覆盖、回到组级形态。 */
   onChangePlotType?: (taxaId: string, plotType: 'area' | 'bar' | 'line' | 'symbol' | null) => void;
@@ -26,6 +27,7 @@ export interface SidebarCallbacks {
   onDigitizeColumn?: (taxaId: string) => Promise<void> | void;
   onRedigitizeColumn?: (taxaId: string) => Promise<void> | void;
   onResetDigitizeColumn?: (taxaId: string) => Promise<void> | void;
+  onClearColumnPoints?: (taxaId: string) => Promise<void> | void;
   onExtractTurningPoints?: (taxaId: string) => Promise<void> | void;
   onDeleteColumn?: (taxaId: string) => Promise<void> | void;
   /** 批量形态修改 */
@@ -404,17 +406,21 @@ export class Sidebar {
     const gIdx = roi?.x_groups?.findIndex((g) => g.id === group?.id) ?? 0;
     const gColor = groupColorAt(gIdx >= 0 ? gIdx : 0);
 
+    const isLocked = Boolean(col.isLocked);
     const activeDetailHtml = `
       <div class="active-column-detail" style="margin-top: 6px; padding: 6px 8px; background: rgba(148,163,184,0.08); border-radius: 4px; border: 1px solid rgba(148,163,184,0.2);">
         ${renderActiveColumnSuspectNotice(col)}
-        <div style="display: flex; gap: 6px;">
-          <button type="button" id="btn-col-digitize" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-digitize sidebar-btn-redigitize" data-col-id="${col.id}" style="flex: 1; font-size: 10.5px; font-weight: 600; padding: 4px 8px; color: var(--accent-blue); border-color: rgba(2,132,199,0.35); background: rgba(2,132,199,0.08); display: flex; align-items: center; justify-content: center; text-align: center;" title="${t('sidebar.redigitizeTitle')}">
+        <div style="display: flex; gap: 4px;">
+          <button type="button" id="btn-col-digitize" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-digitize sidebar-btn-redigitize" data-col-id="${col.id}" ${isLocked ? 'disabled' : ''} style="flex: 1; font-size: 10.5px; font-weight: 600; padding: 4px 6px; color: var(--accent-blue); border-color: rgba(2,132,199,0.35); background: rgba(2,132,199,0.08); display: flex; align-items: center; justify-content: center; text-align: center; ${isLocked ? 'opacity: 0.45; cursor: not-allowed;' : ''}" title="${isLocked ? t('sidebar.lockedDisabledTitle') : t('sidebar.redigitizeTitle')}">
             ${t('sidebar.redigitize')}
           </button>
-          <button type="button" id="btn-col-reset-digitize" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-reset-digitize" data-col-id="${col.id}" style="font-size: 10px; padding: 4px 8px; color: var(--text-secondary); border-color: rgba(148,163,184,0.35); background: rgba(148,163,184,0.08); display: flex; align-items: center; justify-content: center;" title="${t('sidebar.resetDigitizeTitle')}">
+          <button type="button" id="btn-col-reset-digitize" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-reset-digitize" data-col-id="${col.id}" ${isLocked ? 'disabled' : ''} style="font-size: 10px; padding: 4px 6px; color: var(--text-secondary); border-color: rgba(148,163,184,0.35); background: rgba(148,163,184,0.08); display: flex; align-items: center; justify-content: center; ${isLocked ? 'opacity: 0.45; cursor: not-allowed;' : ''}" title="${isLocked ? t('sidebar.lockedDisabledTitle') : t('sidebar.resetDigitizeTitle')}">
             ${t('sidebar.resetDigitize')}
           </button>
-          <button type="button" id="btn-col-delete" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-delete-col" data-col-id="${col.id}" style="font-size: 10px; padding: 4px 10px; color: var(--accent-red); border-color: rgba(220,38,38,0.35); background: rgba(220,38,38,0.06); display: flex; align-items: center; justify-content: center;" title="${t('sidebar.deleteColTitle')}">
+          <button type="button" id="btn-col-clear-points" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-clear-points" data-col-id="${col.id}" ${isLocked ? 'disabled' : ''} style="font-size: 10px; padding: 4px 6px; color: var(--text-secondary); border-color: rgba(148,163,184,0.35); background: rgba(148,163,184,0.08); display: flex; align-items: center; justify-content: center; ${isLocked ? 'opacity: 0.45; cursor: not-allowed;' : ''}" title="${isLocked ? t('sidebar.lockedDisabledTitle') : t('sidebar.clearPointsTitle')}">
+            ${t('sidebar.clearPoints')}
+          </button>
+          <button type="button" id="btn-col-delete" class="ui-btn ui-btn--quiet ui-btn--xs sidebar-btn-delete-col" data-col-id="${col.id}" ${isLocked ? 'disabled' : ''} style="font-size: 10px; padding: 4px 8px; color: var(--accent-red); border-color: rgba(220,38,38,0.35); background: rgba(220,38,38,0.06); display: flex; align-items: center; justify-content: center; ${isLocked ? 'opacity: 0.45; cursor: not-allowed;' : ''}" title="${isLocked ? t('sidebar.lockedDisabledTitle') : t('sidebar.deleteColTitle')}">
             ${t('sidebar.deleteCol')}
           </button>
         </div>
@@ -432,6 +438,13 @@ export class Sidebar {
             <input type="text" class="taxa-name-inline-input" data-col-id="${col.id}" data-action="inline-rename" value="${col.name}" title="${t('sidebar.renameTitle')}" />
           </div>
           <div style="display: flex; align-items: center; gap: 4px;">
+            <button type="button" class="icon-btn toggle-lock ${isLocked ? 'locked' : 'unlocked'}" data-action="toggle-lock" style="${isLocked ? 'color: var(--status-warning);' : 'opacity: 0.55;'}" title="${isLocked ? t('sidebar.unlockColTitle') : t('sidebar.lockColTitle')}">
+              ${
+                isLocked
+                  ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
+                  : `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`
+              }
+            </button>
             <button class="icon-btn toggle-visibility ${col.visible ? 'visible' : 'hidden'}" data-action="toggle-visible" title="${t('sidebar.toggleVisibleTitle')}">
               ${
                 col.visible
@@ -650,6 +663,13 @@ export class Sidebar {
         return;
       }
 
+      // 清空本列点按钮（转纯手动描点）
+      if (target.closest('.sidebar-btn-clear-points, #btn-col-clear-points')) {
+        e.stopPropagation();
+        this.callbacks.onClearColumnPoints?.(taxaId);
+        return;
+      }
+
       // 删除列按钮（3秒二次确认上膛机制）
       const delBtn = target.closest('.sidebar-btn-delete-col, #btn-col-delete') as HTMLButtonElement | null;
       if (delBtn) {
@@ -680,6 +700,13 @@ export class Sidebar {
       // 复选框点击时阻止向上冒泡触发卡片单选（change 事件处理多选）
       if (target.closest('.taxa-select-checkbox')) {
         e.stopPropagation();
+        return;
+      }
+
+      // 切换锁定按钮
+      if (target.closest('[data-action="toggle-lock"]')) {
+        e.stopPropagation();
+        this.callbacks.onToggleLock?.(taxaId);
         return;
       }
 
