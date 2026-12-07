@@ -252,6 +252,9 @@ async function bootstrap() {
     reportBackendFailure,
   });
 
+  let columnBoundsCommitQueue: Promise<void> = Promise.resolve();
+  let columnBoundsCommitVersion = 0;
+
   const commitSampleHorizons = async (
     undoLabel: string,
     errorTitle: string,
@@ -409,7 +412,11 @@ async function bootstrap() {
       const colId = col?.id ?? '';
       const hadDigitizedData =
         (col?.curvePoints?.length ?? 0) > 0 || (col?.controlPoints?.length ?? 0) > 0;
-      const applyBounds = async (bounds: { startX: number; endX: number }): Promise<void> => {
+      const myVersion = ++columnBoundsCommitVersion;
+      const applyBounds = async (
+        bounds: { startX: number; endX: number },
+        syncVersion?: number
+      ): Promise<void> => {
         await rpcClient.updateColumn(colIndex, {
           startX: bounds.startX,
           endX: bounds.endX,
@@ -417,22 +424,26 @@ async function bootstrap() {
         if (hadDigitizedData) {
           await rpcClient.call('core.digitize', { col_index: colIndex });
         }
-        const fresh = await rpcClient.getDiagramData();
-        canvasComponent.loadNewDiagram(fresh);
-        sidebar?.updateData(canvasComponent.data);
-        inspector?.updateData(canvasComponent.data);
-        updateFooter();
-        scheduleAutosave();
+        // 双列共享边界连续提交时，只在队列最后一条落库后刷新全图，
+        // 避免前一条的旧快照把后一条刚拖好的邻列位置覆盖回去。
+        if (syncVersion === undefined || syncVersion === columnBoundsCommitVersion) {
+          const fresh = await rpcClient.getDiagramData();
+          canvasComponent.loadNewDiagram(fresh);
+          sidebar?.updateData(canvasComponent.data);
+          inspector?.updateData(canvasComponent.data);
+          updateFooter();
+          scheduleAutosave();
+        }
       };
-      void (async () => {
+      const task = columnBoundsCommitQueue.then(async () => {
         try {
-          await applyBounds(nextBounds);
+          await applyBounds(nextBounds, myVersion);
           undoStack.push(
             makeValueUndo(
               `调整列边界 ${col?.name ?? colIndex}`,
               { ...prevBounds },
               { ...nextBounds },
-              applyBounds,
+              (b) => applyBounds(b),
               async () => {
                 const fresh = await rpcClient.getDiagramData();
                 const target = fresh.columns.find((c, idx) =>
@@ -459,7 +470,8 @@ async function bootstrap() {
           }
           notifyError(`调整列边界失败：${err instanceof Error ? err.message : String(err)}`);
         }
-      })();
+      });
+      columnBoundsCommitQueue = task.catch(() => undefined);
     },
     onSampleAdd: (rowPx) => {
       const targetRow = Math.round(rowPx);
@@ -1175,6 +1187,10 @@ async function bootstrap() {
         reportBackendFailure,
         updateFooter: () => updateFooter(),
         scheduleAutosave: () => scheduleAutosave(),
+        flushPendingColumnBounds: async () => {
+          canvasComponent.flushPendingColumnNudge();
+          await columnBoundsCommitQueue;
+        },
         applyDepthCalibration,
         startYCalibration,
         setInspectorCollapsed,

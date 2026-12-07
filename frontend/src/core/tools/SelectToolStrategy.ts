@@ -234,23 +234,28 @@ export class SelectToolStrategy implements ToolStrategy {
         const targetCol = ctx.data.columns[colIndex];
         const newX = Math.round(worldPt.x);
 
+        const MIN_COL_WIDTH = 4;
         if (type === 'start') {
-          targetCol.startX = newX;
+          const minX = colIndex > 0 ? ctx.data.columns[colIndex - 1].startX + MIN_COL_WIDTH : 0;
+          const maxX = targetCol.endX - MIN_COL_WIDTH;
+          const clampedX = Math.max(minX, Math.min(maxX, newX));
+          targetCol.startX = clampedX;
           if (targetCol.scaleCalib) {
-            targetCol.scaleCalib.originX = newX;
+            targetCol.scaleCalib.originX = clampedX;
           }
           if (colIndex > 0) {
-            ctx.data.columns[colIndex - 1].endX = newX;
+            ctx.data.columns[colIndex - 1].endX = clampedX;
           }
         } else {
-          targetCol.endX = newX;
-          if (colIndex < ctx.data.columns.length - 1) {
-            const nextCol = ctx.data.columns[colIndex + 1];
-            if (nextCol) {
-              nextCol.startX = newX;
-              if (nextCol.scaleCalib) {
-                nextCol.scaleCalib.originX = newX;
-              }
+          const minX = targetCol.startX + MIN_COL_WIDTH;
+          const nextCol = colIndex < ctx.data.columns.length - 1 ? ctx.data.columns[colIndex + 1] : undefined;
+          const maxX = nextCol ? nextCol.endX - MIN_COL_WIDTH : ctx.data.imageWidth;
+          const clampedX = Math.max(minX, Math.min(maxX, newX));
+          targetCol.endX = clampedX;
+          if (nextCol) {
+            nextCol.startX = clampedX;
+            if (nextCol.scaleCalib) {
+              nextCol.scaleCalib.originX = clampedX;
             }
           }
         }

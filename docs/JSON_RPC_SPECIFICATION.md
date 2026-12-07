@@ -177,6 +177,7 @@
   - `return_overlay` (boolean, 可选, 默认 `false`): 为 `true` 时在返回体附带高对比度青色前景叠层 `overlay_png`。
   - `preview_only` (boolean, 可选, 默认 `false`): 为 `true` 时仅生成预览 `overlay_png` 与 `threshold`，不改写会话全局 `foreground_mask` / `threshold` 等持久化状态。
   - `target_colors` (string[] | string, 可选): 颜色引导提取的目标十六进制颜色列表（如 `["#2F9E2F"]`），非空时走 `guided` 分割只保留目标颜色附近的前景像素。
+  - `texture_mode` (string, 可选, 默认 `"none"`): 形态学纹理处理模式，支持 `"none"`（关闭）、`"remove"`（去纹理：3×3 开运算抹掉点阵/短划/细斜线，保留实心块）、`"fill"`（填纹理：5×5 闭运算 + 按列孔洞填充，将点阵/短划/斜线桥接成实心区）。
 - **返回 (result)**：
   ```json
   {

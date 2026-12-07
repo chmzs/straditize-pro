@@ -606,6 +606,69 @@ def normalize_exaggeration_merge_mode(merge_mode: str | None) -> str:
         raise ValueError(f"Unknown exaggeration merge mode: {merge_mode}")
 
 
+TEXTURE_MODES: tuple[str, ...] = ("none", "remove", "fill")
+
+
+def normalize_texture_mode(texture_mode: str | None) -> str:
+    """Normalize group-level texture morphology mode ('none' | 'remove' | 'fill')."""
+    if texture_mode is None or str(texture_mode).strip() == "":
+        return "none"
+    norm = str(texture_mode).strip().lower()
+    if norm not in TEXTURE_MODES:
+        raise ValueError(
+            f"Unknown texture_mode: {texture_mode!r}; expected one of {TEXTURE_MODES}"
+        )
+    return norm
+
+
+def apply_texture_morphology(
+    mask: np.ndarray,
+    texture_mode: str | None,
+    column_edges: list[int] | None = None,
+) -> np.ndarray:
+    """Apply morphological texture filtering to a boolean foreground mask.
+
+    - ``remove``: 3x3 binary opening to erase 1-2px stipples/dashes/fine hatching
+      while preserving solid primary curves.
+    - ``fill``: 5x5 binary closing + hole filling (per column band when
+      ``column_edges`` is provided) to turn stippled/hatched fills into solid masks.
+    """
+    mode = normalize_texture_mode(texture_mode)
+    if mode == "none" or mask.size == 0 or not np.any(mask):
+        return mask
+    from scipy.ndimage import binary_closing, binary_fill_holes, binary_opening
+
+    if mode == "remove":
+        return np.asarray(
+            binary_opening(mask, structure=np.ones((3, 3), dtype=bool)),
+            dtype=bool,
+        )
+
+    if mode == "fill":
+        struct = np.ones((5, 5), dtype=bool)
+        if column_edges and len(column_edges) >= 2:
+            out = np.zeros_like(mask, dtype=bool)
+            w = mask.shape[1]
+            edges = sorted(int(np.clip(e, 0, w)) for e in column_edges)
+            for x0, x1 in zip(edges[:-1], edges[1:]):
+                if x1 <= x0:
+                    continue
+                band = mask[:, x0:x1]
+                if not np.any(band):
+                    continue
+                closed = binary_closing(band, structure=struct)
+                out[:, x0:x1] = remove_objects_smaller_than(
+                    np.asarray(binary_fill_holes(closed), dtype=bool), 20
+                )
+            return out
+        closed = binary_closing(mask, structure=struct)
+        return remove_objects_smaller_than(
+            np.asarray(binary_fill_holes(closed), dtype=bool), 20
+        )
+
+    return mask
+
+
 def normalize_target_colors(target_colors: Any) -> list[str]:
     """Parse and normalize a collection of hex color strings into #RRGGBB format."""
     normalized = []

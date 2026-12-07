@@ -402,6 +402,24 @@ export function render(data: DiagramData): string {
               <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-color-pick" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="在画布上点击采样目标颜色">吸管取色</button>
               <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-group-color-clear" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="清除目标色限制，恢复全色提取">全色</button>
             </div>
+
+            <span style="font-size: var(--font-size-xs); color: var(--text-muted);" title="点阵/短划/斜线纹理形态学处理：去纹理(抹掉点阵留实心)、填纹理(把点阵/斜线连成实心)">纹理</span>
+            <div style="display: flex; align-items: center; gap: 3px; flex-wrap: wrap;">
+              ${(
+                [
+                  { id: 'none', label: '无', title: '关闭纹理处理（默认）' },
+                  { id: 'remove', label: '去纹理', title: '3×3 开运算抹掉圆点/短划/细斜线，保留实心主曲线' },
+                  { id: 'fill', label: '填纹理', title: '5×5 闭运算 + 孔洞填充，将点阵/短划/斜线桥接成实心区域' },
+                ] as const
+              )
+                .map((opt) => {
+                  const activeTex = currentGroup?.texture_mode || 'none';
+                  return `<button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-texture-btn ${
+                    activeTex === opt.id ? 'active-mode' : ''
+                  }" data-texture="${opt.id}" style="padding: 1px 6px; font-size: var(--font-size-xs);" title="${opt.title}">${opt.label}</button>`;
+                })
+                .join('')}
+            </div>
           </div>
 
           <!-- 组内属种与批量划组管理 -->
@@ -988,6 +1006,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
           ctx.onPreviewGroupForeground?.({
             threshold: grp?.threshold ?? null,
             target_colors: colors,
+            texture_mode: grp?.texture_mode ?? null,
           });
         }
       });
@@ -1003,6 +1022,25 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     });
     root.querySelector('#btn-group-color-clear')?.addEventListener('click', () => {
       applyGroupColor(null);
+    });
+
+    root.querySelectorAll('.grp-texture-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = (btn as HTMLElement).dataset.texture as 'none' | 'remove' | 'fill' | undefined;
+        if (!mode) return;
+        const roi = activeRoi();
+        const gid = effectiveGroupId();
+        const grp = roi?.x_groups?.find((g) => g.id === gid);
+        void patchGroup({ texture_mode: mode === 'none' ? null : mode }).then((ok) => {
+          if (ok) {
+            ctx.onPreviewGroupForeground?.({
+              threshold: grp?.threshold ?? null,
+              target_colors: grp?.target_colors ?? null,
+              texture_mode: mode,
+            });
+          }
+        });
+      });
     });
     if (exagInput) {
       exagInput.addEventListener('keydown', (ev) => {

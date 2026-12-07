@@ -528,15 +528,35 @@ class DigitizeSessionMixin:
         # 没有这一步，重分列/重识别会把手工点整体覆盖掉（2026-11-10 用户缺陷：
         # 重跑检测分列后 type 33→34、Chenopodiaceae 40→42，人工补的点全部消失）。
         manual = self._manual_store().get(col_index, {})
+        manual_rows_set = {int(k) for k in manual}
         deleted_rows = self._deleted_store().get(col_index, set())
+        prev_ctrls = (getattr(self, "control_points", None) or {}).get(col_index) or {}
+        protected_manual_spans: list[tuple[int, int]] = []
+        if len(manual_rows_set) >= 2 and prev_ctrls:
+            prev_sorted = sorted(int(r) for r in prev_ctrls)
+            for r_a, r_b in zip(prev_sorted[:-1], prev_sorted[1:]):
+                if r_a in manual_rows_set and r_b in manual_rows_set:
+                    protected_manual_spans.append((r_a, r_b))
+
         suppressed_rows: list[int] = []
         suppressed_orig: dict[int, float] = {}
-        if deleted_rows:
+        if deleted_rows or manual_rows_set:
             for r_val in list(control_points):
                 r_int = int(r_val)
-                if r_int in manual:
+                if r_int in manual_rows_set:
                     continue
-                if any(abs(r_int - d_r) <= 2 for d_r in deleted_rows):
+                hit_deleted = bool(
+                    deleted_rows and any(abs(r_int - d_r) <= 2 for d_r in deleted_rows)
+                )
+                hit_manual_near = bool(
+                    manual_rows_set
+                    and any(abs(r_int - m_r) <= 2 for m_r in manual_rows_set)
+                )
+                hit_manual_span = bool(
+                    protected_manual_spans
+                    and any(a < r_int < b for a, b in protected_manual_spans)
+                )
+                if hit_deleted or hit_manual_near or hit_manual_span:
                     suppressed_rows.append(r_int)
                     suppressed_orig[r_int] = float(control_points.pop(r_val))
             if suppressed_rows:
@@ -609,9 +629,16 @@ class DigitizeSessionMixin:
                     trigger_rows = sorted(
                         {int(k) for k in manual} | set(suppressed_rows)
                     )
-                    for start_w, end_w in _merge_row_windows(
+                    windows = _merge_row_windows(
                         trigger_rows, patch_low, patch_high
-                    ):
+                    )
+                    for span_a, span_b in protected_manual_spans:
+                        windows.append(
+                            (max(patch_low, span_a), min(patch_high, span_b))
+                        )
+                    for start_w, end_w in windows:
+                        if end_w < start_w:
+                            continue
                         rows_w = np.arange(start_w, end_w + 1)
                         xs_w = np.interp(rows_w, c_rows_arr, c_xs_arr)
                         for r_w, x_w in zip(rows_w, xs_w):
@@ -1148,6 +1175,7 @@ class DigitizeSessionMixin:
         max_sym_h = max(20, int(0.25 * h))
         full_line_w = max(10, w - 2)
 
+        valid_props = []
         for prop in regionprops(labeled):
             if prop.area < 4:
                 continue
@@ -1159,10 +1187,58 @@ class DigitizeSessionMixin:
                 continue
             if bw >= full_line_w and bh <= 3:
                 continue
-            cy = y0 + int(round(float(prop.centroid[0])))
-            cx = float(c_start) + float(prop.centroid[1])
-            if cy not in symbol_map or cx > symbol_map[cy]:
-                symbol_map[cy] = cx
+            valid_props.append(prop)
+
+        med_bh = (
+            float(np.median([p.bbox[2] - p.bbox[0] for p in valid_props]))
+            if valid_props
+            else 0.0
+        )
+
+        try:
+            from scipy.signal import find_peaks
+        except ImportError:
+            find_peaks = None
+
+        for prop in valid_props:
+            minr, minc, maxr, maxc = prop.bbox
+            bh = maxr - minr
+            bw = maxc - minc
+            ref_h = min(med_bh, max(3.0, float(bw))) if med_bh >= 3.0 else float(bw)
+            split_done = False
+
+            # 垂直粘连符号拆分：当连通域高度显著超过单符号参考高度/宽度时，按逐行投影局部波峰拆分
+            if find_peaks is not None and ref_h >= 3.0 and bh >= max(7, int(round(ref_h * 1.65))):
+                comp_mask = labeled[minr:maxr, minc:maxc] == prop.label
+                row_counts = comp_mask.sum(axis=1).astype(float)
+                if len(row_counts) >= 5:
+                    smooth = np.convolve(row_counts, np.array([0.25, 0.5, 0.25]), mode="same")
+                else:
+                    smooth = row_counts
+                min_dist = max(3, int(round(ref_h * 0.65)))
+                prom = max(0.4, 0.12 * float(smooth.max()))
+                peaks, _ = find_peaks(smooth, distance=min_dist, prominence=prom)
+                if len(peaks) >= 2:
+                    split_done = True
+                    bounds = [0]
+                    for idx in range(len(peaks) - 1):
+                        bounds.append(int((int(peaks[idx]) + int(peaks[idx + 1])) // 2) + 1)
+                    bounds.append(bh)
+                    for b0, b1 in zip(bounds[:-1], bounds[1:]):
+                        sub = comp_mask[b0:b1, :]
+                        ys, xs = np.nonzero(sub)
+                        if len(ys) == 0:
+                            continue
+                        cy = y0 + minr + b0 + int(round(float(np.mean(ys))))
+                        cx = float(c_start + minc) + float(np.mean(xs))
+                        if cy not in symbol_map or cx > symbol_map[cy]:
+                            symbol_map[cy] = cx
+
+            if not split_done:
+                cy = y0 + int(round(float(prop.centroid[0])))
+                cx = float(c_start) + float(prop.centroid[1])
+                if cy not in symbol_map or cx > symbol_map[cy]:
+                    symbol_map[cy] = cx
 
         return [
             {

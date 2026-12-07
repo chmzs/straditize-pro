@@ -86,6 +86,7 @@ export interface InspectorBridgeCallbacks {
   reportBackendFailure: (action: string, error: unknown) => void;
   updateFooter: () => void;
   scheduleAutosave: () => void;
+  flushPendingColumnBounds?: () => Promise<void>;
   applyDepthCalibration: (marks: Point2D[], values: number[], unit: string, primaryAxis?: string) => Promise<void>;
   startYCalibration: () => void;
   setInspectorCollapsed?: (collapsed: boolean) => void;
@@ -778,7 +779,11 @@ export function createInspectorCallbacks(
       callbacks.setHudNotice('请在画布上点击要提取的目标颜色像素（Esc 取消）', 5000);
       canvasComponent.startColorPick(onPicked);
     },
-    onPreviewGroupForeground: (opts: { threshold?: number | null; target_colors?: string[] | null }) => {
+    onPreviewGroupForeground: (opts: {
+      threshold?: number | null;
+      target_colors?: string[] | null;
+      texture_mode?: 'none' | 'remove' | 'fill' | null;
+    }) => {
       if (!canvasComponent.viewport.showBinaryOverlay && canvasComponent.viewport.imageMode !== 'binary') {
         return;
       }
@@ -791,6 +796,7 @@ export function createInspectorCallbacks(
             return_overlay: boolean;
             preview_only: boolean;
             target_colors: string[] | null;
+            texture_mode: string | null;
           },
           { threshold?: number; overlay_png?: string }
         >('core.extractForeground', {
@@ -799,6 +805,7 @@ export function createInspectorCallbacks(
           return_overlay: true,
           preview_only: true,
           target_colors: opts.target_colors?.length ? opts.target_colors : null,
+          texture_mode: opts.texture_mode && opts.texture_mode !== 'none' ? opts.texture_mode : null,
         })
         .then((res) => {
           if (res?.overlay_png) {
@@ -875,6 +882,7 @@ export function createInspectorCallbacks(
       }
     },
     onConfirmSplitColumns: async () => {
+      await callbacks.flushPendingColumnBounds?.();
       if ((canvasComponent.data.columns ?? []).length === 0) {
         callbacks.reportBackendFailure('确认分列', new Error('当前没有任何属种列，请先点击「开始分列」或按 C 添加列。'));
         return;

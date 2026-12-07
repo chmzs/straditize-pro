@@ -548,6 +548,8 @@ class RoiMixin:
             "threshold",
             # 组级颜色引导提取（#RRGGBB 列表）；None = 全色提取。
             "target_colors",
+            # 组级纹理形态学处理（'none' | 'remove' | 'fill'）；None/'none' = 关闭。
+            "texture_mode",
         )
         default_gid = roi.get("default_group_id")
         is_single_or_primary = len(getattr(self, "rois", [])) <= 1 or roi_id == getattr(
@@ -635,6 +637,19 @@ class RoiMixin:
                     target.pop("target_colors", None)
                     continue
                 value = norm_colors
+            if field == "texture_mode":
+                from ..image import normalize_texture_mode
+
+                try:
+                    norm_tex = normalize_texture_mode(
+                        None if value is None else str(value)
+                    )
+                except ValueError as exc:
+                    raise JsonRpcError(INVALID_PARAMS, str(exc)) from exc
+                if norm_tex == "none":
+                    target.pop("texture_mode", None)
+                    continue
+                value = norm_tex
             if field == "unit":
                 # 单位是下游判量纲的唯一依据（列载荷 / LiPD / 随包 R 脚本），
                 # 空串必须在写入端拒掉，不能让三个出口各自猜。

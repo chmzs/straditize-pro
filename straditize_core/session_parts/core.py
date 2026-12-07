@@ -985,6 +985,7 @@ class CoreMixin:
         return_overlay: bool = False,
         preview_only: bool = False,
         target_colors: list[str] | None = None,
+        texture_mode: str | None = None,
     ) -> dict[str, Any]:
         """Segments the foreground (curves/bars) from diagram background.
 
@@ -1025,6 +1026,7 @@ class CoreMixin:
             ext_mode,
             column_edges,
             target_colors=norm_colors or None,
+            texture_mode=texture_mode,
         )
 
         shadow_mask_for_overlay = getattr(self, "shadow_mask", None)
@@ -1124,6 +1126,7 @@ class CoreMixin:
         ext_mode: str,
         column_edges: list[int] | None,
         target_colors: list[str] | None = None,
+        texture_mode: str | None = None,
     ) -> np.ndarray:
         """把阈值变成掩膜。阈值只决定哪些黑白像素算墨，彩色像素由 extraction_mode 判定。
 
@@ -1150,6 +1153,12 @@ class CoreMixin:
             target_colors=target_colors,
             column_edges=column_edges,
         )
+        if texture_mode and texture_mode != "none":
+            from ..image import apply_texture_morphology
+
+            mask = apply_texture_morphology(
+                mask, texture_mode, column_edges=column_edges
+            )
         return mask
 
     def _apply_two_layer_split(
@@ -1893,8 +1902,9 @@ class CoreMixin:
         group = _resolve_column_group(self, col)
         group_thresh = group.get("threshold") if isinstance(group, dict) else None
         group_colors = group.get("target_colors") if isinstance(group, dict) else None
+        group_texture = group.get("texture_mode") if isinstance(group, dict) else None
         if (
-            group_thresh is None and not group_colors
+            group_thresh is None and not group_colors and not group_texture
         ) or getattr(self, "image", None) is None:
             return base_mask
 
@@ -1918,6 +1928,7 @@ class CoreMixin:
             ext_mode,
             edges,
             target_colors=group_colors or None,
+            texture_mode=group_texture,
         )
         if getattr(self, "grid_line_mask", None) is not None:
             custom_mask = custom_mask & ~self.grid_line_mask
@@ -2320,7 +2331,7 @@ class CoreMixin:
         for c_idx in range(len(self.columns)):
             col = self.columns[c_idx] if c_idx < len(self.columns) else {}
             col_plot_type = self._resolve_col_plot_type(col)
-            if col_plot_type == "bar":
+            if col_plot_type in ("bar", "symbol"):
                 is_bar_diagram = True
             if c_idx not in self.column_points:
                 from .digitize import READER_TYPES

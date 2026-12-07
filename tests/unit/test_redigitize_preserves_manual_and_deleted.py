@@ -89,3 +89,38 @@ def test_redigitize_uses_manual_edit_and_avoids_deleted_point() -> None:
     ctrl_reset = session.control_points[0]
     assert any(abs(r - bot_row) <= 2 for r in ctrl_reset)
     assert ctrl_reset[top_row] != 45.0
+
+
+def test_redigitize_skips_auto_points_between_adjacent_manual_points() -> None:
+    session = _make_area_session()
+    res0 = session.digitize(0)
+    peak_bot = min(res0["control_points"], key=lambda p: abs(p["y"] - 29))
+    bot_row = int(round(peak_bot["y"]))
+
+    # 保留 [6, 16] 区间外的原有自动点，仅将 [6, 16] 替换为相邻两个手工点 (6, 16)
+    edited = [
+        {"row": int(round(p["y"])), "x": float(p["x"]), "manual": False}
+        for p in res0["control_points"]
+        if int(round(p["y"])) < 6 or int(round(p["y"])) > 16
+    ]
+    edited.extend(
+        [
+            {"row": 6, "x": 30.0, "manual": True},
+            {"row": 16, "x": 30.0, "manual": True},
+        ]
+    )
+    edited.sort(key=lambda item: item["row"])
+    session.set_control_points(0, edited)
+
+    res = session.digitize(0)
+    ctrl_rows = sorted(session.control_points[0].keys())
+    # 1. 相邻手工点 (6, 16) 之间不得再被算法插入任何自动黄点
+    assert [r for r in ctrl_rows if 6 < r < 16] == []
+    # 2. 手工点 ±2px 内也不得出现近邻重复自动点
+    assert all(abs(r - 6) > 2 for r in ctrl_rows if r != 6)
+    assert all(abs(r - 16) > 2 for r in ctrl_rows if r != 16)
+    # 3. 未被手工区间覆盖的下方峰 (bot_row 附近) 仍正常保留
+    assert any(abs(r - bot_row) <= 2 for r in ctrl_rows)
+    # 4. 区间 [6..16] 逐行曲线保持干净直连（x=30.0）
+    curve_by_row = {int(p["row"]): float(p["x"]) for p in res["points"]}
+    assert curve_by_row[11] == 30.0

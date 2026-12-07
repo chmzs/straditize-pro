@@ -1867,20 +1867,30 @@ private pointer: PointerState = {
 
         if (this.nudgeTimer) clearTimeout(this.nudgeTimer);
         this.nudgeTimer = window.setTimeout(() => {
-          const prevBounds = this.pendingColumnNudgeBounds.get(col.id);
-          this.pendingColumnNudgeBounds.delete(col.id);
-          if (
-            prevBounds &&
-            (prevBounds.startX !== col.startX || prevBounds.endX !== col.endX)
-          ) {
-            this.callbacks.onColumnBoundsCommit?.(
-              col.col_index ?? colIdx,
-              prevBounds,
-              { startX: col.startX, endX: col.endX }
-            );
-          }
-          this.nudgeTimer = null;
+          this.flushPendingColumnNudge();
         }, 500);
+      }
+    }
+  }
+
+  /** 立刻把防抖窗口内挂起的列边界微调提交给后端（供「确认分列」前 flush，防止旧快照覆盖）。 */
+  public flushPendingColumnNudge(): void {
+    if (this.nudgeTimer) {
+      clearTimeout(this.nudgeTimer);
+      this.nudgeTimer = null;
+    }
+    if (this.pendingColumnNudgeBounds.size === 0) return;
+    const entries = Array.from(this.pendingColumnNudgeBounds.entries());
+    this.pendingColumnNudgeBounds.clear();
+    for (const [colId, prevBounds] of entries) {
+      const colIdx = this.data.columns.findIndex((c) => c.id === colId);
+      const col = colIdx >= 0 ? this.data.columns[colIdx] : undefined;
+      if (col && (prevBounds.startX !== col.startX || prevBounds.endX !== col.endX)) {
+        this.callbacks.onColumnBoundsCommit?.(
+          col.col_index ?? colIdx,
+          prevBounds,
+          { startX: col.startX, endX: col.endX }
+        );
       }
     }
   }

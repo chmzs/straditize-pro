@@ -115,12 +115,18 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
     reportBackendFailure: p.reportBackendFailure,
   });
 
-  const resolveActiveGroupTargetColors = (): string[] | null => {
+  const resolveActiveGroupExtractOpts = (): {
+    target_colors: string[] | null;
+    texture_mode: string | null;
+  } => {
     const data = p.canvasComponent.data;
     const activeCol = data.columns?.find((c) => c.id === data.activeTaxaId) || data.columns?.[0];
     const activeRoi = data.rois?.find((r) => r.id === (activeCol?.roi_id || data.active_roi_id)) || data.rois?.[0];
     const activeGroup = activeRoi?.x_groups?.find((g) => g.id === (activeCol?.x_group_id || activeRoi?.default_group_id));
-    return activeGroup?.target_colors?.length ? activeGroup.target_colors : null;
+    return {
+      target_colors: activeGroup?.target_colors?.length ? activeGroup.target_colors : null,
+      texture_mode: activeGroup?.texture_mode && activeGroup.texture_mode !== 'none' ? activeGroup.texture_mode : null,
+    };
   };
 
   return {
@@ -381,13 +387,23 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
       const active = p.canvasComponent.viewport.toggleBinaryOverlay();
       p.canvasComponent.requestRender();
       p.getToolbar()?.updateFilterState(p.canvasComponent.viewport.imageMode, active);
-      const targetColors = resolveActiveGroupTargetColors();
+      const { target_colors: targetColors, texture_mode: textureMode } = resolveActiveGroupExtractOpts();
       if (active) {
         void p.rpcClient
           .call<
-            { return_overlay: boolean; preview_only: boolean; target_colors: string[] | null },
+            {
+              return_overlay: boolean;
+              preview_only: boolean;
+              target_colors: string[] | null;
+              texture_mode: string | null;
+            },
             { threshold?: number; overlay_png?: string }
-          >('core.extractForeground', { return_overlay: true, preview_only: true, target_colors: targetColors })
+          >('core.extractForeground', {
+            return_overlay: true,
+            preview_only: true,
+            target_colors: targetColors,
+            texture_mode: textureMode,
+          })
           .then((res) => {
             if (res?.overlay_png) {
               p.canvasComponent.setLineOverlay(res.overlay_png);
@@ -405,7 +421,7 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
       );
     },
     onChangeBinaryThreshold: (threshold: number | null) => {
-      const targetColors = resolveActiveGroupTargetColors();
+      const { target_colors: targetColors, texture_mode: textureMode } = resolveActiveGroupExtractOpts();
       void p.rpcClient
         .call<
           {
@@ -414,6 +430,7 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
             return_overlay: boolean;
             preview_only: boolean;
             target_colors: string[] | null;
+            texture_mode: string | null;
           },
           { threshold?: number; overlay_png?: string }
         >('core.extractForeground', {
@@ -422,6 +439,7 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
           return_overlay: true,
           preview_only: true,
           target_colors: targetColors,
+          texture_mode: textureMode,
         })
         .then((res) => {
           if (res?.overlay_png) {

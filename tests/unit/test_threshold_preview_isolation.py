@@ -187,3 +187,61 @@ def test_consensus_remembers_deleted_auto_horizons_until_cleared() -> None:
     assert len(session._deleted_sample_rows_store()) == 0
     res3 = session.samples_extract_consensus(tolerance_px=2.5, min_taxa_support=2)
     assert [s["row_px"] for s in res3["samples"]] == [10, 20, 30]
+
+
+def test_group_texture_mode_remove_and_fill_stipples_and_dashes() -> None:
+    arr = np.full((40, 50, 3), 255, dtype=np.uint8)
+    # 实心黑块 [5:35, 3:13]
+    arr[5:35, 3:13] = [15, 15, 15]
+    # 右侧点阵 + dash 短划 [8:32, 17:35]，间距 3px
+    for y in range(8, 32, 3):
+        for x in range(17, 35, 4):
+            arr[y, x : x + 2] = [20, 20, 20]
+
+    session = StraditizeSession()
+    session.image = Image.fromarray(arr).convert("RGB")
+    session.width = 50
+    session.height = 40
+    session.rois = [
+        {
+            "id": "roi_1",
+            "name": "Main",
+            "xlim": [0, 50],
+            "ylim": [0, 40],
+            "default_group_id": "grp_1",
+            "x_groups": [{"id": "grp_1", "name": "默认组", "unit": "%"}],
+        }
+    ]
+    session.active_roi_id = "roi_1"
+    session.columns = [
+        {
+            "id": "col_1",
+            "name": "Taxa1",
+            "roi_id": "roi_1",
+            "x_group_id": "grp_1",
+            "startX": 0,
+            "endX": 50,
+        }
+    ]
+    session.extract_foreground(mode="otsu")
+
+    # 1. 去纹理 (remove)：保留实心块中心，抹掉点阵/短划
+    res_rm = session.roi_group_update("roi_1", "grp_1", {"texture_mode": "remove"})
+    assert res_rm["group"]["texture_mode"] == "remove"
+    mask_rm = session._extraction_mask_for_column(session.columns[0], roi_id="roi_1")
+    assert mask_rm is not None
+    assert bool(mask_rm[20, 8]) is True  # 实心保留
+    assert int(mask_rm[8:32, 17:35].sum()) == 0  # 点阵/短划彻底清除
+
+    # 2. 填纹理 (fill)：把点阵/短划缝隙桥接填成实心，同时右外侧白纸不被污染
+    res_fill = session.roi_group_update("roi_1", "grp_1", {"texture_mode": "fill"})
+    assert res_fill["group"]["texture_mode"] == "fill"
+    mask_fill = session._extraction_mask_for_column(session.columns[0], roi_id="roi_1")
+    assert mask_fill is not None
+    assert bool(mask_fill[20, 8]) is True
+    assert bool(mask_fill[15, 23]) is True  # 原本白缝隙已被填实
+    assert bool(mask_fill[20, 45]) is False  # 柱外白纸保持空白
+
+    # 3. 设回 none 清除覆写
+    res_none = session.roi_group_update("roi_1", "grp_1", {"texture_mode": "none"})
+    assert "texture_mode" not in res_none["group"]
