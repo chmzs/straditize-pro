@@ -5,10 +5,16 @@ export class OcrReviewTable {
   private container: HTMLElement;
   private diagramData: DiagramData;
   private ocrResult: OcrRecognitionResult | null = null;
+  private onHoverColumn?: (colId: string | null) => void;
 
-  constructor(container: HTMLElement, diagramData: DiagramData) {
+  constructor(
+    container: HTMLElement,
+    diagramData: DiagramData,
+    onHoverColumn?: (colId: string | null) => void
+  ) {
     this.container = container;
     this.diagramData = diagramData;
+    this.onHoverColumn = onHoverColumn;
   }
 
   public setDiagramData(data: DiagramData): void {
@@ -87,6 +93,8 @@ export class OcrReviewTable {
 
       const tr = document.createElement('tr');
       tr.id = `table-row-col-${colId}`;
+      tr.addEventListener('mouseenter', () => this.onHoverColumn?.(colId));
+      tr.addEventListener('mouseleave', () => this.onHoverColumn?.(null));
 
       const rawText = matchedLabel ? matchedLabel.ocr_text : '--';
       const suggName = matchedLabel ? (matchedLabel.user_override_name || matchedLabel.suggested_name) : col.name;

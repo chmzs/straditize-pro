@@ -82,6 +82,10 @@ export class OcrReviewModal {
                 </span>
                 <button class="ui-btn ui-btn--quiet ui-btn--sm" id="btn-ocr-reset-crop">重置选框</button>
                 <button class="ui-btn ui-btn--quiet ui-btn--sm" id="btn-ocr-fit-crop">自适应视口</button>
+                <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 11px; color: var(--text-secondary);" title="在框选画布叠加 Col 1..N 列序号（绿=自动、橙=待确认、红=未识别）">
+                  <input type="checkbox" id="chk-ocr-col-markers" checked style="margin: 0; cursor: pointer;" />
+                  <span>列序号标记</span>
+                </label>
               </div>
               <div style="font-size: 10.5px; color: var(--text-muted);">
                 拖拽 8 点手柄精修边框 | 滚轮缩放 | <b>右键 / 中键拖拽（或空格+左键）平移</b> | 双击复位
@@ -204,9 +208,12 @@ export class OcrReviewModal {
       rotPreviewCanvas,
       { x0: initialCropX0, y0: initialCropY0, x1: initialCropX1, y1: initialCropY1 }
     );
+    this.syncCropperColumnMarkers(null);
     this.cropperCanvas.loadRawDiagramImage();
 
-    this.reviewTable = new OcrReviewTable(modal, this.diagramData);
+    this.reviewTable = new OcrReviewTable(modal, this.diagramData, (colId) => {
+      this.cropperCanvas?.setHighlightedColumn(colId);
+    });
     this.reviewTable.updateStats();
 
     this.dictModal = new TaxaDictionaryModal(this.rpcClient, async () => {
@@ -244,6 +251,11 @@ export class OcrReviewModal {
 
     modal.querySelector('#btn-ocr-fit-crop')?.addEventListener('click', () => {
       this.cropperCanvas?.fitCropToView();
+    });
+
+    const markersChk = modal.querySelector('#chk-ocr-col-markers') as HTMLInputElement | null;
+    markersChk?.addEventListener('change', () => {
+      this.cropperCanvas?.setShowColumnMarkers(Boolean(markersChk.checked));
     });
 
     modal.querySelector('#btn-ocr-taxa-dict')?.addEventListener('click', () => {
@@ -360,6 +372,7 @@ export class OcrReviewModal {
         });
 
         this.reviewTable.setOcrResult(ocrResult);
+        this.syncCropperColumnMarkers(ocrResult);
         this.renderMatchNotice(ocrResult);
       } else {
         throw new Error('未识别到有效标签数据');
@@ -381,6 +394,31 @@ export class OcrReviewModal {
    * 每次识别后都重写这个槽位：上一次识别留下的提示不能留到这一次（否则用户会把
    * 上一轮的问题当成这一轮的）。
    */
+  private syncCropperColumnMarkers(ocrResult: OcrRecognitionResult | null): void {
+    if (!this.cropperCanvas) return;
+    const cols = this.diagramData.columns || [];
+    const labels = ocrResult ? ocrResult.labels : [];
+    const markers = cols.map((col, cIdx) => {
+      const colId = col.id || `taxa_${cIdx}`;
+      const matched =
+        labels.find((l) => l.associated_column_id === colId || l.associated_column_index === cIdx) ||
+        labels.find((l) => l.anchor_x >= col.startX && l.anchor_x < col.endX);
+      const status: 'pending' | 'auto' | 'confirm' | 'unrecognized' = !ocrResult
+        ? 'pending'
+        : matched
+          ? (matched.status as 'auto' | 'confirm' | 'unrecognized')
+          : 'unrecognized';
+      return {
+        index: cIdx + 1,
+        colId,
+        startX: col.startX,
+        endX: col.endX,
+        status,
+      };
+    });
+    this.cropperCanvas.setColumnMarkers(markers);
+  }
+
   private renderMatchNotice(ocrResult: OcrRecognitionResult): void {
     const slot = this.modalEl?.querySelector('#ocr-match-notice-slot');
     if (!slot) return;

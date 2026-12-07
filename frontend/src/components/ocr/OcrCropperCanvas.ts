@@ -1,3 +1,11 @@
+export interface OcrColumnMarker {
+  index: number;
+  colId: string;
+  startX: number;
+  endX: number;
+  status: 'pending' | 'auto' | 'confirm' | 'unrecognized';
+}
+
 export interface OcrCropperCanvasCallbacks {
   onCropChange?: (bounds: { x0: number; y0: number; x1: number; y1: number }) => void;
   onAngleChange?: (angleDeg: number) => void;
@@ -32,6 +40,11 @@ export class OcrCropperCanvas {
   private cropX1: number = 1946;
   private cropY1: number = 515;
   private currentAngleDeg: number = 45.0;
+
+  // 列序号标记层（叠加在框选画布上，便于与下方审核表 Col 1..N 逐一核对）
+  private columnMarkers: OcrColumnMarker[] = [];
+  private showColumnMarkers: boolean = true;
+  private highlightedColId: string | null = null;
 
   // 上栏框选画布视口缩放与平移状态
   private cropScale: number = 0.5;
@@ -595,6 +608,114 @@ export class OcrCropperCanvas {
       ctx.lineWidth = lw;
       ctx.stroke();
     });
+
+    // 7. 绘制列序号标记层（与审核表 Col 1..N 一一对应，红=未识别 / 橙=待确认 / 绿=自动 / 灰=待识别）
+    if (this.showColumnMarkers && this.columnMarkers.length > 0) {
+      this.renderColumnMarkersOverlay(ctx, bx, by, bw, bh, isLight);
+    }
+
+    ctx.restore();
+  }
+
+  public setColumnMarkers(markers: OcrColumnMarker[]): void {
+    this.columnMarkers = markers;
+    this.renderCropCanvas();
+  }
+
+  public setShowColumnMarkers(show: boolean): void {
+    this.showColumnMarkers = show;
+    this.renderCropCanvas();
+  }
+
+  public setHighlightedColumn(colId: string | null): void {
+    if (this.highlightedColId === colId) return;
+    this.highlightedColId = colId;
+    this.renderCropCanvas();
+  }
+
+  private renderColumnMarkersOverlay(
+    ctx: CanvasRenderingContext2D,
+    _bx: number,
+    by: number,
+    _bw: number,
+    bh: number,
+    isLight: boolean
+  ): void {
+    const inv = 1 / Math.max(this.cropScale, 1e-4);
+    const pillH = 15 * inv;
+    const fontSize = Math.max(8, Math.round(10 * inv));
+    const baseY = by + bh + 6 * inv;
+    const staggerOffset = 16 * inv;
+    const minSpacing = 18 * inv;
+
+    ctx.save();
+    ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    let lastPillRight: number = -Infinity;
+    let lastStaggered: boolean = false;
+
+    for (const m of this.columnMarkers) {
+      const cx = (m.startX + m.endX) * 0.5;
+      const isHighlighted = this.highlightedColId === m.colId;
+
+      // 高亮列背景带
+      if (isHighlighted) {
+        ctx.fillStyle = isLight ? 'rgba(2, 132, 199, 0.16)' : 'rgba(56, 189, 248, 0.22)';
+        ctx.fillRect(m.startX, by, Math.max(1, m.endX - m.startX), bh);
+      }
+
+      // 细虚线从选框底部向上延伸，锚定斜向标签与对应列
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([3 * inv, 3 * inv]);
+      ctx.strokeStyle = isHighlighted
+        ? '#0284c7'
+        : m.status === 'unrecognized'
+          ? 'rgba(220, 38, 38, 0.55)'
+          : isLight
+            ? 'rgba(71, 85, 105, 0.32)'
+            : 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = (isHighlighted ? 1.8 : 1) * inv;
+      ctx.moveTo(m.startX, by);
+      ctx.lineTo(m.startX, by + bh + 4 * inv);
+      ctx.stroke();
+      ctx.restore();
+
+      const label = String(m.index);
+      const pillW = Math.max(16 * inv, (label.length * 7 + 8) * inv);
+      const needsStagger: boolean = cx - pillW * 0.5 < lastPillRight + 2 * inv && !lastStaggered;
+      const pillY = needsStagger ? baseY + staggerOffset : baseY;
+      lastStaggered = needsStagger;
+      lastPillRight = Math.max(lastPillRight, cx + pillW * 0.5, cx + minSpacing * 0.5);
+
+      const bgColor =
+        m.status === 'auto'
+          ? '#16a34a'
+          : m.status === 'confirm'
+            ? '#d97706'
+            : m.status === 'unrecognized'
+              ? '#dc2626'
+              : '#475569';
+
+      const px = cx - pillW * 0.5;
+      const py = pillY;
+      const radius = 3 * inv;
+
+      ctx.beginPath();
+      ctx.roundRect(px, py, pillW, pillH, radius);
+      ctx.fillStyle = bgColor;
+      ctx.fill();
+      if (isHighlighted) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2 * inv;
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, cx, py + pillH * 0.52);
+    }
 
     ctx.restore();
   }
