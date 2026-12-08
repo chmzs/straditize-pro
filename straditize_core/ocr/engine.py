@@ -350,21 +350,33 @@ def order_preserving_align(
             cs = col_starts[j - 1]
             ce = col_ends[j - 1]
             cw = col_widths[j - 1]
-            # 以列区间 [startX, endX] 距离而非列中点距离对齐：
-            # 45° 斜向标签锚点通常落在宽列左缘（startX 附近），落在列内即零外部误差；
-            # 若锚点落在列外超过紧容差则拒绝错配，保留该列默认名 colNN，杜绝“漏一列导致后面全错位”。
+            # 45° 斜向标签的底边锚点通常对齐列左缘 startX（受旋转框 3px 外扩影响，
+            # 常落在 startX 左侧 1~8px，即紧贴上一列右缘 endX）；水平标签则落在列内中偏左。
+            # 用连续代价函数取代硬截断：
+            # - 列内：靠左/中段代价极低，逼近右缘 endX 时平滑升至 0.55，
+            #   避免下一列左缘标签（ax = next.startX - 4px）抢占当前列右缘；
+            # - 列左外（ax < cs）：平滑允许至多 max_left（≤15px）的左缘外扩；
+            # - 列右外（ax > ce）：仅容忍极小噪声（≤4px），杜绝漏识列向右强拉邻列。
             if cs <= ax <= ce:
-                ref_x = cs + 0.35 * cw
-                match_cost = 0.05 * abs(ax - ref_x) / cw
+                u = (ax - cs) / cw
+                match_cost = 0.05 + 0.50 * (u * u)
                 c_match = dp[i - 1][j - 1] + match_cost
                 if c_match < best:
                     best = c_match
                     act = "match"
+            elif ax < cs:
+                d_left = cs - ax
+                max_left = min(15.0, max(10.0, 0.35 * cw))
+                if d_left <= max_left:
+                    match_cost = 0.05 + d_left / 25.0
+                    c_match = dp[i - 1][j - 1] + match_cost
+                    if c_match < best:
+                        best = c_match
+                        act = "match"
             else:
-                out_dist = (cs - ax) if ax < cs else (ax - ce)
-                max_out = min(20.0, max(10.0, 0.35 * cw))
-                if out_dist <= max_out:
-                    match_cost = 0.65 + out_dist / max(12.0, 0.35 * cw)
+                d_right = ax - ce
+                if d_right <= 4.0:
+                    match_cost = 0.75 + d_right / 8.0
                     c_match = dp[i - 1][j - 1] + match_cost
                     if c_match < best:
                         best = c_match

@@ -76,3 +76,40 @@ def test_missing_first_label_keeps_col1_unmatched_without_cascading_shift():
         "l_eph": "col05",
     }
     assert "col01" not in res["suggested_assigned"].values()
+
+
+def test_slanted_baseline_overhang_aligns_without_left_shift():
+    """45° 斜向标签受旋转框 3px 外扩影响，anchor_x 常落在列左缘 startX 左侧 1~6px（紧贴上一列右缘）；
+    满列时必须精确 1 对 1 对齐，漏掉第 1 列时仍不得整体左移一列。"""
+    cols = [
+        {"id": "col01", "col_index": 0, "startX": 166.0, "endX": 211.0, "name": "col01"},
+        {"id": "col02", "col_index": 1, "startX": 211.0, "endX": 319.0, "name": "col02"},
+        {"id": "col03", "col_index": 2, "startX": 319.0, "endX": 362.0, "name": "col03"},
+        {"id": "col04", "col_index": 3, "startX": 362.0, "endX": 407.0, "name": "col04"},
+        {"id": "col05", "col_index": 4, "startX": 407.0, "endX": 452.0, "name": "col05"},
+    ]
+    full_labels = [
+        {"id": "l_picea", "ocr_text": "Picea", "anchor_x": 162.2},
+        {"id": "l_pinus", "ocr_text": "Pinus", "anchor_x": 206.8},
+        {"id": "l_tsuga", "ocr_text": "Tsuga", "anchor_x": 315.6},
+        {"id": "l_cup", "ocr_text": "Cupressaceae", "anchor_x": 360.9},
+        {"id": "l_eph", "ocr_text": "Ephedra", "anchor_x": 404.0},
+    ]
+    res_full = snap_labels_to_columns(full_labels, cols)
+    assert res_full["suggested_assigned"] == {
+        "l_picea": "col01",
+        "l_pinus": "col02",
+        "l_tsuga": "col03",
+        "l_cup": "col04",
+        "l_eph": "col05",
+    }
+
+    # 即使 Picea 真漏识，ax=206.8（距 Col 2 startX 仅 4.2px、在 Col 1 右缘 91% 处）仍应归 Col 2
+    res_missing = snap_labels_to_columns(full_labels[1:], cols)
+    assert res_missing["suggested_assigned"] == {
+        "l_pinus": "col02",
+        "l_tsuga": "col03",
+        "l_cup": "col04",
+        "l_eph": "col05",
+    }
+    assert "col01" not in res_missing["suggested_assigned"].values()
