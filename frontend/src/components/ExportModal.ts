@@ -128,7 +128,7 @@ export class ExportModal {
       : '<span style="font-size: var(--font-size-xs); color: var(--text-muted);">当前有效区没有分组。</span>';
 
     modal.innerHTML = `
-      <div class="modal-dialog wpd-export-dialog ui-modal" style="--modal-width: 1180px;"
+      <div class="modal-dialog wpd-export-dialog ui-modal" style="--modal-width: min(96vw, 1420px);"
            data-sheets="${readiness.sheets.join(',')}"
            data-primary="${readiness.primaryRoi}"
            data-readiness-missing="${readiness.readinessMissing.join(',')}">
@@ -298,34 +298,51 @@ export class ExportModal {
             </div>
           </div>
 
-          <!-- 面板 2：地层图绘制与预览 (独立 Tab 空间，全宽呈现) -->
+          <!-- 面板 2：地层图绘制与预览 (独立 Tab 空间，全宽大画幅 + 原图叠加对比) -->
           <div id="wpd-tab-pane-plot" class="wpd-tab-pane" role="tabpanel" aria-labelledby="wpd-tab-btn-plot" style="display: none; width: 100%; height: 100%; flex: 1; min-height: 0;">
-            <div class="wpd-plot-main-column" style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
-              <!-- 空态引导卡片（尚未出图时显示） -->
-              <div id="wpd-plot-empty-placeholder" class="wpd-plot-empty-box" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 320px; border: 2px dashed var(--border-light); border-radius: 6px; background: rgba(15, 23, 42, 0.2); text-align: center; padding: 24px;">
+            <div class="wpd-plot-main-column" style="display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; min-height: 0; overflow: hidden;">
+              <!-- 空态引导卡片（尚未出图时吃满剩余高度） -->
+              <div id="wpd-plot-empty-placeholder" class="wpd-plot-empty-box" style="display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 360px; border: 2px dashed var(--border-light); border-radius: 6px; background: rgba(15, 23, 42, 0.14); text-align: center; padding: 24px;">
                 <h4 style="margin: 0 0 8px 0; color: var(--text-primary); font-size: var(--font-size-base); font-weight: 600;">地层图实时预览</h4>
-                <p style="margin: 0 0 16px 0; color: var(--text-muted); font-size: var(--font-size-sm); max-width: 420px; line-height: 1.5;">
-                  根据当前标定的花粉百分比数据与${yAxisName}标度，调用本机 R 语言 <code>rioja::strat.plot</code> 渲染地层图。
+                <p style="margin: 0 0 16px 0; color: var(--text-muted); font-size: var(--font-size-sm); max-width: 460px; line-height: 1.5;">
+                  根据当前标定的花粉百分比数据与${yAxisName}标度，调用本机 R 语言 <code>rioja::strat.plot</code> 渲染地层图；出图后可叠加在原图上对比数字化质量。
                 </p>
                 <button type="button" class="ui-btn ui-btn--primary" id="btn-wpd-plot-generate-hero" style="font-size: var(--font-size-sm); padding: 6px 16px;">
                   立即生成地层图
                 </button>
               </div>
 
-              <!-- 本机出图预览：图直接显示在这里，全宽大画幅，下载走浏览器下载事件 -->
-              <div class="form-group" id="wpd-plot-preview-box" style="display: none; margin: 0; padding: 10px 12px; background: var(--bg-tertiary); border: 1px solid var(--border-light); border-radius: 6px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+              <!-- 本机出图预览：全宽大画幅 + 原图叠加对比，吃满剩余弹窗空间 -->
+              <div class="form-group" id="wpd-plot-preview-box" style="display: none; flex: 1; min-height: 0; flex-direction: column; margin: 0; padding: 8px 10px; background: var(--bg-tertiary); border: 1px solid var(--border-light); border-radius: 6px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-shrink: 0;">
                   <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
                     <label style="font-size: var(--font-size-sm); font-weight: bold; color: var(--accent-blue); white-space: nowrap;">地层图渲染预览</label>
                     <span id="wpd-plot-format-badge" style="display: none; font-size: var(--font-size-xs); padding: 1px 6px; border-radius: 4px; background: rgba(56, 189, 248, 0.14); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.35); white-space: nowrap;"></span>
                   </div>
                   <button class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-plot-close" title="关闭预览并释放图片数据">✕ 关闭</button>
                 </div>
-                <div id="wpd-plot-toolbar" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: nowrap; font-size: var(--font-size-xs); color: var(--text-muted); line-height: 24px;">
-                  <div style="display: flex; align-items: center; gap: 6px;">
+                <div id="wpd-plot-toolbar" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; font-size: var(--font-size-xs); color: var(--text-muted); line-height: 24px; flex-shrink: 0;">
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     <button class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-plot-fit" title="整图缩放到预览框内（默认）">适应窗口</button>
                     <button class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-plot-actual" title="按图片原始像素 1:1 显示，超出部分拖拽查看">1:1</button>
                     <span id="wpd-plot-zoom-label" style="min-width: 36px; text-align: right;">100%</span>
+                    <span style="color: var(--border-color);">|</span>
+                    <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-primary);" title="将 R 重绘地层图叠加在原始扫描图上，直观核对每列峰谷还原度">
+                      <input type="checkbox" id="chk-wpd-overlay-orig" style="margin: 0; cursor: pointer;" />
+                      <span>叠加原图</span>
+                    </label>
+                    <div id="wpd-overlay-controls" style="display: none; align-items: center; gap: 6px; flex-wrap: wrap;">
+                      <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-overlay-align-mode" title="开启后左键拖拽/滚轮单独微调原图底图位置与大小（也可以随时按住 Shift+拖拽/滚轮微调）">调原图对齐</button>
+                      <select id="sel-wpd-overlay-blend" class="sample-select" style="font-size: var(--font-size-xs); height: 22px; padding: 1px 6px;" title="混合模式：正片叠底会把 R 出图白底变透明，只将重绘曲线直接压在原图上">
+                        <option value="multiply" selected>正片叠底 (白底透明)</option>
+                        <option value="normal">半透明覆盖</option>
+                        <option value="difference">差值高亮</option>
+                      </select>
+                      <span style="color: var(--text-muted);">不透明度</span>
+                      <input type="range" id="rng-wpd-overlay-alpha" min="15" max="100" step="5" value="65" style="width: 72px; cursor: pointer;" />
+                      <span id="wpd-overlay-alpha-label" style="min-width: 30px;">65%</span>
+                      <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-overlay-reset" title="将原图底图恢复到居中初始位置">重置对齐</button>
+                    </div>
                   </div>
                   <div style="display: flex; align-items: center; gap: 6px;">
                     <select id="sel-wpd-plot-format" class="sample-select" style="font-size: var(--font-size-xs); height: 22px; padding: 1px 6px;" title="下载格式：JPEG / PNG 位图，SVG 矢量（只影响下载，预览固定 JPEG）">
@@ -336,40 +353,40 @@ export class ExportModal {
                     <button class="ui-btn ui-btn--secondary ui-btn--xs" id="btn-wpd-plot-download" disabled>下载图片</button>
                   </div>
                 </div>
-                <div id="wpd-plot-frame" title="滚轮缩放（以光标为锚点）· 拖拽平移 · 双击复位" style="position: relative; border: 1px solid var(--border-light); border-radius: 6px; background: var(--bg-card); padding: 0; height: min(38vh, 380px); overflow: hidden; cursor: grab; touch-action: none;">
-                  <img id="wpd-plot-image" alt="地层图预览" draggable="false" style="display: block; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; will-change: transform; user-select: none;" />
+                <div id="wpd-plot-frame" title="滚轮缩放（以光标为锚点）· 拖拽平移 · 双击复位 · 叠加原图时按住 Shift+拖拽/滚轮微调原图对齐" style="position: relative; flex: 1; min-height: 360px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--bg-card); padding: 0; overflow: hidden; cursor: grab; touch-action: none;">
+                  <div id="wpd-plot-stage" style="position: absolute; inset: 0; transform-origin: 0 0; will-change: transform;">
+                    <img id="wpd-plot-orig-image" alt="原图底图" draggable="false" style="display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; pointer-events: none; user-select: none;" />
+                    <img id="wpd-plot-image" alt="地层图预览" draggable="false" style="position: relative; display: block; width: 100%; height: 100%; object-fit: contain; user-select: none;" />
+                  </div>
                 </div>
-                <p id="wpd-plot-meta" style="font-size: var(--font-size-xs); color: var(--text-muted); margin: 6px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></p>
+                <p id="wpd-plot-meta" style="font-size: var(--font-size-xs); color: var(--text-muted); margin: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;"></p>
               </div>
 
-              <!-- 下方：出图设置卡片与操作区 -->
-              <div class="form-group" id="wpd-plot-options" style="margin: 0; padding: 12px; background: var(--bg-tertiary); border: 1px solid var(--border-light); border-radius: 6px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;">
-                  <label style="font-size: var(--font-size-sm); font-weight: bold; color: var(--accent-blue); display: flex; align-items: center; gap: 6px;">
-                    <span>出图坐标与量程设置 (Stratigraphic Plot Settings)</span>
-                  </label>
-                  <div style="display: flex; gap: 8px;">
-                    <button type="button" class="ui-btn ui-btn--primary ui-btn--xs" id="btn-wpd-plot-refresh-sidebar">
+              <!-- 下方：紧凑单条出图设置栏（节省垂直空间留给画幅） -->
+              <div class="form-group" id="wpd-plot-options" style="flex-shrink: 0; margin: 0; padding: 8px 12px; background: var(--bg-tertiary); border: 1px solid var(--border-light); border-radius: 6px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--font-size-xs);">
+                    <strong style="color: var(--accent-blue); font-size: var(--font-size-sm);">出图设置</strong>
+                    <span style="color: var(--text-muted);" title="三项都填才生效（与后端 validate_y_axis 同一口径）；留空 = 按数据自动">Y轴(${yAxisUnit}):</span>
+                    <input type="number" id="inp-wpd-y-min" placeholder="min" style="width: 64px; font-size: var(--font-size-xs); padding: 2px 5px;" />
+                    <input type="number" id="inp-wpd-y-max" placeholder="max" style="width: 64px; font-size: var(--font-size-xs); padding: 2px 5px;" />
+                    <input type="number" id="inp-wpd-y-interval" placeholder="${isAgeAxis ? '如 1000' : '如 10'}" style="width: 68px; font-size: var(--font-size-xs); padding: 2px 5px;" />
+                    <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-auto-ytick" style="font-size: 11px; padding: 2px 7px;" title="基于 Nice Numbers 算法自适应填入整洁刻度">自动刻度</button>
+                    <span id="wpd-plot-y-hint" style="font-size: var(--font-size-xs); color: var(--status-warning);"></span>
+                  </div>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <button type="button" class="ui-btn ui-btn--primary ui-btn--xs" id="btn-wpd-plot-refresh-sidebar" title="使用本地 R + rioja::strat.plot 重新渲染地层图">
                       重新渲染地层图
                     </button>
-                    <button type="button" class="ui-btn ui-btn--secondary ui-btn--xs" id="btn-wpd-download-r-sidebar">
-                      下载出图整包 (R脚本+数据+图)
+                    <button type="button" class="ui-btn ui-btn--secondary ui-btn--xs" id="btn-wpd-download-r-sidebar" title="导出标准化 CSV 数据、独立 plot_strat.R 脚本与参考图整包 (ZIP)">
+                      下载出图整包
                     </button>
                   </div>
                 </div>
 
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--font-size-sm); margin-bottom: 8px;">
-                  <span style="color: var(--text-muted);" title="三项都填才生效（与后端 validate_y_axis 同一口径）；留空 = 按数据自动">Y 轴${yAxisName}范围 (${yAxisUnit}，留空=自动)：</span>
-                  <input type="number" id="inp-wpd-y-min" placeholder="min" style="width: 72px; font-size: var(--font-size-sm);" />
-                  <input type="number" id="inp-wpd-y-max" placeholder="max" style="width: 72px; font-size: var(--font-size-sm);" />
-                  <input type="number" id="inp-wpd-y-interval" placeholder="${isAgeAxis ? '如 1000' : '如 10'}" style="width: 72px; font-size: var(--font-size-sm);" />
-                  <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs" id="btn-wpd-auto-ytick" style="font-size: 11px; padding: 2px 7px;" title="基于 Nice Numbers 算法，根据当前数据量级自适应填入整洁刻度范围与间隔">自动整洁刻度</button>
-                  <span id="wpd-plot-y-hint" style="font-size: var(--font-size-xs); color: var(--status-warning);"></span>
-                </div>
-
                 <!-- 列量程（按组）：默认跟随单位 -->
                 <details id="wpd-scale-mode-box" style="margin-top: 6px;">
-                  <summary style="font-size: var(--font-size-sm); color: var(--text-muted); cursor: pointer; font-weight: 500;" title="默认「跟随单位」：unit 是百分比族就按 rioja 惯例画（每列按本列最大值归一、画满宽），否则按该组自身量程画。例：A 列 max 20%、B 列 max 5%，归一后两者都画满宽——不是共用一把 0–100 的尺；要固定尺请选「强制自身量程」。">
+                  <summary style="font-size: var(--font-size-xs); color: var(--text-muted); cursor: pointer; font-weight: 500;" title="默认「跟随单位」：百分比组按本列最大值归一画满宽，非 % 组按自身量程画。">
                     列量程模式 (按组，默认跟随单位)
                   </summary>
                   <div style="font-size: var(--font-size-xs); color: var(--text-muted); margin: 4px 0 6px; line-height: 1.45;">
@@ -379,14 +396,6 @@ export class ExportModal {
                     ${scaleRowsHtml}
                   </div>
                 </details>
-              </div>
-
-              <!-- 出图环境与复现规范说明卡片 -->
-              <div style="padding: 10px 12px; background: var(--bg-tertiary); border: 1px solid var(--border-light); border-radius: 6px; display: flex; flex-direction: column; gap: 6px;">
-                <label style="font-size: var(--font-size-sm); font-weight: bold; color: var(--text-primary);">出图环境说明:</label>
-                <p style="font-size: var(--font-size-xs); color: var(--text-muted); line-height: 1.5; margin: 0;">
-                  本机出图优先使用本地 R 会话与 <code>rioja::strat.plot</code> 渲染高质量地层剖面图；导出的出图整包（ZIP）包含标准化 CSV 数据表、可独立运行的 <code>plot_strat.R</code> 脚本与参考渲染图。
-                </p>
               </div>
             </div>
           </div>
@@ -1103,6 +1112,8 @@ export class ExportModal {
     const tabPaneData = modal.querySelector('#wpd-tab-pane-data') as HTMLElement | null;
     const tabPanePlot = modal.querySelector('#wpd-tab-pane-plot') as HTMLElement | null;
     const plotEmptyBox = modal.querySelector('#wpd-plot-empty-placeholder') as HTMLElement | null;
+    const plotStage = modal.querySelector('#wpd-plot-stage') as HTMLElement | null;
+    const plotOrigImg = modal.querySelector('#wpd-plot-orig-image') as HTMLImageElement | null;
     const plotImg = modal.querySelector('#wpd-plot-image') as HTMLImageElement | null;
     const plotBox = modal.querySelector('#wpd-plot-preview-box') as HTMLElement | null;
     const plotMeta = modal.querySelector('#wpd-plot-meta') as HTMLElement | null;
@@ -1114,6 +1125,13 @@ export class ExportModal {
     const plotFitBtn = modal.querySelector('#btn-wpd-plot-fit') as HTMLButtonElement | null;
     const plotActualBtn = modal.querySelector('#btn-wpd-plot-actual') as HTMLButtonElement | null;
     const plotZoomLabel = modal.querySelector('#wpd-plot-zoom-label') as HTMLElement | null;
+    const chkOverlayOrig = modal.querySelector('#chk-wpd-overlay-orig') as HTMLInputElement | null;
+    const overlayControls = modal.querySelector('#wpd-overlay-controls') as HTMLElement | null;
+    const btnOverlayAlignMode = modal.querySelector('#btn-wpd-overlay-align-mode') as HTMLButtonElement | null;
+    const selOverlayBlend = modal.querySelector('#sel-wpd-overlay-blend') as HTMLSelectElement | null;
+    const rngOverlayAlpha = modal.querySelector('#rng-wpd-overlay-alpha') as HTMLInputElement | null;
+    const lblOverlayAlpha = modal.querySelector('#wpd-overlay-alpha-label') as HTMLElement | null;
+    const btnOverlayReset = modal.querySelector('#btn-wpd-overlay-reset') as HTMLButtonElement | null;
 
     const switchMainTab = (targetTab: 'data' | 'plot') => {
       const modalBody = modal.querySelector('.wpd-modal-body');
@@ -1146,13 +1164,9 @@ export class ExportModal {
     const PLOT_MIN_SCALE = 0.2;
     const PLOT_MAX_SCALE = 12;
     const plotView = { scale: 1, tx: 0, ty: 0 };
+    const origOffset = { scale: 1, tx: 0, ty: 0 };
+    let alignOrigMode = false;
 
-    /**
-     * 图在容器里的**实际画面**几何。
-     *
-     * `<img>` 的布局盒永远等于容器，真正画出来的图是盒内居中的那块（contain 会留白）。
-     * 缩放/平移必须按画面算：按盒子算的话，光标锚点会偏掉一截留白，图会跟着跑。
-     */
     const plotContentBox = () => {
       const boxW = plotImg?.offsetWidth ?? 0;
       const boxH = plotImg?.offsetHeight ?? 0;
@@ -1166,13 +1180,43 @@ export class ExportModal {
     };
 
     const applyPlotView = () => {
-      if (!plotImg) return;
-      plotImg.style.transform =
-        `translate(${plotView.tx}px, ${plotView.ty}px) scale(${plotView.scale})`;
+      const target = plotStage ?? plotImg;
+      if (!target) return;
+      target.style.transform = `translate(${plotView.tx}px, ${plotView.ty}px) scale(${plotView.scale})`;
       if (plotZoomLabel) plotZoomLabel.textContent = `${Math.round(plotView.scale * 100)}%`;
     };
 
-    /** 适应窗口：整图缩回框内（默认态）。双击也走这里。 */
+    const applyOrigOffset = () => {
+      if (!plotOrigImg) return;
+      plotOrigImg.style.transform = `translate(${origOffset.tx}px, ${origOffset.ty}px) scale(${origOffset.scale})`;
+    };
+
+    const applyOverlayVisuals = () => {
+      const enabled = Boolean(chkOverlayOrig?.checked);
+      if (overlayControls) overlayControls.style.display = enabled ? 'inline-flex' : 'none';
+      if (plotOrigImg) {
+        if (enabled && this.data.imageSrc) {
+          if (plotOrigImg.getAttribute('src') !== this.data.imageSrc) {
+            plotOrigImg.src = this.data.imageSrc;
+          }
+          plotOrigImg.style.display = 'block';
+        } else {
+          plotOrigImg.style.display = 'none';
+        }
+      }
+      if (plotImg) {
+        if (enabled) {
+          const alphaPct = Number(rngOverlayAlpha?.value ?? '65');
+          plotImg.style.opacity = String(Math.max(0.15, Math.min(1, alphaPct / 100)));
+          plotImg.style.mixBlendMode = selOverlayBlend?.value || 'multiply';
+          if (lblOverlayAlpha) lblOverlayAlpha.textContent = `${alphaPct}%`;
+        } else {
+          plotImg.style.opacity = '1';
+          plotImg.style.mixBlendMode = 'normal';
+        }
+      }
+    };
+
     const fitPlot = () => {
       plotView.scale = 1;
       plotView.tx = 0;
@@ -1180,29 +1224,25 @@ export class ExportModal {
       applyPlotView();
     };
 
-    /** 1:1：按图片原始像素显示并居中，超出框的部分靠拖拽/滚轮查看。 */
+    const resetOrigAlign = () => {
+      origOffset.scale = 1;
+      origOffset.tx = 0;
+      origOffset.ty = 0;
+      applyOrigOffset();
+    };
+
     const actualSizePlot = () => {
       const content = plotContentBox();
       if (!content || !plotImg) return;
-      // 居中基准用 img 自己的布局盒（content.boxW/boxH），不用 frame.clientWidth：
-      // 框有 1px 边框，clientWidth 不含边框而 img 盒从边框内侧起算，用它会整体偏 1px。
       const frameW = content.boxW;
       const frameH = content.boxH;
       const scale = plotImg.naturalWidth / content.width;
       plotView.scale = scale;
-      // 画面中心对到框中心：画面点 u 的屏幕横坐标 = tx + scale * (left + u * width)。
       plotView.tx = frameW / 2 - scale * (content.left + content.width / 2);
       plotView.ty = frameH / 2 - scale * (content.top + content.height / 2);
       applyPlotView();
     };
 
-    /**
-     * 以容器内坐标 (px, py) 为锚点缩放到 nextScale：锚点下的那个图像点留在原地。
-     *
-     * 由画面点 u 的屏幕横坐标 X = tx + s * (left + u * width) 解出 u，再令新比例下
-     * X 仍等于 px，得到新的 tx（纵轴同理）。这样滚轮缩放是「钉住光标」而不是
-     * 「以框中心缩放」——后者在放大长图时目标会飘走。
-     */
     const zoomPlotAt = (px: number, py: number, nextScale: number) => {
       const content = plotContentBox();
       if (!content) return;
@@ -1215,31 +1255,75 @@ export class ExportModal {
       applyPlotView();
     };
 
-    // 新图落地后回到「适应窗口」：换一张图还停在上一次的放大位置，用户会以为图没出来。
     plotImg?.addEventListener('load', () => fitPlot());
+
+    chkOverlayOrig?.addEventListener('change', () => {
+      if (chkOverlayOrig.checked && !this.data.imageSrc) {
+        chkOverlayOrig.checked = false;
+        notify('当前工程没有可用原图，无法开启叠加对比', 'warning');
+        return;
+      }
+      if (!chkOverlayOrig.checked) {
+        alignOrigMode = false;
+        btnOverlayAlignMode?.classList.remove('active');
+      }
+      applyOverlayVisuals();
+    });
+    btnOverlayAlignMode?.addEventListener('click', () => {
+      alignOrigMode = !alignOrigMode;
+      btnOverlayAlignMode.classList.toggle('active', alignOrigMode);
+    });
+    selOverlayBlend?.addEventListener('change', () => applyOverlayVisuals());
+    rngOverlayAlpha?.addEventListener('input', () => applyOverlayVisuals());
+    btnOverlayReset?.addEventListener('click', () => resetOrigAlign());
 
     plotFrame?.addEventListener('wheel', (ev) => {
       if (!plotImg?.getAttribute('src')) return;
-      // 不 preventDefault 的话，滚轮会连带把弹窗内容滚走，图钉不住。
       ev.preventDefault();
       const rect = plotFrame.getBoundingClientRect();
       const factor = Math.exp(-ev.deltaY * 0.0015);
+      if (chkOverlayOrig?.checked && (alignOrigMode || ev.shiftKey)) {
+        // 仅微调底层原图缩放，以光标在 stage 内的坐标为锚点
+        const sx = (ev.clientX - rect.left - plotView.tx) / plotView.scale;
+        const sy = (ev.clientY - rect.top - plotView.ty) / plotView.scale;
+        const nextOrigScale = Math.min(6, Math.max(0.25, origOffset.scale * factor));
+        const ratio = nextOrigScale / origOffset.scale;
+        origOffset.tx = sx - (sx - origOffset.tx) * ratio;
+        origOffset.ty = sy - (sy - origOffset.ty) * ratio;
+        origOffset.scale = nextOrigScale;
+        applyOrigOffset();
+        return;
+      }
       zoomPlotAt(ev.clientX - rect.left, ev.clientY - rect.top, plotView.scale * factor);
     }, { passive: false });
 
-    // 拖拽平移：pointer capture 让指针移出框后仍然跟随（否则一甩就断）。
-    let dragFrom: { x: number; y: number; tx: number; ty: number } | null = null;
+    let dragFrom: { x: number; y: number; tx: number; ty: number; origOnly: boolean } | null = null;
     plotFrame?.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || !plotImg?.getAttribute('src')) return;
-      dragFrom = { x: ev.clientX, y: ev.clientY, tx: plotView.tx, ty: plotView.ty };
+      const origOnly = Boolean(chkOverlayOrig?.checked && (alignOrigMode || ev.shiftKey));
+      dragFrom = {
+        x: ev.clientX,
+        y: ev.clientY,
+        tx: origOnly ? origOffset.tx : plotView.tx,
+        ty: origOnly ? origOffset.ty : plotView.ty,
+        origOnly,
+      };
       plotFrame.setPointerCapture(ev.pointerId);
       plotFrame.style.cursor = 'grabbing';
     });
     plotFrame?.addEventListener('pointermove', (ev) => {
       if (!dragFrom) return;
-      plotView.tx = dragFrom.tx + (ev.clientX - dragFrom.x);
-      plotView.ty = dragFrom.ty + (ev.clientY - dragFrom.y);
-      applyPlotView();
+      const dx = ev.clientX - dragFrom.x;
+      const dy = ev.clientY - dragFrom.y;
+      if (dragFrom.origOnly) {
+        origOffset.tx = dragFrom.tx + dx / plotView.scale;
+        origOffset.ty = dragFrom.ty + dy / plotView.scale;
+        applyOrigOffset();
+      } else {
+        plotView.tx = dragFrom.tx + dx;
+        plotView.ty = dragFrom.ty + dy;
+        applyPlotView();
+      }
     });
     const endPlotDrag = (ev: PointerEvent) => {
       if (!dragFrom) return;
@@ -1253,10 +1337,18 @@ export class ExportModal {
     plotFitBtn?.addEventListener('click', () => fitPlot());
     plotActualBtn?.addEventListener('click', () => actualSizePlot());
 
-    /** 关掉预览并把图数据真的放掉（data URL 是几十万字符的字符串，留着就是泄漏）。 */
     const closePlotPreview = () => {
       lastPlot = null;
       if (plotImg) plotImg.removeAttribute('src');
+      if (plotOrigImg) {
+        plotOrigImg.removeAttribute('src');
+        plotOrigImg.style.display = 'none';
+      }
+      if (chkOverlayOrig) chkOverlayOrig.checked = false;
+      alignOrigMode = false;
+      btnOverlayAlignMode?.classList.remove('active');
+      applyOverlayVisuals();
+      resetOrigAlign();
       if (plotBox) plotBox.style.display = 'none';
       if (plotEmptyBox) plotEmptyBox.style.display = 'flex';
       if (plotDownload) plotDownload.disabled = true;
@@ -1407,7 +1499,8 @@ export class ExportModal {
         };
         if (plotImg) plotImg.src = plot.dataUrl;
         if (plotEmptyBox) plotEmptyBox.style.display = 'none';
-        if (plotBox) plotBox.style.display = '';
+        if (plotBox) plotBox.style.display = 'flex';
+        applyOverlayVisuals();
         if (plotDownload) plotDownload.disabled = false;
       }
       const notice = preview ? syncPlotFormatNotice() : null;

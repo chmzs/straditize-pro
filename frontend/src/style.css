@@ -2327,11 +2327,11 @@ body.theme-light .reset-all-btn:hover {
    ============================================================================== */
 .modal-dialog.ui-modal.wpd-export-dialog,
 .modal-dialog.wpd-export-dialog {
-  /* 宽度由 --modal-width 决定（ExportModal 内联设为 1180px）；设置稳定的大气高度与视口安全边距 */
-  width: min(1180px, 94vw);
-  height: min(840px, 88vh);
-  min-height: 600px;
-  max-height: calc(100dvh - 36px);
+  /* 宽度由 --modal-width 决定（ExportModal 内联设为 min(96vw, 1420px)）；设置稳定的大气高度与视口安全边距 */
+  width: min(1420px, 96vw);
+  height: min(920px, 93vh);
+  min-height: 620px;
+  max-height: calc(100dvh - 28px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
