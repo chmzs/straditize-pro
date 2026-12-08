@@ -105,9 +105,23 @@ export class ExportModal {
     modal.className = 'modal-backdrop';
     const readiness = computeExportReadiness(this.data);
     const cal = this.data.calibration;
-    const isAgeAxis = cal?.primaryAxis === 'age';
-    const yAxisName = isAgeAxis ? '年代' : '深度';
-    const yAxisUnit = cal?.unit || (isAgeAxis ? 'cal yrBP' : 'cm');
+    const rawPrimaryAxis = String(cal?.primaryAxis || 'depth').trim();
+    const isAgeAxis = rawPrimaryAxis === 'age';
+    const isCodeAxis = rawPrimaryAxis === 'code';
+    const isCustomAxis = !isAgeAxis && !isCodeAxis && rawPrimaryAxis !== 'depth';
+    const cleanCustomAxis = rawPrimaryAxis.startsWith('custom:')
+      ? rawPrimaryAxis.slice(7).trim()
+      : rawPrimaryAxis;
+    const yAxisName = isAgeAxis
+      ? '年代'
+      : isCodeAxis
+        ? '编号'
+        : isCustomAxis
+          ? cleanCustomAxis || '自定义'
+          : '深度';
+    const yAxisUnit = isCodeAxis
+      ? '无单位'
+      : cal?.unit || (isAgeAxis ? 'cal yrBP' : isCustomAxis ? '' : 'cm');
     // 列量程行：按组列，默认「跟随单位」（unit 是唯一事实源，这里只做覆盖）。
     const scaleGroups = this.plotScaleGroups();
     const scaleRowsHtml = scaleGroups.length

@@ -131,7 +131,7 @@ def _y_axis_label(primary_axis: Any = None, unit: Any = None) -> str:
     elif axis == "depth":
         title = "Depth"
     elif axis == "code":
-        title = "Sample Code"
+        return "Sample Code"
     else:
         title = axis.capitalize()
 

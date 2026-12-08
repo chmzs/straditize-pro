@@ -120,6 +120,12 @@ def strat_plot_script_lines(
             except (ValueError, TypeError):
                 pass
 
+    if not y_label and primary_axis is not None:
+        from ..strat_plot import _normalize_primary_axis, _y_axis_label
+
+        if _normalize_primary_axis(primary_axis) != "depth":
+            y_label = _y_axis_label(primary_axis, unit)
+
     if y_label:
         safe_ylabel = str(y_label).replace("'", "\\'")
         y_axis_args += f", ylabel = '{safe_ylabel}'"
@@ -132,7 +138,7 @@ def strat_plot_script_lines(
         is_rev = bool(rev_y)
     elif y_axis and isinstance(y_axis, (dict, Mapping)) and "rev_y" in y_axis:
         is_rev = bool(y_axis["rev_y"])
-    elif primary_axis in ("elev", "elevation", "height"):
+    elif str(primary_axis or "").lower().removeprefix("custom:") in ("elev", "elevation", "height"):
         is_rev = False
 
     rev_str = "TRUE" if is_rev else "FALSE"

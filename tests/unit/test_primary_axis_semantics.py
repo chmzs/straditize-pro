@@ -121,6 +121,73 @@ class TestPrimaryAxisCalibration(unittest.TestCase):
         with self.assertRaises(JsonRpcError):
             session.sample_depths_for_model(None)
 
+    def test_code_and_custom_axis_excluded_from_taxa_and_labeled_in_r_script(self):
+        """编号 (code) 与自定义 (custom:elev) 主轴不得被当作第一列植物绘制，且 R 脚本正确写入 ylabel 与 y.rev。"""
+        from unittest.mock import patch
+        import pandas as pd
+        from straditize_core.session_parts.export_docs import strat_plot_script_lines
+        from straditize_core.strat_plot import _y_axis_label
+
+        self.assertEqual(_y_axis_label("code", "cm"), "Sample Code")
+        self.assertEqual(_y_axis_label("custom:elev", "m"), "Elev (m)")
+
+        lines_code = "\n".join(
+            strat_plot_script_lines(
+                df_var="df",
+                csv_filename="data.csv",
+                roi_name="Main",
+                pct_cols=["Pinus"],
+                fixed_cols=[],
+                units={"Pinus": "%"},
+                primary_axis="code",
+                unit="cm",
+            )
+        )
+        self.assertIn("ylabel = 'Sample Code'", lines_code)
+        self.assertIn("y.rev = TRUE", lines_code)
+
+        lines_elev = "\n".join(
+            strat_plot_script_lines(
+                df_var="df",
+                csv_filename="data.csv",
+                roi_name="Main",
+                pct_cols=["Pinus"],
+                fixed_cols=[],
+                units={"Pinus": "%"},
+                primary_axis="custom:elev",
+                unit="m",
+            )
+        )
+        self.assertIn("ylabel = 'Elev (m)'", lines_elev)
+        self.assertIn("y.rev = FALSE", lines_elev)
+
+        session = StraditizeSession()
+        session.primary_axis = "code"
+        session.depth_unit = "cm"
+        session.rois = [{"id": "roi_1", "name": "Main", "xlim": [0, 100], "ylim": [0, 100]}]
+        session.primary_roi_id = "roi_1"
+        session.active_roi_id = "roi_1"
+        fake_frame = pd.DataFrame({"code": [1, 2, 3], "Pinus": [20.0, 30.0, 50.0]})
+
+        captured: dict = {}
+
+        def _fake_render(*, csv_path, out_path, rscript, settings, primary_axis=None, unit=None):
+            captured["columns"] = list(pd.read_csv(csv_path).columns)
+            captured["primary_axis"] = primary_axis
+            from pathlib import Path
+            Path(out_path).write_bytes(b"\xff\xd8\xff\xd9")
+            return {"path": out_path, "engine": "rioja", "size_bytes": 4, "settings": settings, "warnings": [], "rscript": rscript}
+
+        with (
+            patch.object(session, "_plot_source_frame", return_value=fake_frame),
+            patch.object(session, "plot_detect_r", return_value={"path": "Rscript"}),
+            patch("straditize_core.session_parts.plotting.render_strat_diagram", side_effect=_fake_render),
+        ):
+            session.plot_render(format="jpeg")
+
+        self.assertEqual(captured["columns"], ["code", "Pinus"])
+        self.assertEqual(captured["primary_axis"], "code")
+
 
 if __name__ == "__main__":
     unittest.main()

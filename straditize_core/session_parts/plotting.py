@@ -104,7 +104,10 @@ class PlottingMixin:
                 "没有可绘制的数据：先把列数字化并完成步骤 3（深度标定）与步骤 6（列刻度）。",
             )
 
-        # 过滤非属种列（如 horizon_id, age, age_min/max, age_lower/upper, depth_est, sample_code 等），防止年代数值与层位主键污染图谱
+        from ..strat_plot import _normalize_primary_axis
+
+        y_col = self._y_col_label() if hasattr(self, "_y_col_label") else "depth"
+        norm_axis = _normalize_primary_axis(getattr(self, "primary_axis", None))
         _non_taxa = {
             "horizon_id",
             "age",
@@ -117,16 +120,21 @@ class PlottingMixin:
             "age_upper_95",
             "depth",
             "depth_est",
+            "code",
+            "custom",
             "sample_code",
             "sample_id",
             "row_px",
+            str(y_col).strip().lower(),
+            str(norm_axis).strip().lower(),
         }
-        y_col = self._y_col_label() if hasattr(self, "_y_col_label") else "depth"
         if y_col in frame.columns:
             y_series = frame[y_col]
         else:
             candidates = [
-                c for c in frame.columns if str(c).strip().lower() in ("depth", "age")
+                c
+                for c in frame.columns
+                if str(c).strip().lower() in ("depth", "age", "code", norm_axis.lower())
             ]
             y_col = candidates[0] if candidates else frame.columns[0]
             y_series = frame[y_col]
