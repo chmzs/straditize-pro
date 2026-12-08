@@ -23,6 +23,7 @@ import {
   buildPlotDownloadToast,
   buildPlotPreviewNotice,
 } from './exportPlotFormatNotice';
+import { buildAlignedOriginalOverlayDataUrl } from './exportPlotOverlay';
 
 let activeExportRefresh: (() => void) | null = null;
 
@@ -1191,15 +1192,47 @@ export class ExportModal {
       plotOrigImg.style.transform = `translate(${origOffset.tx}px, ${origOffset.ty}px) scale(${origOffset.scale})`;
     };
 
+    let rawOrigCacheSrc = '';
+    let rawOrigImgEl: HTMLImageElement | null = null;
+    let alignedOrigCachePlotSrc = '';
+
+    const ensureAlignedOverlay = () => {
+      if (!chkOverlayOrig?.checked || !plotOrigImg || !plotImg || !this.data.imageSrc) return;
+      const plotSrc = plotImg.getAttribute('src') || '';
+      if (!plotSrc || !plotImg.complete || !plotImg.naturalWidth) return;
+
+      if (rawOrigCacheSrc !== this.data.imageSrc || !rawOrigImgEl) {
+        rawOrigCacheSrc = this.data.imageSrc;
+        alignedOrigCachePlotSrc = '';
+        const loader = new Image();
+        loader.onload = () => {
+          rawOrigImgEl = loader;
+          ensureAlignedOverlay();
+        };
+        loader.src = this.data.imageSrc;
+        return;
+      }
+      if (!rawOrigImgEl.complete || !rawOrigImgEl.naturalWidth) return;
+      if (alignedOrigCachePlotSrc === plotSrc && plotOrigImg.getAttribute('src')) return;
+
+      const alignedUrl = buildAlignedOriginalOverlayDataUrl(
+        rawOrigImgEl,
+        plotImg,
+        this.data.roi,
+        this.data.columns || []
+      );
+      plotOrigImg.src = alignedUrl || this.data.imageSrc;
+      alignedOrigCachePlotSrc = plotSrc;
+      resetOrigAlign();
+    };
+
     const applyOverlayVisuals = () => {
       const enabled = Boolean(chkOverlayOrig?.checked);
       if (overlayControls) overlayControls.style.display = enabled ? 'inline-flex' : 'none';
       if (plotOrigImg) {
         if (enabled && this.data.imageSrc) {
-          if (plotOrigImg.getAttribute('src') !== this.data.imageSrc) {
-            plotOrigImg.src = this.data.imageSrc;
-          }
           plotOrigImg.style.display = 'block';
+          ensureAlignedOverlay();
         } else {
           plotOrigImg.style.display = 'none';
         }
@@ -1255,7 +1288,11 @@ export class ExportModal {
       applyPlotView();
     };
 
-    plotImg?.addEventListener('load', () => fitPlot());
+    plotImg?.addEventListener('load', () => {
+      fitPlot();
+      alignedOrigCachePlotSrc = '';
+      ensureAlignedOverlay();
+    });
 
     chkOverlayOrig?.addEventListener('change', () => {
       if (chkOverlayOrig.checked && !this.data.imageSrc) {

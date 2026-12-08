@@ -1,5 +1,32 @@
 # 变更记录（CHANGELOG）
 
+## [2.6.1] - 2026-12-08
+
+### ✨ 新增功能 (Added)
+- **导出出图大画幅布局与原图叠加质检**：
+  - [ExportModal.ts](frontend/src/components/ExportModal.ts) 与 [style.css](frontend/src/style.css) 将导出弹窗扩至 `min(96vw, 1420px) × min(93vh, 920px)`，压缩底部坐标/量程设置条并移除冗余说明占位，使地层图预览区自动吃满剩余高度且无外层滚动条；
+  - 新增「叠加原图」对比层，支持正片叠底（白底透明）/ 半透明覆盖 / 差值高亮混合模式、透明度滑块与 `Shift+拖拽/滚轮`（或「调原图对齐」模式）单独对齐底层原图后双层同步缩放平移，像素级核对数字化质量。
+- **OCR 审校高频提效工具集**：
+  - [OcrReviewTable.ts](frontend/src/components/ocr/OcrReviewTable.ts) 与 [OcrReviewModal.ts](frontend/src/components/OcrReviewModal.ts) 新增可选行范围上下移（`↑`/`↓`，支持局部勾选仅移动中间错位行）、批量粘贴属种名清单（自动剥离序号与多种分隔符）、未收录/手改学名一键记入本地词典并即时转绿，以及单列局部重识（[engine.py](straditize_core/ocr/engine.py) `recognize_single_column` / `ocr.rescanColumn`）；
+  - 新增同一底图与分列结构的弹窗会话级状态记忆（自动还原选框、角度、识别结果与手改内容，切图或重分列自动失效），并将顶部未完全配对提示压缩为可折叠单行摘要（[OcrMatchNotice.ts](frontend/src/components/ocr/OcrMatchNotice.ts)）。
+- **分辨率分级自适应折线追踪（1+2+3）**：
+  - [curve.py](straditize_core/curve.py) 与 [digitize.py](straditize_core/session_parts/digitize.py) 新增 `classify_column_resolution`（按列宽/高度自动分 `low`/`medium`/`high` 三档），为 `low` 窄列启用 2× 横向双三次上采样定位、全级别灰度加权亚像素重心 `subpixel_line_centroid`、斜坡 1px 锯齿保峰平滑 `smooth_subpixel_slope_jitter` 及自适应拐点最小峰距（45px 低清抗锯齿斜坡 MAE `< 0.35px`、尖峰零削峰）。
+
+### ⚡ 体验与优化 (Changed)
+- **复杂纹饰填充提取升级（`patterned_fill_4cols.jpg` 实测 4/4 全填实）**：
+  - [image.py](straditize_core/image.py) `apply_texture_morphology(mode="fill")` 改用原图右缘空白连通守卫的封闭孔洞填充 `_fill_enclosed_band_holes`，替代固定 `max_size=450` 限制，使纯黑、横条纹、棋盘格（485px²）及稀疏人字纹（3528px²）内部空洞全部填实为 `0/243` 且不淹没列外空白。
+
+### 🐛 问题修复 (Fixed)
+- **修复 45° 斜向标签全列左移错位与前端填表抢占**：
+  - [engine.py](straditize_core/ocr/engine.py) `order_preserving_align` 改为基于列区间与左缘外扩连续代价函数，消除 45° 旋转框 3px 外扩导致的整表左移 1 格问题；[OcrReviewTable.ts](frontend/src/components/ocr/OcrReviewTable.ts) 抽出 `findMatchedLabelForColumn` 禁止未匹配列抢占已归属其他列的标签或被人工移位解绑的标签。
+- **修复 OCR 互换列名或顺移应用时误报重名冲突**：
+  - [ocr.py](straditize_core/session_parts/ocr.py) `ocr_apply_labels` 改为两阶段校验（先全部写入模拟副本，再统一校验最终态列名唯一性），解决互换或整体顺移邻列名称时被旧名误拦的问题。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- 同步刷新受亚像素重心与 2× 追踪精度提升影响的黄金快照（[digitize_golden.json](tests/unit/fixtures/digitize_golden.json)、[diagram_payload_golden.json](tests/unit/fixtures/diagram_payload_golden.json)）；
+- 修复 [ocr-match-notice.spec.ts](frontend/e2e/ocr-match-notice.spec.ts) 因表格新增勾选列导致的列下标偏移，改用语义类名 `.ocr-raw-text-cell`，本地 MS Edge E2E 3/3 通过；
+- 新增纹饰四列实测回归、OCR 局部移位/缓存指纹、分辨率分级 2× 追踪与互换列名不冲突单测。
+
 ## [2.6.0] - 2026-12-08
 
 ### ✨ 新增功能 (Added)
