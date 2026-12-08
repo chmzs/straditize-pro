@@ -2881,6 +2881,14 @@ body.theme-light .ocr-review-table td {
   background: rgba(56, 189, 248, 0.05);
 }
 
+.ocr-review-table tr.ocr-row-selected td {
+  background: rgba(56, 189, 248, 0.12);
+}
+
+body.theme-light .ocr-review-table tr.ocr-row-selected td {
+  background: rgba(2, 132, 199, 0.09) !important;
+}
+
 body.theme-light .ocr-review-table tr:hover td {
   background: rgba(2, 132, 199, 0.04) !important;
 }

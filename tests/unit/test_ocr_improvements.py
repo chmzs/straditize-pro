@@ -113,3 +113,28 @@ def test_slanted_baseline_overhang_aligns_without_left_shift():
         "l_eph": "col05",
     }
     assert "col01" not in res_missing["suggested_assigned"].values()
+
+
+def test_session_ocr_rescan_column_targets_requested_column(tmp_path):
+    """ocr.rescanColumn 应只针对目标列重识并返回绑定到该列的 label 条目。"""
+    from PIL import Image, ImageDraw
+    from straditize_core.session import StraditizeSession
+
+    img = Image.new("RGB", (400, 220), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    draw.text((220, 40), "Pinus", fill=(0, 0, 0))
+
+    sess = StraditizeSession()
+    sess.image = img
+    sess.width, sess.height = img.size
+    sess.columns = [
+        {"id": "roi_1_col01", "col_index": 0, "name": "col01", "startX": 80.0, "endX": 180.0},
+        {"id": "roi_1_col02", "col_index": 1, "name": "col02", "startX": 180.0, "endX": 300.0},
+    ]
+
+    res = sess.ocr_rescan_column("roi_1_col02", label_row_bbox=[60, 10, 340, 120], angle_deg=0.0)
+    assert res["success"] is True
+    assert res["column_id"] == "roi_1_col02"
+    # 即使纯像素字太小未检出，返回契约也必须严格为 None 或带 associated_column_id 的条目
+    if res["label"] is not None:
+        assert res["label"]["associated_column_id"] == "roi_1_col02"

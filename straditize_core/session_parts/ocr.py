@@ -133,6 +133,61 @@ class OcrSessionMixin:
         )
         return {"success": True, "data": result}
 
+    def ocr_rescan_column(
+        self,
+        column_id: str,
+        label_row_bbox: list[int] | tuple[int, int, int, int] | None = None,
+        angle_deg: float = 45.0,
+        custom_dict_path: str | None = None,
+    ) -> dict[str, Any]:
+        """Re-runs OCR recognition locally above a single column."""
+        from ..protocol import INVALID_PARAMS
+
+        if getattr(self, "image", None) is None:
+            raise JsonRpcError(STATE_ERROR, "No diagram image loaded in session.")
+
+        columns = getattr(self, "columns", [])
+        target_col: dict[str, Any] | None = None
+        for idx, col in enumerate(columns):
+            c_idx = col.get("col_index", idx)
+            cid = str(col.get("id") or f"taxa_{c_idx}")
+            if column_id in (cid, f"taxa_{c_idx}", f"col_{c_idx}", col.get("name")):
+                target_col = dict(col)
+                target_col.setdefault("id", cid)
+                target_col.setdefault("col_index", c_idx)
+                break
+
+        if target_col is None:
+            raise JsonRpcError(INVALID_PARAMS, f"Unknown column_id: {column_id}")
+
+        w, h = self.width, self.height
+        if label_row_bbox is None:
+            if getattr(self, "data_xlim", None) and getattr(self, "data_ylim", None):
+                x0, x1 = int(self.data_xlim[0]), int(self.data_xlim[1])
+                y0 = self._detect_label_band_top(x0, x1, int(self.data_ylim[0]))
+                y1 = int(self.data_ylim[0] + 5)
+                bbox = [x0, y0, x1, y1]
+            else:
+                bbox = [int(w * 0.1), int(h * 0.05), int(w * 0.9), int(h * 0.32)]
+        else:
+            bbox = list(label_row_bbox)
+
+        dict_path = custom_dict_path or self.user_taxa_dict_path()
+        engine = OcrTaxaRecognitionEngine(
+            custom_dict_path=dict_path if os.path.exists(dict_path) else None
+        )
+        label_entry = engine.recognize_single_column(
+            diagram_image=self.image,
+            label_row_bbox=bbox,
+            column=target_col,
+            angle_deg=angle_deg,
+        )
+        return {
+            "success": True,
+            "column_id": str(target_col["id"]),
+            "label": label_entry,
+        }
+
     def ocr_get_taxa_dict(self) -> dict[str, Any]:
         """Returns the built-in vocabulary summary plus user custom entries."""
         from ..ocr.dictionary import DEFAULT_NPP_DICT, DEFAULT_POLLEN_DICT

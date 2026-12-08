@@ -2,7 +2,7 @@ import { RpcClient } from '../services/RpcClient';
 import { DiagramData } from '../types/pollen';
 import { setLatestReconciliation } from './steps/NamingPanel';
 import { computeOcrMatchNotice, renderOcrMatchNotice, type OcrReconciliation } from './ocr/OcrMatchNotice';
-import { notifyError } from '../ui/feedback';
+import { notify, notifyError } from '../ui/feedback';
 import {
   OcrLabelEntry,
   OcrRecognitionResult,
@@ -10,6 +10,7 @@ import {
   OcrReviewTable,
   TaxaDictionaryModal,
   findMatchedLabelForColumn,
+  parseBatchTaxonNames,
 } from './ocr';
 
 export type { OcrLabelEntry, OcrRecognitionResult };
@@ -151,9 +152,29 @@ export class OcrReviewModal {
                   <span class="ui-status ui-status--danger">未识别: <strong id="ocr-stat-unrec">--</strong></span>
                 </div>
 
-                <div style="display: flex; gap: 6px;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                  <button id="btn-ocr-shift-up" class="ui-btn ui-btn--quiet ui-btn--sm" title="将已勾选行整体上移 1 格">↑ 上移选中</button>
+                  <button id="btn-ocr-shift-down" class="ui-btn ui-btn--quiet ui-btn--sm" title="将已勾选行整体下移 1 格">↓ 下移选中</button>
+                  <button id="btn-ocr-batch-paste" class="ui-btn ui-btn--quiet ui-btn--sm" title="粘贴从论文图注或表格复制的属种名清单，按列序批量填入">批量粘贴</button>
+                  <button id="btn-ocr-save-custom-dict" class="ui-btn ui-btn--quiet ui-btn--sm" title="将未收录或手改的正确学名记入本地自定义词典并立即转绿">未收录入词典</button>
                   <button id="btn-ocr-accept-all" class="ui-btn ui-btn--secondary ui-btn--sm">全部接受</button>
                   <button id="btn-ocr-skip-all" class="ui-btn ui-btn--quiet ui-btn--sm">全部跳过</button>
+                </div>
+              </div>
+
+              <!-- 批量粘贴属种清单面板（默认折叠） -->
+              <div id="ocr-batch-paste-panel" style="display: none; padding: 8px 10px; border: 1px solid var(--border-light); border-radius: 5px; background: var(--bg-tertiary); margin-bottom: 6px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11px;">
+                  <strong>批量粘贴属种名（每行一个，或用逗号 / 分号 / 制表符分隔）</strong>
+                  <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 10.5px; color: var(--text-secondary);">
+                    <input type="checkbox" id="chk-ocr-paste-only-empty" />
+                    <span>仅填充未识别/未命名列</span>
+                  </label>
+                </div>
+                <textarea id="ocr-batch-paste-input" rows="3" placeholder="例如: Picea, Pinus, Tsuga, Cupressaceae, Ephedra..." style="width: 100%; box-sizing: border-box; font-family: var(--font-mono); font-size: 11px; padding: 6px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary);"></textarea>
+                <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px;">
+                  <button type="button" id="btn-ocr-paste-cancel" class="ui-btn ui-btn--quiet ui-btn--xs">收起</button>
+                  <button type="button" id="btn-ocr-paste-apply" class="ui-btn ui-btn--primary ui-btn--xs">填入表格</button>
                 </div>
               </div>
 
@@ -165,16 +186,20 @@ export class OcrReviewModal {
                 <table class="ocr-review-table">
                   <thead>
                     <tr>
-                      <th style="width: 50px; text-align: center;">状态</th>
-                      <th style="width: 145px; text-align: left;">对应图谱分列 (Column)</th>
-                      <th style="width: 135px; text-align: left;">OCR 原始读数</th>
-                      <th style="width: 195px; text-align: left;">建议属种名称 (拉丁学名 / 纠错)</th>
-                      <th style="width: 125px; text-align: left;">生态与科属分组</th>
-                      <th style="width: 65px; text-align: center;">采纳</th>
+                      <th style="width: 28px; text-align: center;">
+                        <input type="checkbox" id="chk-ocr-select-all-rows" title="全选/取消勾选行（用于局部上下移）" style="cursor: pointer;" />
+                      </th>
+                      <th style="width: 48px; text-align: center;">状态</th>
+                      <th style="width: 138px; text-align: left;">对应图谱分列 (Column)</th>
+                      <th style="width: 125px; text-align: left;">OCR 原始读数</th>
+                      <th style="width: 185px; text-align: left;">建议属种名称 (拉丁学名 / 纠错)</th>
+                      <th style="width: 115px; text-align: left;">生态与科属分组</th>
+                      <th style="width: 60px; text-align: center;">采纳</th>
+                      <th style="width: 82px; text-align: center;">行操作</th>
                     </tr>
                   </thead>
                   <tbody id="ocr-summary-tbody">
-                    <tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 24px;">点击左侧“执行 OCR 识别”获取属种名单</td></tr>
+                    <tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 24px;">点击左侧“执行 OCR 识别”获取属种名单</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -183,8 +208,12 @@ export class OcrReviewModal {
         </div>
 
         <div class="ui-modal__footer" style="justify-content: space-between;">
-          <div style="font-size: 11px; color: var(--text-muted);">
-            点击右下角按钮，将审核结果写入图谱下方全部花粉列名与分类属性。
+          <div style="display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--text-muted);">
+            <span>点击右下角按钮，将审核结果写入图谱下方全部花粉列名与分类属性。</span>
+            <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-secondary);" title="应用时自动将未收录或手改的有效属种名保存到本地自定义词典">
+              <input type="checkbox" id="chk-ocr-auto-save-dict" checked style="cursor: pointer;" />
+              <span>新/手改学名记入词典</span>
+            </label>
           </div>
           <div style="display: flex; gap: 8px;">
             <button class="ui-btn ui-btn--secondary" id="ocr-btn-cancel">取消</button>
@@ -212,9 +241,23 @@ export class OcrReviewModal {
     this.syncCropperColumnMarkers(null);
     this.cropperCanvas.loadRawDiagramImage();
 
-    this.reviewTable = new OcrReviewTable(modal, this.diagramData, (colId) => {
-      this.cropperCanvas?.setHighlightedColumn(colId);
-    });
+    this.reviewTable = new OcrReviewTable(
+      modal,
+      this.diagramData,
+      (colId) => {
+        this.cropperCanvas?.setHighlightedColumn(colId);
+      },
+      {
+        onTableChanged: () => {
+          const curRes = this.reviewTable?.getOcrResult() ?? null;
+          this.syncCropperColumnMarkers(curRes);
+          if (curRes) this.renderMatchNotice(curRes);
+        },
+        onRescanColumn: (colId, colIndex) => {
+          void this.rescanSingleColumn(colId, colIndex);
+        },
+      }
+    );
     this.reviewTable.updateStats();
 
     this.dictModal = new TaxaDictionaryModal(this.rpcClient, async () => {
@@ -231,6 +274,67 @@ export class OcrReviewModal {
     });
     modal.querySelector('#btn-ocr-skip-all')?.addEventListener('click', () => {
       this.reviewTable?.handleBatchAccept(false);
+    });
+
+    const selectAllRowsChk = modal.querySelector('#chk-ocr-select-all-rows') as HTMLInputElement | null;
+    selectAllRowsChk?.addEventListener('change', () => {
+      if (!this.reviewTable) return;
+      if (selectAllRowsChk.checked) {
+        const cols = this.diagramData.columns || [];
+        cols.forEach((col, cIdx) => {
+          const cid = col.id || `taxa_${cIdx}`;
+          const chk = modal.querySelector(`.ocr-row-select-chk[data-col-id="${cid}"]`) as HTMLInputElement | null;
+          if (chk && !chk.checked) chk.click();
+        });
+      } else {
+        this.reviewTable.clearRowSelection();
+      }
+    });
+
+    modal.querySelector('#btn-ocr-shift-up')?.addEventListener('click', () => {
+      if (!this.reviewTable || this.reviewTable.getSelectedRowCount() < 2) {
+        notify('请先勾选至少 2 行需要上移的列（或直接点某行右侧「↑」从该行起到末尾整体上移）。', 'info');
+        return;
+      }
+      this.reviewTable.shiftRows(-1);
+    });
+
+    modal.querySelector('#btn-ocr-shift-down')?.addEventListener('click', () => {
+      if (!this.reviewTable || this.reviewTable.getSelectedRowCount() < 2) {
+        notify('请先勾选至少 2 行需要下移的列（或直接点某行右侧「↓」从该行起到末尾整体下移）。', 'info');
+        return;
+      }
+      this.reviewTable.shiftRows(1);
+    });
+
+    const pastePanel = modal.querySelector('#ocr-batch-paste-panel') as HTMLElement | null;
+    const pasteInput = modal.querySelector('#ocr-batch-paste-input') as HTMLTextAreaElement | null;
+    const pasteOnlyEmpty = modal.querySelector('#chk-ocr-paste-only-empty') as HTMLInputElement | null;
+    modal.querySelector('#btn-ocr-batch-paste')?.addEventListener('click', () => {
+      if (!pastePanel) return;
+      const open = pastePanel.style.display === 'none';
+      pastePanel.style.display = open ? 'block' : 'none';
+      if (open) pasteInput?.focus();
+    });
+    modal.querySelector('#btn-ocr-paste-cancel')?.addEventListener('click', () => {
+      if (pastePanel) pastePanel.style.display = 'none';
+    });
+    modal.querySelector('#btn-ocr-paste-apply')?.addEventListener('click', () => {
+      if (!this.reviewTable || !pasteInput) return;
+      const names = parseBatchTaxonNames(pasteInput.value);
+      if (names.length === 0) {
+        notifyError('未解析到有效属种名，请检查粘贴内容。');
+        return;
+      }
+      const count = this.reviewTable.applyBatchNames(names, {
+        onlyEmpty: Boolean(pasteOnlyEmpty?.checked),
+      });
+      if (pastePanel) pastePanel.style.display = 'none';
+      notify(`已按列序填入 ${count} 个属种名并勾选「采纳」。`, 'success');
+    });
+
+    modal.querySelector('#btn-ocr-save-custom-dict')?.addEventListener('click', () => {
+      void this.saveUnrecognizedToDict(false);
     });
 
     modal.querySelector('#btn-ocr-run')?.addEventListener('click', () => {
@@ -380,8 +484,55 @@ export class OcrReviewModal {
       }
     } catch (err: any) {
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--accent-red); padding: 24px;">识别失败: ${err.message || err}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--accent-red); padding: 24px;">识别失败: ${err.message || err}</td></tr>`;
       }
+    }
+  }
+
+  private async rescanSingleColumn(colId: string, colIndex: number): Promise<void> {
+    if (!this.cropperCanvas || !this.reviewTable) return;
+    const angle = this.cropperCanvas.getAngle();
+    const bounds = this.cropperCanvas.getCropBounds();
+    try {
+      const res = await this.rpcClient.rescanOcrColumn(
+        colId,
+        [bounds.x0, bounds.y0, bounds.x1, bounds.y1],
+        angle
+      );
+      if (!res || !res.success) {
+        notifyError('单列重识失败');
+        return;
+      }
+      const label = (res.label ?? null) as OcrLabelEntry | null;
+      this.reviewTable.replaceColumnLabel(colId, colIndex, label);
+      if (label) {
+        notify(`Col ${colIndex + 1} 局部重识结果: ${label.suggested_name}`, 'success');
+      } else {
+        notify(`Col ${colIndex + 1} 上方区域未检测到有效文字`, 'info');
+      }
+    } catch (err: any) {
+      notifyError(`单列重识失败: ${err?.message || err}`);
+    }
+  }
+
+  private async saveUnrecognizedToDict(silent: boolean): Promise<void> {
+    if (!this.reviewTable) return;
+    const candidates = this.reviewTable.getCustomTaxaCandidates();
+    if (candidates.length === 0) {
+      if (!silent) notify('当前没有需要录入词典的未收录或手改学名。', 'info');
+      return;
+    }
+    try {
+      const res = await this.rpcClient.saveCustomTaxa({ entries: candidates }, { mode: 'append' });
+      const savedSet = new Set(candidates.map((c) => c.latin_name.toLowerCase()));
+      this.reviewTable.markTaxaAsRecognized(savedSet);
+      const badge = this.modalEl?.querySelector('#ocr-dict-badge') as HTMLElement | null;
+      await TaxaDictionaryModal.refreshDictBadge(badge, this.rpcClient);
+      if (!silent) {
+        notify(`已将 ${res.added} 个新属种记入本地词典并标绿。`, 'success');
+      }
+    } catch (err: any) {
+      if (!silent) notifyError(`录入词典失败: ${err?.message || err}`);
     }
   }
 
@@ -441,6 +592,10 @@ export class OcrReviewModal {
     }
 
     try {
+      const autoSaveChk = this.modalEl.querySelector('#chk-ocr-auto-save-dict') as HTMLInputElement | null;
+      if (autoSaveChk?.checked) {
+        await this.saveUnrecognizedToDict(true);
+      }
       const res = await this.rpcClient.call<{ confirmed_labels: any[] }, any>('ocr.applyLabels', {
         confirmed_labels: confirmed,
       });

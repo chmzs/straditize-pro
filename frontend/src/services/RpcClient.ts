@@ -1165,6 +1165,24 @@ export class RpcClient {
   }
 
   /**
+   * 仅对指定列上方局部区域重跑一次 OCR 识别。
+   */
+  public async rescanOcrColumn(
+    columnId: string,
+    labelRowBbox: [number, number, number, number],
+    angleDeg: number
+  ): Promise<{ success: boolean; column_id: string; label: unknown | null }> {
+    return this.call<
+      { column_id: string; label_row_bbox: [number, number, number, number]; angle_deg: number },
+      { success: boolean; column_id: string; label: unknown | null }
+    >('ocr.rescanColumn', {
+      column_id: columnId,
+      label_row_bbox: labelRowBbox,
+      angle_deg: angleDeg,
+    });
+  }
+
+  /**
    * 拉取持久化的用户自定义词汇并注入前端纠错词典（会话启动时调用）。
    *
    * 同样按 replace 重建：启动时前端状态虽为初始态，但语义上后端才是权威。

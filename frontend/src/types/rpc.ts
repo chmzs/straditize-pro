@@ -118,6 +118,7 @@ export type RpcMethod =
   | 'ocr.getTaxaDict'
   | 'ocr.parseTaxaText'
   | 'ocr.recognizeLabels'
+  | 'ocr.rescanColumn'
   | 'ocr.saveCustomTaxa'
   | 'ping'
   | 'point.add'

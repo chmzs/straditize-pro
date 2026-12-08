@@ -13,9 +13,12 @@ import assert from 'node:assert';
 const { computeOcrMatchNotice, renderOcrMatchNotice } = await import(
   './src/components/ocr/OcrMatchNotice.ts'
 );
-const { findMatchedLabelForColumn } = await import(
-  './src/components/ocr/OcrReviewTable.ts'
-);
+const {
+  findMatchedLabelForColumn,
+  parseBatchTaxonNames,
+  shiftColumnAssignments,
+  collectNewCustomTaxaEntries,
+} = await import('./src/components/ocr/OcrReviewTable.ts');
 
 console.log('--- 运行 OCR 配对提示 真实模块测试 ---');
 
@@ -109,3 +112,55 @@ assert.equal(
 );
 
 console.log('✔ OCR 配对提示与防错位填表 6 组断言全部通过');
+
+// ---- 7. 局部选中上下移（1）--------------------------------------------------
+const shiftCols = [
+  { id: 'c1', name: 'col01', startX: 0, endX: 50 },
+  { id: 'c2', name: 'col02', startX: 50, endX: 100 },
+  { id: 'c3', name: 'col03', startX: 100, endX: 150 },
+  { id: 'c4', name: 'col04', startX: 150, endX: 200 },
+  { id: 'c5', name: 'col05', startX: 200, endX: 250 },
+];
+const shiftLabels = [
+  { id: 'l1', ocr_text: 'Picea', suggested_name: 'Picea', suggested_zh: '', group: '', confidence: 1, status: 'auto', bbox: [], anchor_x: 10, anchor_y: 10, associated_column_id: 'c1', associated_column_index: 0, accepted: true },
+  { id: 'l2', ocr_text: 'Pinus', suggested_name: 'Pinus', suggested_zh: '', group: '', confidence: 1, status: 'auto', bbox: [], anchor_x: 60, anchor_y: 10, associated_column_id: 'c2', associated_column_index: 1, accepted: true },
+  { id: 'l3', ocr_text: 'Tsuga', suggested_name: 'Tsuga', suggested_zh: '', group: '', confidence: 1, status: 'auto', bbox: [], anchor_x: 110, anchor_y: 10, associated_column_id: 'c3', associated_column_index: 2, accepted: true },
+  { id: 'l4', ocr_text: 'Betula', suggested_name: 'Betula', suggested_zh: '', group: '', confidence: 1, status: 'auto', bbox: [], anchor_x: 160, anchor_y: 10, associated_column_id: 'c4', associated_column_index: 3, accepted: true },
+  { id: 'l5', ocr_text: 'Corylus', suggested_name: 'Corylus', suggested_zh: '', group: '', confidence: 1, status: 'auto', bbox: [], anchor_x: 210, anchor_y: 10, associated_column_id: 'c5', associated_column_index: 4, accepted: true },
+];
+// 只选中中间 c2, c3, c4（索引 1, 2, 3）下移 1 格
+assert.equal(shiftColumnAssignments(shiftLabels, shiftCols, [1, 2, 3], 1), true);
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[0], 0)?.suggested_name, 'Picea', '未选中的 c1 不动');
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[1], 1), undefined, 'c2 应空出');
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[2], 2)?.suggested_name, 'Pinus', 'Pinus 应下移到 c3');
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[3], 3)?.suggested_name, 'Tsuga', 'Tsuga 应下移到 c4');
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[4], 4)?.suggested_name, 'Corylus', '未选中的 c5 不动');
+
+// 再在 [1, 2, 3] 上移 1 格
+assert.equal(shiftColumnAssignments(shiftLabels, shiftCols, [1, 2, 3], -1), true);
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[1], 1)?.suggested_name, 'Pinus', '上移后 c2 恢复 Pinus');
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[2], 2)?.suggested_name, 'Tsuga', '上移后 c3 恢复 Tsuga');
+assert.equal(findMatchedLabelForColumn(shiftLabels, shiftCols[3], 3), undefined, '上移后末尾选中槽位 c4 空出');
+
+// ---- 8. 批量粘贴解析（2）--------------------------------------------------
+assert.deepEqual(
+  parseBatchTaxonNames('1. Picea, 2) Pinus;\nTsuga，Betula\tCorylus'),
+  ['Picea', 'Pinus', 'Tsuga', 'Betula', 'Corylus'],
+  '批量粘贴必须支持序号剥离与多种分隔符'
+);
+
+// ---- 9. 未收录/手改学名入词典收集（3）--------------------------------------
+const dictLabels = [
+  { id: 'd1', ocr_text: 'Myricaria', suggested_name: 'Myricaria', suggested_zh: '', group: '未分类', confidence: 0.9, status: 'unrecognized', bbox: [], anchor_x: 10, anchor_y: 10, associated_column_id: 'c1', associated_column_index: 0 },
+  { id: 'd2', ocr_text: 'Pinus', suggested_name: 'Pinus', suggested_zh: '松属', group: 'Conifer', confidence: 0.99, status: 'auto', bbox: [], anchor_x: 60, anchor_y: 10, associated_column_id: 'c2', associated_column_index: 1 },
+  { id: 'd3', ocr_text: '--', suggested_name: 'col03', suggested_zh: '', group: '未分类', confidence: 0.0, status: 'unrecognized', bbox: [], anchor_x: 110, anchor_y: 10, associated_column_id: 'c3', associated_column_index: 2 },
+  { id: 'd4', ocr_text: 'Betula_err', suggested_name: 'Betula_err', suggested_zh: '', group: 'Broadleaved', confidence: 0.7, status: 'confirm', bbox: [], anchor_x: 160, anchor_y: 10, user_override_name: 'Arenaria', associated_column_id: 'c4', associated_column_index: 3 },
+];
+const customCandidates = collectNewCustomTaxaEntries(dictLabels, shiftCols);
+assert.deepEqual(
+  customCandidates.map((e) => e.latin_name),
+  ['Myricaria', 'Arenaria'],
+  '只收集未收录或手改的有效学名，忽略已收录项与 col03 占位符'
+);
+
+console.log('✔ OCR 配对提示与 1+2+3+4 工具断言全部通过');

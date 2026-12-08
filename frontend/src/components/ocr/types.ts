@@ -13,6 +13,7 @@ export interface OcrLabelEntry {
   associated_column_id?: string | null;
   associated_column_index?: number | null;
   associated_column_name?: string | null;
+  unassigned_by_user?: boolean;
   user_override_name?: string;
   accepted?: boolean;
 }

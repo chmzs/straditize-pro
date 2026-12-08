@@ -92,33 +92,41 @@ export function computeOcrMatchNotice(
 export function renderOcrMatchNotice(notice: OcrMatchNotice): string {
   if (!notice.visible) return '';
 
-  const ambiguousLine =
+  const ambiguousText =
     notice.ambiguousCount > 0
-      ? `<div style="margin-top: 3px;"><strong>②</strong> 有 ${notice.ambiguousCount} 个标签落在列边界上或与其它标签同列（例如一列上方压着两个名字），后端因此没有把它们自动指派给任何列。</div>`
-      : `<div style="margin-top: 3px;"><strong>②</strong> 后端未能把这些标签自动指派到列（标签数与列数不一致，或标签跨列）。</div>`;
+      ? `${notice.ambiguousCount} 个标签落在列边界上或与其它标签同列（例如一列上方压着两个名字），后端因此没有把它们自动指派给任何列。`
+      : `后端未能把这些标签自动指派到列（标签数与列数不一致，或标签跨列）。`;
 
-  const noLabelLine =
+  const noLabelInline =
     notice.columnsWithoutLabel > 0
-      ? `<div style="margin-top: 3px;"><strong>③</strong> 其中 <strong>${notice.columnsWithoutLabel}</strong> 列完全没有识别到标签（表格里「OCR 原始读数」显示为 <code>--</code>），这些列会保留 <code>colNN</code> 编号名。</div>`
+      ? ` · <strong>${notice.columnsWithoutLabel}</strong> 列未匹配`
+      : '';
+  const noLabelDetail =
+    notice.columnsWithoutLabel > 0
+      ? `<div><strong>③</strong> 其中 <strong>${notice.columnsWithoutLabel}</strong> 列完全没有识别到标签（表格里「OCR 原始读数」显示为 <code>--</code>），这些列会保留 <code>colNN</code> 编号名。</div>`
       : '';
 
   return `
       <!-- OCR 自动配对未完成（P1-E）。判定来自后端 reconciliation.matched，不猜。 -->
-      <div class="ocr-match-notice" role="alert"
+      <details class="ocr-match-notice" role="alert"
            data-ocr-match="failed"
            data-label-count="${notice.labelCount}"
            data-columns-without-label="${notice.columnsWithoutLabel}"
            data-ambiguous-count="${notice.ambiguousCount}"
-           style="padding: 9px 10px; background: color-mix(in srgb, var(--status-warning) 8%, transparent); border: 1px solid var(--status-warning); border-left: 3px solid var(--status-warning); border-radius: 6px; margin-bottom: 8px;">
-        <div style="font-size: 11.5px; font-weight: 700; color: var(--status-warning); margin-bottom: 6px;">
-          OCR 已识别出属种名，但未能全部自动对应到列
-        </div>
-        <div style="font-size: 10.5px; line-height: 1.55; color: var(--text-secondary);">
+           style="padding: 5px 10px; background: color-mix(in srgb, var(--status-warning) 8%, transparent); border: 1px solid var(--status-warning); border-left: 3px solid var(--status-warning); border-radius: 5px; margin-bottom: 6px; font-size: 11px;">
+        <summary style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; color: var(--text-primary);">
+          <span>
+            <strong style="color: var(--status-warning);">OCR 未能全部自动对应到列</strong>：
+            识别到 <strong>${notice.labelCount}</strong> 个标签${noLabelInline}（手改或补填后自动「采纳」）
+          </span>
+          <span style="font-size: 10px; color: var(--text-muted); white-space: nowrap;">展开详情 ▾</span>
+        </summary>
+        <div style="font-size: 10.5px; line-height: 1.5; color: var(--text-secondary); margin-top: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, var(--status-warning) 35%, transparent);">
           <div><strong>①</strong> 本次共识别到 <strong>${notice.labelCount}</strong> 个标签，属种名与中文名见下表。</div>
-          ${ambiguousLine}
-          ${noLabelLine}
-          <div style="margin-top: 3px;"><strong>④</strong> 请在下表逐行核对：没有标签的行，直接在「建议属种名称」框里输入你判读的名字——输入后该行的「采纳」勾选框会自动启用并勾上，再点右下角【应用到图谱各列】即写入后端。有标签的行可以改字，同样会自动采纳。</div>
+          <div><strong>②</strong> 有 ${ambiguousText}</div>
+          ${noLabelDetail}
+          <div><strong>④</strong> 没有标签的行直接在「建议属种名称」输入即可自动勾选「采纳」；局部错位可勾选行后点「↑/↓」整体移位。</div>
         </div>
-      </div>
+      </details>
     `;
 }

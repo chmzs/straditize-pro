@@ -589,6 +589,67 @@ class OcrTaxaRecognitionEngine:
             },
         }
 
+    def recognize_single_column(
+        self,
+        diagram_image: Image.Image | np.ndarray,
+        label_row_bbox: tuple[int, int, int, int] | list[int],
+        column: dict[str, Any],
+        angle_deg: float = 45.0,
+    ) -> dict[str, Any] | None:
+        """Targets a single column's upper header strip and returns the best OCR label entry."""
+        if isinstance(diagram_image, np.ndarray):
+            full_img = Image.fromarray(diagram_image).convert("RGB")
+        else:
+            full_img = diagram_image.convert("RGB")
+
+        w_img, h_img = full_img.size
+        _lx0, ly0, _lx1, ly1 = label_row_bbox
+        cs = float(column.get("startX", column.get("start", 0.0)))
+        ce = float(column.get("endX", column.get("end", cs + 100.0)))
+        cw = max(1.0, ce - cs)
+        # 斜向文字向上延伸时会向右横跨邻列，因此右侧适当多留余量以防长词被截断
+        pad_left = max(20.0, 0.40 * cw)
+        pad_right = max(60.0, 1.50 * cw)
+
+        crop_x0 = max(0, int(round(cs - pad_left)))
+        crop_y0 = max(0, int(round(ly0 - 5)))
+        crop_x1 = min(w_img, int(round(ce + pad_right)))
+        crop_y1 = min(h_img, int(round(ly1 + 5)))
+        if crop_x1 - crop_x0 < 12 or crop_y1 - crop_y0 < 12:
+            return None
+
+        sub_img = full_img.crop((crop_x0, crop_y0, crop_x1, crop_y1))
+        rot_arr, meta = rotate_label_strip(sub_img, angle_deg=angle_deg)
+        dets = self._detect_and_recognize_regions(
+            rot_arr,
+            meta,
+            global_offset=(crop_x0, crop_y0),
+            max_box_w=max(60.0, cw * 1.75),
+        )
+        if not dets:
+            return None
+
+        candidates: list[tuple[tuple[int, float, int], dict[str, Any]]] = []
+        for det in dets:
+            ax, _ay = compute_baseline_anchor(det["bbox_orig"])
+            if not (cs - 15.0 <= ax <= ce + 4.0):
+                continue
+            entry = self._build_label_entry(0, det)
+            status_rank = 0 if entry["status"] == "auto" else (1 if entry["status"] == "confirm" else 2)
+            # 优先选靠近列左缘 startX、且识别为已知属种的标签
+            dist = abs(ax - cs)
+            candidates.append(((status_rank, dist, -len(entry["ocr_text"])), entry))
+
+        if not candidates:
+            return None
+
+        candidates.sort(key=lambda item: item[0])
+        best = candidates[0][1]
+        best["associated_column_id"] = column.get("id")
+        best["associated_column_index"] = column.get("col_index")
+        best["associated_column_name"] = column.get("name")
+        return best
+
     def _build_label_entry(self, idx: int, det: dict[str, Any]) -> dict[str, Any]:
         """Builds a single dictionary-matched label entry from a detection."""
         raw_text = det["text"]
