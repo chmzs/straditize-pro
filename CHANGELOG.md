@@ -1,5 +1,45 @@
 # 变更记录（CHANGELOG）
 
+## [2.6.0] - 2026-12-08
+
+### ✨ 新增功能 (Added)
+- **年代-深度手动描点模式与标定态持久化**：
+  - [agedepth.py](straditize_core/session_parts/agedepth.py) `agedepth.updateModel` 支持接收并持久化 4 点标定态 `calib_state` 与像素曲线 `px_points`，无需先跑自动识别即可直接手绘并保存年代-深度模型；
+  - [AgeDepthTemplate.ts](frontend/src/components/agedepth/AgeDepthTemplate.ts)、[AgeDepthModal.ts](frontend/src/components/AgeDepthModal.ts) 与 [AgeDepthController.ts](frontend/src/components/agedepth/AgeDepthController.ts) 在步骤 ③ 新增「手动描点」入口，完成四点标定后点击 `>= 2` 个点即可实时拟合、同步后端并应用。
+- **列级锁定（🔒）与清空转纯手动模式**：
+  - [digitize.py](straditize_core/session_parts/digitize.py)、[core.py](straditize_core/session_parts/core.py) 与 [project.py](straditize_core/session_parts/project.py) 支持列级 `is_locked` 持久化，锁定列在单列/批量重识别与重置时自动跳过且拒绝误改；新增 `column.clearPoints` 清空单列全部点进入纯手动描点并支持按手绘锚点重建曲线；
+  - [Sidebar.ts](frontend/src/components/Sidebar.ts)、[SidebarBridge.ts](frontend/src/services/SidebarBridge.ts) 及画布工具策略增加列锁图标与「清空」按钮，画布上拦截对锁定列的加/删/拖点操作。
+- **组级纹理处理（`texture_mode`）与背景排除色（`exclude_colors`）**：
+  - [image.py](straditize_core/image.py) 新增 `remove`（8-连通 `<20px` 去孤立点阵/短划，完整保留 1–2px 连续细黑轮廓）、`fill`（5×5 闭运算 + 去稀疏点阵 + 有界 `<=450px²` 网格填充，不再淹没封闭列框空白区）与 `guided_exclude_color_mask`（带亮度保护踢掉浅橙/浅黄气候事件带，保留穿过色带的黑线）；
+  - [XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 在 Step 6 组参数区新增「排除色 + 吸管排除」及「纹理（无/去纹理/填纹理）」控件。
+- **Step 6 组级局部二值预览与有效行覆盖率预警**：
+  - [core.py](straditize_core/session_parts/core.py) `core.extractForeground` 新增 `preview_columns` 参数，将预览遮罩裁切到当前组列带并返回逐列有效墨迹行占比 `column_coverage`；
+  - [XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 与 [InspectorBridge.ts](frontend/src/services/InspectorBridge.ts) 在调组参数时实时显示覆盖率，任意列 `< 70%` 当场点名预警。
+- **OCR 框选画布列序号标记层**：
+  - [OcrCropperCanvas.ts](frontend/src/components/ocr/OcrCropperCanvas.ts)、[OcrReviewModal.ts](frontend/src/components/OcrReviewModal.ts) 与 [OcrReviewTable.ts](frontend/src/components/ocr/OcrReviewTable.ts) 在顶部框选画布叠加可开关的 `1..N` 列序号胶囊（绿=自动、橙=待确认、红=未识别），并支持下方表格悬停联动高亮。
+
+### ⚡ 体验与优化 (Changed)
+- **折线图全局 Viterbi 连续曲线追踪器**：
+  - [digitize.py](straditize_core/session_parts/digitize.py) 新增 `_read_line_viterbi_profile`，自动识别并惩罚列内垂直虚线/实线参考线，跳过横贯分区横线与空心散点干扰，基准列 `scan_col23_line` 控制点噪点由 116 降至 71。
+- **拐点提取保峰去噪**：
+  - [curve.py](straditize_core/curve.py) 为高显著度相邻尖峰启用 `min_distance=2` 防吞峰，新增 `prune_slope_noise` 在严守 `P95 <= 1.95px`、法向误差 `<= 1.8px` 与零削峰前提下裁剪斜坡冗余过渡点（实测难图降噪 13%–16%）。
+- **年代-深度自动追踪升级（Issue `#282`）**：
+  - [age_depth_tracer.py](straditize_core/age_depth_tracer.py) 在黑白/灰度图上屏蔽离散蓝色 `14C` 概率块（同时保护穿过蓝块的深黑/红色主曲线像素），并新增分离式 95% 虚线包络左右界定向追踪。
+- **符号图纵向粘连拆分与手工区间防插点**：
+  - [digitize.py](straditize_core/session_parts/digitize.py) 新增 `_read_symbol_profile` 拆分纵向粘连符号；相邻两手工锚点之间重识别不再补插自动黄点，并抑制 `±2px` 近邻重复点。
+
+### 🐛 问题修复 (Fixed)
+- **修复夸大列蓝色内点（`main_1x`）网页刷新/重载后变黄**：
+  - [ProjectManager.ts](frontend/src/core/ProjectManager.ts) 补齐并全面改为透传归一化（`normalizeProject` 与 `draftToProjectPayload`），不再丢弃 `source`、`isLocked`、`axis_stroke_px`、组级参数等权威字段；[project.py](straditize_core/session_parts/project.py) 与 [system.py](straditize_core/rpc_methods/system.py) 完整落盘并恢复自动与手工 `main_1x`/`exagg_*` 标签。
+- **修复纯手动年代模型无 CI 包络时重载崩溃**：
+  - [project.py](straditize_core/session_parts/project.py) 恢复 `px_points` 时严格判 `is not None`，消除 `x_min: null` 被转成 0 维 `nan` 数组触发的 `IndexError`，并补齐 `x_depth_y_age` 方向恢复。
+- **修复 Step 4 自动分列拖动微调未生效竞态**：
+  - [main.ts](frontend/src/main.ts) 为列边界更新引入单列串行队列并在确认分列前 flush 待写微调，叠加 `MIN_COL_WIDTH=4` 防反转。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- 新增前后端双端往返契约门禁 [test-project-roundtrip-contract.mjs](frontend/test-project-roundtrip-contract.mjs) 与 [test_roundtrip_contract_gate.py](tests/unit/test_roundtrip_contract_gate.py)，以及 [test_manual_modes_and_column_lock.py](tests/unit/test_manual_modes_and_column_lock.py)，收录难图样张 [patterned_fill_4cols.jpg](tests/unit/fixtures/hard_diagrams/patterned_fill_4cols.jpg)；
+- [ci.yml](.github/workflows/ci.yml) 将 Playwright E2E 拆分为 2 个并行 shard（`--shard=1/2`、`2/2`），将 CI 总耗时由 ~30 分钟压降至 ~15–18 分钟。
+
 ## [2.5.1] - 2026-12-04
 
 ### ✨ 新增功能 (Added)
