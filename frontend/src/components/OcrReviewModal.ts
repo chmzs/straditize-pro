@@ -6,9 +6,11 @@ import { notify, notifyError } from '../ui/feedback';
 import {
   OcrLabelEntry,
   OcrRecognitionResult,
+  OcrSessionCache,
   OcrCropperCanvas,
   OcrReviewTable,
   TaxaDictionaryModal,
+  computeOcrCacheSignature,
   findMatchedLabelForColumn,
   parseBatchTaxonNames,
 } from './ocr';
@@ -34,6 +36,7 @@ export class OcrReviewModal {
   private reviewTable: OcrReviewTable | null = null;
   private dictModal: TaxaDictionaryModal | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private cachedState: OcrSessionCache | null = null;
 
   constructor(
     container: HTMLElement,
@@ -53,12 +56,19 @@ export class OcrReviewModal {
       this.diagramData = latestData;
     }
 
+    const sig = computeOcrCacheSignature(this.diagramData);
+    const hitCache = this.cachedState && this.cachedState.signature === sig ? this.cachedState : null;
+    if (!hitCache) {
+      this.cachedState = null;
+    }
+
     const roi = this.diagramData.roi;
-    const initialCropX0 = Math.round(roi.xMin);
-    const initialCropX1 = Math.round(roi.xMax);
     const textBandHeight = Math.min(roi.yMin, Math.max(120, Math.round((roi.yMax - roi.yMin) * 0.35)));
-    const initialCropY0 = Math.max(0, Math.round(roi.yMin - textBandHeight));
-    const initialCropY1 = Math.round(roi.yMin + 15);
+    const initialCropX0 = hitCache ? hitCache.cropBounds.x0 : Math.round(roi.xMin);
+    const initialCropX1 = hitCache ? hitCache.cropBounds.x1 : Math.round(roi.xMax);
+    const initialCropY0 = hitCache ? hitCache.cropBounds.y0 : Math.max(0, Math.round(roi.yMin - textBandHeight));
+    const initialCropY1 = hitCache ? hitCache.cropBounds.y1 : Math.round(roi.yMin + 15);
+    const initialAngle = hitCache ? hitCache.angle : 45;
 
     const modal = document.createElement('div');
     modal.className = 'modal-backdrop';
@@ -403,9 +413,35 @@ export class OcrReviewModal {
     // 4. 初始化词汇表徽标
     const badgeEl = modal.querySelector('#ocr-dict-badge') as HTMLElement | null;
     void TaxaDictionaryModal.refreshDictBadge(badgeEl, this.rpcClient);
+
+    // 5. 若同图同分列存在上次状态，自动还原角度、识别结果与手改内容
+    if (hitCache) {
+      this.cropperCanvas.setAngle(initialAngle);
+      if (rng) rng.value = String(initialAngle);
+      if (valEl) valEl.textContent = `${initialAngle}°`;
+      modal.querySelectorAll('.ocr-angle-btn').forEach((b) => {
+        b.classList.toggle('active', parseFloat(b.getAttribute('data-angle') || '-999') === initialAngle);
+      });
+      if (hitCache.ocrResult) {
+        this.reviewTable.setOcrResult(hitCache.ocrResult);
+        this.syncCropperColumnMarkers(hitCache.ocrResult);
+        this.renderMatchNotice(hitCache.ocrResult);
+      }
+    }
+  }
+
+  private saveCurrentCache(): void {
+    if (!this.cropperCanvas) return;
+    this.cachedState = {
+      signature: computeOcrCacheSignature(this.diagramData),
+      cropBounds: this.cropperCanvas.getCropBounds(),
+      angle: this.cropperCanvas.getAngle(),
+      ocrResult: this.reviewTable?.getOcrResult() ?? null,
+    };
   }
 
   public close(): void {
+    this.saveCurrentCache();
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.cropperCanvas?.dispose();
@@ -424,7 +460,7 @@ export class OcrReviewModal {
     const bounds = this.cropperCanvas.getCropBounds();
 
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--accent-blue); padding: 24px;">正在以 ${angle}° 旋转扶正并执行 PP-OCRv6 识别与 500+ 植物学词典匹配...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--accent-blue); padding: 24px;">正在以 ${angle}° 旋转扶正并执行 PP-OCRv6 识别与 500+ 植物学词典匹配...</td></tr>`;
     }
 
     try {

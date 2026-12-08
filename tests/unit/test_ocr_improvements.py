@@ -138,3 +138,34 @@ def test_session_ocr_rescan_column_targets_requested_column(tmp_path):
     # 即使纯像素字太小未检出，返回契约也必须严格为 None 或带 associated_column_id 的条目
     if res["label"] is not None:
         assert res["label"]["associated_column_id"] == "roi_1_col02"
+
+
+def test_ocr_apply_labels_allows_swapping_or_shifting_existing_column_names():
+    """两列交换名称或整段顺移时，最终态无重名，ocr.applyLabels 不得误报冲突；真重复仍应报错。"""
+    import pytest
+    from straditize_core.protocol import JsonRpcError
+    from straditize_core.session import StraditizeSession
+
+    sess = StraditizeSession()
+    sess.columns = [
+        {"id": "roi_1_col19", "col_index": 0, "name": "Thalictrum", "species": "Thalictrum", "roi_id": "roi_1"},
+        {"id": "roi_1_col20", "col_index": 1, "name": "Umbelliferae", "species": "Umbelliferae", "roi_id": "roi_1"},
+    ]
+    sess.taxa_names = ["Thalictrum", "Umbelliferae"]
+
+    res = sess.ocr_apply_labels(
+        [
+            {"associated_column_id": "roi_1_col19", "suggested_name": "Umbelliferae"},
+            {"associated_column_id": "roi_1_col20", "suggested_name": "Thalictrum"},
+        ]
+    )
+    assert res["success"] is True
+    assert [c["name"] for c in sess.columns] == ["Umbelliferae", "Thalictrum"]
+
+    with pytest.raises(JsonRpcError):
+        sess.ocr_apply_labels(
+            [
+                {"associated_column_id": "roi_1_col19", "suggested_name": "Pinus"},
+                {"associated_column_id": "roi_1_col20", "suggested_name": "Pinus"},
+            ]
+        )

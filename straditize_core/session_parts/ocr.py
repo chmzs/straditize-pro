@@ -306,10 +306,14 @@ class OcrSessionMixin:
                 )
                 continue
 
-            validate_column_unique_name(sim_columns, matched_idx, clean_name)
             sim_columns[matched_idx]["name"] = clean_name
             sim_columns[matched_idx]["species"] = clean_name
             planned.append((matched_idx, str(col_id), clean_name))
+
+        # 两阶段校验：先将整批新列名写入模拟副本，再校验最终态唯一性，
+        # 避免“两列交换名称”或“整段顺移 1 格”时被尚未更新的邻列旧名误判冲突。
+        for matched_idx, _col_id, clean_name in planned:
+            validate_column_unique_name(sim_columns, matched_idx, clean_name)
 
         if confirmed_labels and not planned:
             raise JsonRpcError(

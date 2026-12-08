@@ -143,6 +143,28 @@ export function collectNewCustomTaxaEntries(
   return entries;
 }
 
+export interface OcrSessionCache {
+  signature: string;
+  cropBounds: { x0: number; y0: number; x1: number; y1: number };
+  angle: number;
+  ocrResult: OcrRecognitionResult | null;
+}
+
+/**
+ * 生成当前图谱与分列结构的缓存指纹（只绑定底图尺寸与列边界，不绑定列名，
+ * 以便应用列名或手改后重开仍能命中上次审核结果；切图或重分列时自动失效）。
+ */
+export function computeOcrCacheSignature(data: {
+  imageWidth?: number;
+  imageHeight?: number;
+  columns?: Array<{ id?: string; startX: number; endX: number }>;
+}): string {
+  const colsSig = (data.columns || [])
+    .map((c, i) => `${c.id || `taxa_${i}`}:${Math.round(c.startX)}:${Math.round(c.endX)}`)
+    .join(',');
+  return `${data.imageWidth || 0}x${data.imageHeight || 0}|${colsSig}`;
+}
+
 export class OcrReviewTable {
   private container: HTMLElement;
   private diagramData: DiagramData;

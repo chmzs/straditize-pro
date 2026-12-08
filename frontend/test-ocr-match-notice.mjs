@@ -18,6 +18,7 @@ const {
   parseBatchTaxonNames,
   shiftColumnAssignments,
   collectNewCustomTaxaEntries,
+  computeOcrCacheSignature,
 } = await import('./src/components/ocr/OcrReviewTable.ts');
 
 console.log('--- 运行 OCR 配对提示 真实模块测试 ---');
@@ -161,6 +162,37 @@ assert.deepEqual(
   customCandidates.map((e) => e.latin_name),
   ['Myricaria', 'Arenaria'],
   '只收集未收录或手改的有效学名，忽略已收录项与 col03 占位符'
+);
+
+// ---- 10. 会话级缓存签名稳定性与失效条件 ------------------------------------
+const baseData = {
+  imageWidth: 2000,
+  imageHeight: 900,
+  columns: [
+    { id: 'c1', name: 'col01', startX: 100, endX: 150 },
+    { id: 'c2', name: 'col02', startX: 150, endX: 220 },
+  ],
+};
+const renamedData = {
+  ...baseData,
+  columns: [
+    { id: 'c1', name: 'Picea', startX: 100, endX: 150 },
+    { id: 'c2', name: 'Pinus', startX: 150, endX: 220 },
+  ],
+};
+const reSplitData = {
+  ...baseData,
+  columns: [{ id: 'c1', name: 'col01', startX: 100, endX: 220 }],
+};
+assert.equal(
+  computeOcrCacheSignature(baseData),
+  computeOcrCacheSignature(renamedData),
+  '仅修改列名后，缓存签名必须保持一致，重开弹窗才能还原上次结果'
+);
+assert.notEqual(
+  computeOcrCacheSignature(baseData),
+  computeOcrCacheSignature(reSplitData),
+  '重新分列或换图后，缓存签名必须变化并失效'
 );
 
 console.log('✔ OCR 配对提示与 1+2+3+4 工具断言全部通过');
