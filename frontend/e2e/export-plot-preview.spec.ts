@@ -76,11 +76,13 @@ interface PlotGeometry {
  */
 async function plotGeometry(page: Page): Promise<PlotGeometry | null> {
   return page.evaluate(() => {
+    const stage = document.querySelector('#wpd-plot-stage') as HTMLElement | null;
     const img = document.querySelector('#wpd-plot-image') as HTMLImageElement | null;
     const frame = document.querySelector('#wpd-plot-frame') as HTMLElement | null;
     if (!img || !frame) return null;
-    const m = new DOMMatrix(getComputedStyle(img).transform);
-    const rect = img.getBoundingClientRect();
+    const transformTarget = stage ?? img;
+    const m = new DOMMatrix(getComputedStyle(transformTarget).transform);
+    const rect = transformTarget.getBoundingClientRect();
     const boxW = img.offsetWidth;
     const boxH = img.offsetHeight;
     const nw = img.naturalWidth;
@@ -263,7 +265,7 @@ test.describe('出图预览：缩放 / 平移 / 关闭 / 下载格式', () => {
     await openApp(page);
   });
 
-  test('默认填充显示全貌：contain + 整幅可见 + 预览框高度不超过 46vh', async ({ page }) => {
+  test('默认填充显示全貌：contain + 整幅可见 + 预览框大画幅且不撑出视口', async ({ page }) => {
     await openPreview(page);
     const geometry = await plotGeometry(page);
     expect(geometry, '预览图必须已解码').not.toBeNull();
@@ -290,10 +292,10 @@ test.describe('出图预览：缩放 / 平移 / 关闭 / 下载格式', () => {
     // 且画面确实顶满了一边（2400 高的长图在 46vh 框里应是「高度顶满」）。
     expect(geometry!.screenContent.height).toBeCloseTo(geometry!.frame.clientHeight, 0);
 
-    // 容器高度上限：46vh。
+    // 大画幅占满弹窗剩余空间（>= 360px），同时弹窗本身不得被撑出视口。
     const viewport = page.viewportSize();
-    expect(viewport, '需要固定视口才能算 46vh').not.toBeNull();
-    expect(geometry!.frame.clientHeight).toBeLessThanOrEqual(viewport!.height * 0.46 + 1);
+    expect(viewport, '需要固定视口才能核对不撑爆视口').not.toBeNull();
+    expect(geometry!.frame.clientHeight).toBeGreaterThanOrEqual(360);
     // 弹窗本身也不得被撑出视口（长图不得把弹窗撑爆）。
     const dialog = await page.locator('.ui-modal').first().boundingBox();
     expect(dialog).not.toBeNull();

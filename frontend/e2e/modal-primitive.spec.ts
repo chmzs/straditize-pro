@@ -297,7 +297,7 @@ test.describe('模态框原语与主题契约', () => {
     await expect(rpcDialog).toHaveCount(0);
   });
 
-  test('ExportModal 导出弹窗：专属关闭 ID #export-modal-close 且尺寸严格收敛至 1180px', async ({ page }) => {
+  test('ExportModal 导出弹窗：专属关闭 ID #export-modal-close 且尺寸收敛至 1420px', async ({ page }) => {
     await resetBaseline(page);
 
     await page.locator('#btn-export-csv').click();
@@ -314,7 +314,7 @@ test.describe('模态框原语与主题契约', () => {
     const closeBtn = exportDialog.locator('#export-modal-close');
     await expect(closeBtn, '应使用专属 #export-modal-close').toHaveCount(1);
 
-    // 验证尺寸收敛：在 1680x1050 视口下，max-width 应为 1180px（消除历史 1200px 冲突）
+    // 验证尺寸收敛：在 1680x1050 视口下，width = min(1420px, 96vw) 应为 1420px
     // 注意： 必须先等入场动画结束：`.modal-dialog` 有 `animation: modalEnter .2s`（scale），
     // 动画中途 `getBoundingClientRect()` 量到的是缩放后的值（实测 1132.8 / 1144 / 1168 三种），
     // 与 `getComputedStyle().width`（恒 1180px）不符。这不是尺寸回归。
@@ -324,7 +324,7 @@ test.describe('模态框原语与主题契约', () => {
     const box = await exportDialog.boundingBox();
     expect(box).not.toBeNull();
     if (box) {
-      expect(Math.round(box.width), '导出弹窗容器宽度应严格等于 1180px').toBe(1180);
+      expect(Math.round(box.width), '导出弹窗容器宽度应严格等于 1420px').toBe(1420);
     }
 
     // 关闭弹窗
