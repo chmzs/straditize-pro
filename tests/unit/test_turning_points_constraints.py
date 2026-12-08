@@ -358,3 +358,75 @@ def test_prune_slope_noise_removes_redundant_beads_while_keeping_peaks():
     recon = np.interp(raw_rows, nr, nv)
     assert abs(recon[20] - 90.0) < 1e-6  # 峰顶零削峰
     assert float(np.percentile(np.abs(recon - raw_vals), 95)) <= 2.0 + 1e-9
+
+
+def test_classify_column_resolution_tiers():
+    """应按列宽与高度自动识别 low / medium / high 三级分辨率并给出对应缩放参数。"""
+    from straditize_core.curve import classify_column_resolution
+
+    low = classify_column_resolution(45.0, 600)
+    med = classify_column_resolution(110.0, 800)
+    high = classify_column_resolution(220.0, 1200)
+
+    assert low["tier"] == "low" and low["upsample_factor"] == 2 and low["turning_min_distance"] == 4
+    assert med["tier"] == "medium" and med["upsample_factor"] == 1
+    assert high["tier"] == "high" and high["upsample_factor"] == 1 and high["slope_jitter_px"] == 0.0
+
+
+def test_subpixel_line_centroid_resolves_antialiased_peak():
+    """低分辨率抗锯齿曲线的灰度加权重心应精确还原亚像素中心（误差 < 0.2px）。"""
+    from straditize_core.curve import subpixel_line_centroid
+
+    xs = np.arange(20, dtype=float)
+    true_cx = 10.32
+    gray_row = 255.0 - 220.0 * np.exp(-0.5 * ((xs - true_cx) / 0.85) ** 2)
+    est = subpixel_line_centroid(gray_row, 9, 11, l_bg=255.0)
+    assert abs(est - true_cx) < 0.15
+
+
+def test_smooth_subpixel_slope_jitter_preserves_peaks_and_removes_sawtooth():
+    """斜坡 1px 反向锯齿毛刺应被平滑压平，且真实尖峰零削峰。"""
+    from straditize_core.curve import smooth_subpixel_slope_jitter
+
+    xs = np.array([5.0, 8.0, 11.0, 10.2, 14.0, 17.0, 26.0, 18.0, 13.0, 9.0, 5.0])
+    out = smooth_subpixel_slope_jitter(xs, max_jitter_px=1.35)
+    assert out[6] == pytest.approx(26.0)  # 峰尖绝不削峰
+    assert out[3] > xs[3]  # 锯齿凹陷点被拉向斜坡
+
+
+def test_low_res_viterbi_2x_bicubic_tracks_antialiased_slope_smoothly():
+    """窄列 (45px) 低清抗锯齿斜坡 + 尖峰经过 2x 上采样与亚像素重心后，斜坡 MAE 应显著低于 0.35px。"""
+    from skimage.measure import label as cc_label
+    from straditize_core.session import StraditizeSession
+
+    h, w = 60, 45
+    true_xs = np.concatenate(
+        [
+            np.full(10, 6.0),
+            np.linspace(6.0, 32.0, 20),
+            np.linspace(32.0, 6.0, 20)[1:],
+            np.full(11, 6.0),
+        ]
+    )
+    xs_grid = np.arange(w, dtype=float)[None, :]
+    gray_band = 255.0 - 210.0 * np.exp(-0.5 * ((xs_grid - true_xs[:, None]) / 0.9) ** 2)
+    band = gray_band < 170.0
+    lbl = cc_label(band, connectivity=2)
+    areas = np.bincount(lbl.ravel())
+
+    pts = StraditizeSession._read_line_viterbi_profile(
+        band=band,
+        gray_band=gray_band,
+        c_start=100,
+        y0=0,
+        y1=h,
+        band_axis_offsets=np.empty(0, dtype=int),
+        band_labels=lbl,
+        band_label_areas=areas,
+        zero_offset=0.0,
+        l_bg=255.0,
+    )
+    est_xs = np.array([p["x"] - 100.0 for p in pts], dtype=float)
+    slope_mae = float(np.mean(np.abs(est_xs[10:49] - true_xs[10:49])))
+    assert slope_mae < 0.35
+    assert abs(est_xs[29] - 32.0) < 0.6

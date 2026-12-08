@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -926,3 +927,114 @@ class ControlPointSet:
     ) -> np.ndarray:
         """Reconstruct values along target_rows."""
         return reconstruct_curve(self.rows, self.values, target_rows, method=method)
+
+
+def classify_column_resolution(
+    col_width_px: float,
+    band_height_px: int = 0,
+    stroke_width_px: float = 2.0,
+) -> dict[str, Any]:
+    """根据列宽、采样高度与线宽划分分辨率等级，并输出自适应追踪参数。
+
+    - ``low``: 窄列或低分辨率扫描图（如列宽 < 70px），启用 2x 横向双三次上采样 +
+      斜坡防锯齿平滑 + 紧凑峰距；
+    - ``medium``: 中等分辨率（70px <= col_width < 150px），启用亚像素重心 + 轻度斜坡去抖；
+    - ``high``: 高分辨率宽列（col_width >= 150px），仅做亚像素重心，保留全部细微特征。
+    """
+    w = max(1.0, float(col_width_px))
+    h = max(0, int(band_height_px))
+    sw = max(1.0, float(stroke_width_px))
+
+    if w < 70.0 or (w < 95.0 and 0 < h < 400):
+        return {
+            "tier": "low",
+            "col_width_px": w,
+            "stroke_width_px": sw,
+            "upsample_factor": 2,
+            "viterbi_dx_weight": 0.95,
+            "slope_jitter_px": 1.35,
+            "turning_min_distance": 4,
+        }
+    if w < 150.0:
+        return {
+            "tier": "medium",
+            "col_width_px": w,
+            "stroke_width_px": sw,
+            "upsample_factor": 1,
+            "viterbi_dx_weight": 1.15,
+            "slope_jitter_px": 0.85,
+            "turning_min_distance": 3,
+        }
+    return {
+        "tier": "high",
+        "col_width_px": w,
+        "stroke_width_px": sw,
+        "upsample_factor": 1,
+        "viterbi_dx_weight": 1.25,
+        "slope_jitter_px": 0.0,
+        "turning_min_distance": 3,
+    }
+
+
+def subpixel_line_centroid(
+    gray_row: np.ndarray | None,
+    r0: int,
+    r1: int,
+    l_bg: float = 255.0,
+) -> float:
+    """对前景线段 [r0, r1] 计算灰度暗度加权的亚像素线心位置。
+
+    向线段左右各扩 1px 抗锯齿过渡晕（不越界），以 ``max(0, l_bg - g)^1.5`` 为权重；
+    若无灰度信息或有效权重和为零，退回几何中点 ``0.5 * (r0 + r1)``。
+    """
+    geom_mid = 0.5 * (r0 + r1)
+    if gray_row is None or len(gray_row) == 0:
+        return geom_mid
+    lo = max(0, int(r0) - 1)
+    hi = min(len(gray_row) - 1, int(r1) + 1)
+    if hi < lo:
+        return geom_mid
+    xs = np.arange(lo, hi + 1, dtype=float)
+    darkness = np.maximum(0.0, float(l_bg) - gray_row[lo : hi + 1].astype(float))
+    weights = np.power(darkness, 1.5)
+    w_sum = float(np.sum(weights))
+    if w_sum <= 1e-6:
+        return geom_mid
+    return float(np.sum(xs * weights) / w_sum)
+
+
+def smooth_subpixel_slope_jitter(
+    xs: np.ndarray,
+    max_jitter_px: float = 1.35,
+) -> np.ndarray:
+    """保峰去阶梯：消除低分辨率斜坡上的 1px 回折毛刺，严格保护全部局部极值峰尖。"""
+    arr = np.asarray(xs, dtype=float).copy()
+    n = len(arr)
+    if n < 5 or max_jitter_px <= 0.0:
+        return arr
+
+    # 标记所有显著局部极值（峰尖/谷底），绝不削峰
+    is_extremum = np.zeros(n, dtype=bool)
+    is_extremum[0] = True
+    is_extremum[-1] = True
+    for i in range(1, n - 1):
+        dl = arr[i] - arr[i - 1]
+        dr = arr[i + 1] - arr[i]
+        # 同侧严格单调反转且突刺幅度超过毛刺阈值，或平台极值端
+        if (dl > 0 and dr < 0 and min(dl, -dr) > max_jitter_px) or (
+            dl < 0 and dr > 0 and min(-dl, dr) > max_jitter_px
+        ):
+            is_extremum[i] = True
+        elif abs(arr[i] - arr[i - 1]) > max_jitter_px and abs(arr[i] - arr[i + 1]) > max_jitter_px:
+            is_extremum[i] = True
+
+    out = arr.copy()
+    for i in range(1, n - 1):
+        if is_extremum[i]:
+            continue
+        dl = arr[i] - arr[i - 1]
+        dr = arr[i + 1] - arr[i]
+        # 仅修复斜坡上的反向小锯齿回折（单侧回折幅度 <= max_jitter_px）
+        if dl * dr < 0 and min(abs(dl), abs(dr)) <= max_jitter_px:
+            out[i] = 0.25 * arr[i - 1] + 0.5 * arr[i] + 0.25 * arr[i + 1]
+    return out

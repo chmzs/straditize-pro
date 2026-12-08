@@ -19,10 +19,13 @@ except ImportError:
 
 from ..curve import (
     VERTICAL_TOLERANCE_PX,
+    classify_column_resolution,
     detect_turning_points_vertical,
     enforce_error_bound,
     prune_axis_pileups,
     prune_slope_noise,
+    smooth_subpixel_slope_jitter,
+    subpixel_line_centroid,
 )
 from ..digitize import (
     _axis_ink_offsets,
@@ -1116,6 +1119,7 @@ class DigitizeSessionMixin:
                 band_labels=band_labels,
                 band_label_areas=band_label_areas,
                 zero_offset=zero_offset,
+                l_bg=l_bg,
             )
 
         for row_y in range(y0, y1):
@@ -1193,68 +1197,124 @@ class DigitizeSessionMixin:
         c_start: int,
         y0: int,
         y1: int,
-        band_axis_offsets: set[int],
+        band_axis_offsets: np.ndarray,
         band_labels: np.ndarray,
         band_label_areas: np.ndarray,
         zero_offset: float = 0.0,
+        l_bg: float = 255.0,
     ) -> list[dict[str, float]]:
-        """全局最小代价 Viterbi 连续折线追踪器（抗空心散点、点阵与垂直虚线参考线干扰）。
+        """全局最小代价 Viterbi 连续折线追踪器（分辨率分级自适应 + 2x 亚像素重心 + 保峰平滑）。
 
-        对干净单线列，每行仅 1 个候选段，退化为精确线心；对叠加散点/虚线参考线/横贯带线的
-        复杂折线列，结合连通域主干面积、灰度暗度、垂直参考线惩罚与相邻行连续性代价，
-        稳定锁死主平滑曲线而不在参考竖线或散点处跳偏。
+        根据列宽与采样高度自动识别 low / medium / high 分辨率级别：
+        - low 窄列有灰度图时启用横向 2x 双三次上采样 + 灰度加权亚像素重心 + 斜坡去阶梯；
+        - medium/high 列直接用灰度加权亚像素重心，兼顾精度与速度。
         """
         h = min(int(band.shape[0]), max(0, y1 - y0))
         w = int(band.shape[1]) if band.ndim == 2 else 0
         if h <= 0 or w <= 0:
             return []
 
+        res_profile = classify_column_resolution(w, h)
+        upsample = (
+            int(res_profile["upsample_factor"])
+            if gray_band is not None and w >= 8 and gray_band.shape[0] >= h and gray_band.shape[1] >= w
+            else 1
+        )
+        axis_arr = np.asarray(list(band_axis_offsets), dtype=int) if not isinstance(band_axis_offsets, np.ndarray) else band_axis_offsets
+        if upsample == 2:
+            from PIL import Image
+
+            w_work = w * 2
+            gray_src = np.clip(gray_band[:h, :w], 0, 255).astype(np.uint8)
+            gray_work = np.asarray(
+                Image.fromarray(gray_src).resize(
+                    (w_work, h), Image.Resampling.BICUBIC
+                ),
+                dtype=float,
+            )
+            # 按双三次像素中心对齐：将原图二值 mask 同步升到 2x 网格，并保留双三次灰度暗度阈值细化
+            band_2x_mask = np.repeat(band[:h, :w], 2, axis=1)
+            band_labels_work = np.repeat(band_labels[:h, :w], 2, axis=1)
+            fg_vals = gray_src[band[:h, :w]]
+            if fg_vals.size > 0:
+                fg_thresh = min(float(l_bg) - 8.0, float(np.percentile(fg_vals, 85)) + 15.0)
+                # 仅在原始二值前景邻域 1px 内做双三次暗度细化，绝不引入远端背景噪点
+                dilated_mask = band_2x_mask.copy()
+                dilated_mask[:, 1:] |= band_2x_mask[:, :-1]
+                dilated_mask[:, :-1] |= band_2x_mask[:, 1:]
+                band_work = dilated_mask & (gray_work <= fg_thresh)
+                # 若某行被细化清空，回退该行原始 2x 掩膜
+                empty_rows = band_2x_mask.any(axis=1) & ~band_work.any(axis=1)
+                band_work[empty_rows] = band_2x_mask[empty_rows]
+            else:
+                band_work = band_2x_mask
+            axis_offsets_work = (
+                np.unique(np.concatenate([axis_arr * 2, axis_arr * 2 + 1]))
+                if axis_arr.size > 0
+                else np.empty(0, dtype=int)
+            )
+            zero_work = float(zero_offset) * 2.0
+        else:
+            w_work = w
+            band_work = band[:h, :w]
+            gray_work = gray_band[:h, :w] if gray_band is not None else None
+            band_labels_work = band_labels[:h, :w]
+            axis_offsets_work = axis_arr
+            zero_work = float(zero_offset)
+
         max_area = (
             float(np.max(band_label_areas[1:])) if len(band_label_areas) > 1 else 1.0
         )
-        # 1. 探测列内部垂直参考线（实线或虚线）：占据 >=28% 行且 >=65% 占据行横向宽度 <=3px
-        vref_cols = np.zeros(w, dtype=bool)
-        left_guard = max(4, int(round(zero_offset)) + 2)
-        for x in range(left_guard, max(left_guard, w - 3)):
-            col_ink = band[:h, x]
+        # 1. 探测列内部垂直参考线（实线或虚线）：占据 >=28% 行且 >=65% 占据行横向宽度 <=3px*upsample
+        vref_cols = np.zeros(w_work, dtype=bool)
+        left_guard = max(4 * upsample, int(round(zero_work)) + 2 * upsample)
+        max_vref_run = 3 * upsample
+        for x in range(left_guard, max(left_guard, w_work - 3 * upsample)):
+            col_ink = band_work[:h, x]
             if float(np.mean(col_ink)) < 0.28:
                 continue
             occ_rows = np.where(col_ink)[0]
             narrow_hits = 0
             for ry in occ_rows:
                 left = x
-                while left > 0 and band[ry, left - 1]:
+                while left > 0 and band_work[ry, left - 1]:
                     left -= 1
                 right = x
-                while right < w - 1 and band[ry, right + 1]:
+                while right < w_work - 1 and band_work[ry, right + 1]:
                     right += 1
-                if (right - left + 1) <= 3:
+                if (right - left + 1) <= max_vref_run:
                     narrow_hits += 1
             if narrow_hits / max(1, len(occ_rows)) >= 0.65:
-                vref_cols[max(0, x - 1) : min(w, x + 2)] = True
+                vref_cols[max(0, x - upsample) : min(w_work, x + upsample + 1)] = True
 
         # 2. 逐行收集候选前景段（跳过横贯整列的分区横线与左右边框）
-        spine_cutoff = max(2, int(round(zero_offset)) + 1)
+        spine_cutoff = max(2 * upsample, int(round(zero_work)) + upsample)
         row_cands: list[list[tuple[float, float]]] = []
         for local_y in range(h):
-            fg = np.where(band[local_y])[0]
-            if len(fg) == 0 or (w >= 12 and len(fg) > 0.65 * w):
+            fg = np.where(band_work[local_y])[0]
+            if len(fg) == 0 or (w_work >= 12 * upsample and len(fg) > 0.65 * w_work):
                 row_cands.append([])
                 continue
-            data_idx = _without_axis_ink(fg, band_axis_offsets)
+            data_idx = _without_axis_ink(fg, axis_offsets_work)
             if len(data_idx) == 0:
                 row_cands.append([])
                 continue
             splits = np.where(np.diff(data_idx) > 1)[0] + 1
             runs = np.split(data_idx, splits)
+            gray_row = (
+                gray_work[local_y]
+                if gray_work is not None and local_y < gray_work.shape[0]
+                else None
+            )
             cands: list[tuple[float, float]] = []
             for run in runs:
                 r0, r1 = int(run[0]), int(run[-1])
-                if w >= 10 and r0 >= w - 2:
+                if w_work >= 10 * upsample and r0 >= w_work - 2 * upsample:
                     continue
-                cx = 0.5 * (r0 + r1)
-                r_width = r1 - r0 + 1
-                run_lbls = band_labels[local_y, run]
+                cx_work = subpixel_line_centroid(gray_row, r0, r1, l_bg=l_bg)
+                cx = (cx_work * 0.5 - 0.25) if upsample == 2 else cx_work
+                r_width = (r1 - r0 + 1) / float(upsample)
+                run_lbls = band_labels_work[local_y, run]
                 comp_area = max(
                     (
                         int(band_label_areas[int(lb)])
@@ -1264,14 +1324,14 @@ class DigitizeSessionMixin:
                     default=0,
                 )
                 area_norm = min(1.0, comp_area / max(1.0, max_area))
-                if gray_band is not None and local_y < gray_band.shape[0]:
-                    mean_g = float(np.mean(gray_band[local_y, run])) / 255.0
+                if gray_row is not None:
+                    mean_g = float(np.mean(gray_row[run])) / 255.0
                 else:
                     mean_g = 0.0
-                on_vref = bool(np.all(vref_cols[run])) and r_width <= 3
+                on_vref = bool(np.all(vref_cols[run])) and r_width <= 3.0
                 vref_pen = 18.0 if on_vref else 0.0
                 spine_pen = 12.0 if r1 <= spine_cutoff else 0.0
-                width_pen = 2.0 if r_width > 8 else 0.0
+                width_pen = 2.0 if r_width > 8.0 else 0.0
                 emit = (
                     (1.0 - area_norm) * 8.0
                     + mean_g * 6.0
@@ -1290,6 +1350,7 @@ class DigitizeSessionMixin:
             ]
 
         # 3. Viterbi 动态规划求解全局最优连续曲线
+        dx_weight = float(res_profile["viterbi_dx_weight"])
         dp_prev = np.array([c[1] for c in row_cands[valid_rows[0]]], dtype=float)
         back: list[np.ndarray] = []
         for idx in range(1, len(valid_rows)):
@@ -1302,7 +1363,7 @@ class DigitizeSessionMixin:
             bp = np.empty(len(curr_cands), dtype=int)
             for j, (cx, emit) in enumerate(curr_cands):
                 dx = np.abs(cx - prev_xs)
-                trans = (dx / (1.0 + 0.25 * (dy - 1))) * 1.15 + 0.02 * (dx**2) / dy
+                trans = (dx / (1.0 + 0.25 * (dy - 1))) * dx_weight + 0.02 * (dx**2) / dy
                 scores = dp_prev + trans
                 best_i = int(np.argmin(scores))
                 dp_curr[j] = scores[best_i] + emit
@@ -1317,10 +1378,16 @@ class DigitizeSessionMixin:
             best_idx = int(back[idx][best_idx])
             chosen[idx] = row_cands[valid_rows[idx]][best_idx][0]
 
-        # 4. 仅在首末有效行之间插值补齐被横线/缺口跳过的行；首末之外保持 c_start（与原契约一致）
+        # 4. 仅在首末有效行之间插值补齐被横线/缺口跳过的行；对 low/medium 列做保峰斜坡去阶梯
         first_v, last_v = valid_rows[0], valid_rows[-1]
         v_arr = np.array(valid_rows, dtype=float)
         interp_xs = np.interp(np.arange(h, dtype=float), v_arr, chosen)
+        jitter_px = float(res_profile["slope_jitter_px"])
+        if jitter_px > 0.0 and last_v - first_v >= 4:
+            interp_xs[first_v : last_v + 1] = smooth_subpixel_slope_jitter(
+                interp_xs[first_v : last_v + 1],
+                max_jitter_px=jitter_px,
+            )
         points: list[dict[str, float]] = []
         for local_y in range(h):
             row_y = y0 + local_y
@@ -1712,12 +1779,16 @@ class DigitizeSessionMixin:
         # 显著度随列宽缩放：绝对显著度在宽列上会把抗锯齿与基线抖动当作拐点。
         # 下限设为 2.5px：贴轴处 2.0px 的量化与抗锯齿抖动不作为 mandatory 极值，
         # 避免生成密集的贴轴伪拐点；垂直容差仍为绝对 2px，重构误差由误差界兜底。
-        prominence_px = max(2.5, 0.005 * float(col_width))
+        res_cfg = classify_column_resolution(float(col_width), len(curve_profile))
+        prominence_px = max(
+            2.2 if res_cfg["tier"] == "low" else 2.5,
+            (0.015 if res_cfg["tier"] == "low" else 0.005) * float(col_width),
+        )
         turning_rows, turning_vals, is_mandatory = detect_turning_points_vertical(
             curve_profile,
             epsilon=VERTICAL_TOLERANCE_PX,
             prominence=prominence_px,
-            min_distance=3,
+            min_distance=int(res_cfg["turning_min_distance"]),
         )
         kept_rows, kept_vals = prune_axis_pileups(
             turning_rows, turning_vals, is_mandatory
