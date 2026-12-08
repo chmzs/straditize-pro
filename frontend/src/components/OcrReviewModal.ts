@@ -9,6 +9,7 @@ import {
   OcrCropperCanvas,
   OcrReviewTable,
   TaxaDictionaryModal,
+  findMatchedLabelForColumn,
 } from './ocr';
 
 export type { OcrLabelEntry, OcrRecognitionResult };
@@ -400,9 +401,7 @@ export class OcrReviewModal {
     const labels = ocrResult ? ocrResult.labels : [];
     const markers = cols.map((col, cIdx) => {
       const colId = col.id || `taxa_${cIdx}`;
-      const matched =
-        labels.find((l) => l.associated_column_id === colId || l.associated_column_index === cIdx) ||
-        labels.find((l) => l.anchor_x >= col.startX && l.anchor_x < col.endX);
+      const matched = findMatchedLabelForColumn(labels, col, cIdx);
       const status: 'pending' | 'auto' | 'confirm' | 'unrecognized' = !ocrResult
         ? 'pending'
         : matched

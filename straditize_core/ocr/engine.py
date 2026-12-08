@@ -312,17 +312,19 @@ def order_preserving_align(
     )
     n_l = len(lbl_order)
     n_c = len(sorted_cols)
-    col_mids: list[float] = []
+    col_starts: list[float] = []
+    col_ends: list[float] = []
     col_widths: list[float] = []
     col_ids: list[str] = []
     for idx, col in enumerate(sorted_cols):
         cs = float(col.get("startX", col.get("start", 0.0)))
         ce = float(col.get("endX", col.get("end", cs + 100.0)))
-        col_mids.append(0.5 * (cs + ce))
+        col_starts.append(cs)
+        col_ends.append(ce)
         col_widths.append(max(1.0, ce - cs))
         col_ids.append(str(col.get("id") or f"col_{col.get('col_index', idx)}"))
 
-    skip_cost = 1.35
+    skip_cost = 1.0
     inf = 1e9
     dp = [[inf] * (n_c + 1) for _ in range(n_l + 1)]
     back: list[list[str]] = [[""] * (n_c + 1) for _ in range(n_l + 1)]
@@ -345,14 +347,28 @@ def order_preserving_align(
                 best = c_skip_c
                 act = "skip_c"
 
-            dist = abs(ax - col_mids[j - 1])
-            max_tol = max(col_widths[j - 1] * 1.25, 60.0)
-            if dist <= max_tol:
-                match_cost = dist / col_widths[j - 1]
+            cs = col_starts[j - 1]
+            ce = col_ends[j - 1]
+            cw = col_widths[j - 1]
+            # 以列区间 [startX, endX] 距离而非列中点距离对齐：
+            # 45° 斜向标签锚点通常落在宽列左缘（startX 附近），落在列内即零外部误差；
+            # 若锚点落在列外超过紧容差则拒绝错配，保留该列默认名 colNN，杜绝“漏一列导致后面全错位”。
+            if cs <= ax <= ce:
+                ref_x = cs + 0.35 * cw
+                match_cost = 0.05 * abs(ax - ref_x) / cw
                 c_match = dp[i - 1][j - 1] + match_cost
                 if c_match < best:
                     best = c_match
                     act = "match"
+            else:
+                out_dist = (cs - ax) if ax < cs else (ax - ce)
+                max_out = min(20.0, max(10.0, 0.35 * cw))
+                if out_dist <= max_out:
+                    match_cost = 0.65 + out_dist / max(12.0, 0.35 * cw)
+                    c_match = dp[i - 1][j - 1] + match_cost
+                    if c_match < best:
+                        best = c_match
+                        act = "match"
 
             dp[i][j] = best
             back[i][j] = act

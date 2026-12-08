@@ -13,6 +13,9 @@ import assert from 'node:assert';
 const { computeOcrMatchNotice, renderOcrMatchNotice } = await import(
   './src/components/ocr/OcrMatchNotice.ts'
 );
+const { findMatchedLabelForColumn } = await import(
+  './src/components/ocr/OcrReviewTable.ts'
+);
 
 console.log('--- 运行 OCR 配对提示 真实模块测试 ---');
 
@@ -61,4 +64,48 @@ assert.ok(
   '提示里不得用 emoji 充当语义'
 );
 
-console.log('✔ OCR 配对提示 5 组断言全部通过');
+// ---- 6. 填表匹配不得抢占已归属其他列的标签 ----------------------------------
+const col1 = { id: 'col_1', startX: 166, endX: 211 };
+const col2 = { id: 'col_2', startX: 211, endX: 319 };
+const assignedLabels = [
+  {
+    id: 'label_001',
+    ocr_text: 'Pinus',
+    suggested_name: 'Pinus',
+    suggested_zh: '松属',
+    group: '针叶树木 (Conifer)',
+    confidence: 0.99,
+    status: 'auto',
+    bbox: [[220, 100]],
+    anchor_x: 220,
+    anchor_y: 100,
+    associated_column_id: 'col_2',
+    associated_column_index: 1,
+  },
+  {
+    id: 'label_002',
+    ocr_text: 'BoundaryLabel',
+    suggested_name: 'Tsuga',
+    suggested_zh: '铁杉属',
+    group: '针叶树木 (Conifer)',
+    confidence: 0.95,
+    status: 'auto',
+    bbox: [[205, 100]],
+    anchor_x: 205, // 故意落在 col1 区间内，但后端已明确归属 col_3
+    anchor_y: 100,
+    associated_column_id: 'col_3',
+    associated_column_index: 2,
+  },
+];
+assert.equal(
+  findMatchedLabelForColumn(assignedLabels, col1, 0),
+  undefined,
+  'Col 1 漏识时必须保持未匹配（保留默认 col01），不得抢占已归属其他列的标签'
+);
+assert.equal(
+  findMatchedLabelForColumn(assignedLabels, col2, 1)?.suggested_name,
+  'Pinus',
+  'Col 2 必须精确命中归属自身的 Pinus'
+);
+
+console.log('✔ OCR 配对提示与防错位填表 6 组断言全部通过');

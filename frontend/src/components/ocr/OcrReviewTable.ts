@@ -1,5 +1,29 @@
-import { DiagramData } from '../../types/pollen';
-import { OcrRecognitionResult } from './types';
+import type { DiagramData } from '../../types/pollen';
+import type { OcrLabelEntry, OcrRecognitionResult } from './types';
+
+/**
+ * 为单列查找已匹配的 OCR 标签：
+ * 1. 优先按后端或已绑定的 `associated_column_id` / `associated_column_index` 精确匹配；
+ * 2. 仅当标签尚未归属任何列时，才允许按 `anchor_x ∈ [startX, endX)` 落列兜底，
+ *    防止未识别列抢占相邻列已配对标签造成重复填表或连锁错位。
+ */
+export function findMatchedLabelForColumn(
+  labels: OcrLabelEntry[],
+  col: { id?: string; startX: number; endX: number },
+  colIndex: number
+): OcrLabelEntry | undefined {
+  const colId = col.id || `taxa_${colIndex}`;
+  return (
+    labels.find((l) => l.associated_column_id === colId || l.associated_column_index === colIndex) ||
+    labels.find(
+      (l) =>
+        !l.associated_column_id &&
+        l.associated_column_index == null &&
+        l.anchor_x >= col.startX &&
+        l.anchor_x < col.endX
+    )
+  );
+}
 
 export class OcrReviewTable {
   private container: HTMLElement;
@@ -48,10 +72,7 @@ export class OcrReviewTable {
     if (labels.length === 0) return 0;
     let count = 0;
     cols.forEach((col, cIdx) => {
-      const colId = col.id || `taxa_${cIdx}`;
-      const matched =
-        labels.find((l) => l.associated_column_id === colId || l.associated_column_index === cIdx) ||
-        labels.find((l) => l.anchor_x >= col.startX && l.anchor_x < col.endX);
+      const matched = findMatchedLabelForColumn(labels, col, cIdx);
       if (!matched) count += 1;
     });
     return count;
@@ -83,9 +104,7 @@ export class OcrReviewTable {
 
     cols.forEach((col, cIdx) => {
       const colId = col.id || `taxa_${cIdx}`;
-      const matchedLabel =
-        labels.find((l) => l.associated_column_id === colId || l.associated_column_index === cIdx) ||
-        labels.find((l) => l.anchor_x >= col.startX && l.anchor_x < col.endX);
+      const matchedLabel = findMatchedLabelForColumn(labels, col, cIdx);
       if (matchedLabel && !matchedLabel.associated_column_id) {
         matchedLabel.associated_column_id = colId;
         matchedLabel.associated_column_index = cIdx;
@@ -160,12 +179,16 @@ export class OcrReviewTable {
   public handleBatchAccept(accept: boolean): void {
     if (!this.ocrResult) return;
     this.ocrResult.labels.forEach((l) => {
-      l.accepted = accept;
+      if (l.associated_column_id || l.associated_column_index != null) {
+        l.accepted = accept;
+      }
     });
     this.container.querySelectorAll('.ocr-accept-chk').forEach((el) => {
-      (el as HTMLInputElement).checked = accept;
-      const span = el.parentElement?.querySelector('span');
-      if (span) span.style.color = accept ? 'var(--accent-green, #059669)' : 'var(--text-muted)';
+      const chk = el as HTMLInputElement;
+      if (chk.disabled) return;
+      chk.checked = accept;
+      const span = chk.parentElement?.querySelector('span');
+      if (span) span.style.color = accept ? 'var(--status-success)' : 'var(--text-muted)';
     });
   }
 
