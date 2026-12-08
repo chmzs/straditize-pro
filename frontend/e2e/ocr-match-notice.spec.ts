@@ -111,7 +111,7 @@ test.describe('P1-E OCR 配对失败必须在界面上说清', () => {
     const rowsWithoutLabel = await dlg
       .locator('#ocr-summary-tbody tr')
       .evaluateAll((trs) =>
-        trs.filter((tr) => tr.querySelectorAll('td')[2]?.textContent?.trim() === '--').length
+        trs.filter((tr) => tr.querySelector('.ocr-raw-text-cell')?.textContent?.trim() === '--').length
       );
 
     const notice = dlg.locator('#ocr-match-notice-slot .ocr-match-notice');
@@ -140,7 +140,7 @@ test.describe('P1-E OCR 配对失败必须在界面上说清', () => {
 
     // 找到第一个「OCR 原始读数」为 `--` 的行（真·没标签的列）
     const targetIdx = await dlg.locator('#ocr-summary-tbody tr').evaluateAll((trs) =>
-      trs.findIndex((tr) => tr.querySelectorAll('td')[2]?.textContent?.trim() === '--')
+      trs.findIndex((tr) => tr.querySelector('.ocr-raw-text-cell')?.textContent?.trim() === '--')
     );
     expect(targetIdx, '真实图版上应存在没有标签的列（手工兜底的场景）').toBeGreaterThanOrEqual(0);
 

@@ -429,3 +429,30 @@ def test_main_1x_source_survives_export_and_payload_roundtrip(tmp_path) -> None:
     p_by_y = {int(p["y"]): p for p in payload["controlPoints"]}
     assert p_by_y[20].get("source") == "main_1x"
     assert p_by_y[50].get("source") == "exagg_5x"
+
+
+def test_patterned_fill_4cols_fixture_solidifies_all_four_patterns() -> None:
+    """用真实难图 patterned_fill_4cols.jpg 验证纯黑/横条纹/棋盘/人字纹四列在 texture_mode='fill' 下全部填实且不淹没列右外缘空白。"""
+    from pathlib import Path
+    from straditize_core.image import apply_texture_morphology, to_binary
+
+    fixture = Path(__file__).resolve().parent / "fixtures" / "hard_diagrams" / "patterned_fill_4cols.jpg"
+    img = Image.open(fixture).convert("RGB")
+    mask = to_binary(img, threshold=180)
+    col_bounds = [(39, 145), (149, 257), (261, 371), (375, 490)]
+    edges = [39, 145, 257, 371, 490]
+
+    filled = apply_texture_morphology(mask, "fill", column_edges=edges)
+    band_y0, band_y1 = 42, 285
+    for c0, c1 in col_bounds:
+        sub = filled[band_y0:band_y1, c0:c1]
+        assert float(sub[:, 4:].any(axis=1).mean()) == 1.0
+        # 所有行从左到右最远前景以内不允许残留内部空洞
+        for ry in range(sub.shape[0]):
+            fg = np.where(sub[ry, 3:])[0]
+            assert fg.size > 0
+            last_x = int(fg[-1])
+            assert bool(sub[ry, 3 : 3 + last_x + 1].all()) is True
+        # 列最右端原本空白的像素在填充后不得被无界填洞淹没（仅允许分区横线附近 5x5 闭运算扩展）
+        orig_bg_right = ~np.asarray(mask[band_y0:band_y1, c1 - 2 : c1], dtype=bool)
+        assert float(sub[:, -2:][orig_bg_right].mean()) < 0.05

@@ -117,7 +117,7 @@ export function renderOcrMatchNotice(notice: OcrMatchNotice): string {
         <summary style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; color: var(--text-primary);">
           <span>
             <strong style="color: var(--status-warning);">OCR 未能全部自动对应到列</strong>：
-            识别到 <strong>${notice.labelCount}</strong> 个标签${noLabelInline}（手改或补填后自动「采纳」）
+            识别到 <strong>${notice.labelCount}</strong> 个标签${noLabelInline}（直接输入或改字后自动「采纳」）
           </span>
           <span style="font-size: 10px; color: var(--text-muted); white-space: nowrap;">展开详情 ▾</span>
         </summary>

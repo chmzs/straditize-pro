@@ -42,22 +42,6 @@
       "y": 233
      },
      {
-      "createdAt": 1700000000234,
-      "id": "pt_0_234",
-      "isManual": false,
-      "type": "peak",
-      "x": 470.91796875,
-      "y": 234
-     },
-     {
-      "createdAt": 1700000000235,
-      "id": "pt_0_235",
-      "isManual": false,
-      "type": "peak",
-      "x": 482.03985507246375,
-      "y": 235
-     },
-     {
       "createdAt": 1700000000236,
       "id": "pt_0_236",
       "isManual": false,
@@ -128,22 +112,6 @@
       "type": "peak",
       "x": 434.56875,
       "y": 266
-     },
-     {
-      "createdAt": 1700000000270,
-      "id": "pt_0_270",
-      "isManual": false,
-      "type": "peak",
-      "x": 439.91796875,
-      "y": 270
-     },
-     {
-      "createdAt": 1700000000275,
-      "id": "pt_0_275",
-      "isManual": false,
-      "type": "peak",
-      "x": 442.03985507246375,
-      "y": 275
      },
      {
       "createdAt": 1700000000277,
@@ -1224,14 +1192,6 @@
       "y": 442
      },
      {
-      "createdAt": 1700000000445,
-      "id": "pt_2_445",
-      "isManual": false,
-      "type": "peak",
-      "x": 817.0,
-      "y": 445
-     },
-     {
       "createdAt": 1700000000461,
       "id": "pt_2_461",
       "isManual": false,
@@ -1806,14 +1766,6 @@
       "y": 258
      },
      {
-      "createdAt": 1700000000259,
-      "id": "pt_4_259",
-      "isManual": false,
-      "type": "peak",
-      "x": 946.8181818181819,
-      "y": 259
-     },
-     {
       "createdAt": 1700000000260,
       "id": "pt_4_260",
       "isManual": false,
@@ -1876,22 +1828,6 @@
       "type": "peak",
       "x": 955.0,
       "y": 300
-     },
-     {
-      "createdAt": 1700000000301,
-      "id": "pt_4_301",
-      "isManual": false,
-      "type": "peak",
-      "x": 955.0,
-      "y": 301
-     },
-     {
-      "createdAt": 1700000000302,
-      "id": "pt_4_302",
-      "isManual": false,
-      "type": "peak",
-      "x": 949.0,
-      "y": 302
      },
      {
       "createdAt": 1700000000304,
@@ -2145,14 +2081,6 @@
       "y": 248
      },
      {
-      "createdAt": 1700000000249,
-      "id": "pt_5_249",
-      "isManual": false,
-      "type": "peak",
-      "x": 1048.50390625,
-      "y": 249
-     },
-     {
       "createdAt": 1700000000250,
       "id": "pt_5_250",
       "isManual": false,
@@ -2223,22 +2151,6 @@
       "type": "peak",
       "x": 1039.1211340206185,
       "y": 300
-     },
-     {
-      "createdAt": 1700000000301,
-      "id": "pt_5_301",
-      "isManual": false,
-      "type": "peak",
-      "x": 1039.1211340206185,
-      "y": 301
-     },
-     {
-      "createdAt": 1700000000302,
-      "id": "pt_5_302",
-      "isManual": false,
-      "type": "peak",
-      "x": 1033.1211340206185,
-      "y": 302
      },
      {
       "createdAt": 1700000000304,
@@ -2546,14 +2458,6 @@
       "type": "peak",
       "x": 1146.8994845360826,
       "y": 238
-     },
-     {
-      "createdAt": 1700000000241,
-      "id": "pt_6_241",
-      "isManual": false,
-      "type": "peak",
-      "x": 1143.0,
-      "y": 241
      },
      {
       "createdAt": 1700000000242,
@@ -3330,22 +3234,6 @@
       "y": 233
      },
      {
-      "createdAt": 1700000000234,
-      "id": "pt_0_234",
-      "isManual": false,
-      "type": "peak",
-      "x": 470.91796875,
-      "y": 234
-     },
-     {
-      "createdAt": 1700000000235,
-      "id": "pt_0_235",
-      "isManual": false,
-      "type": "peak",
-      "x": 482.03985507246375,
-      "y": 235
-     },
-     {
       "createdAt": 1700000000236,
       "id": "pt_0_236",
       "isManual": false,
@@ -3416,22 +3304,6 @@
       "type": "peak",
       "x": 434.56875,
       "y": 266
-     },
-     {
-      "createdAt": 1700000000270,
-      "id": "pt_0_270",
-      "isManual": false,
-      "type": "peak",
-      "x": 439.91796875,
-      "y": 270
-     },
-     {
-      "createdAt": 1700000000275,
-      "id": "pt_0_275",
-      "isManual": false,
-      "type": "peak",
-      "x": 442.03985507246375,
-      "y": 275
      },
      {
       "createdAt": 1700000000277,
@@ -4528,14 +4400,6 @@
       "y": 442
      },
      {
-      "createdAt": 1700000000445,
-      "id": "pt_2_445",
-      "isManual": false,
-      "type": "peak",
-      "x": 817.0,
-      "y": 445
-     },
-     {
       "createdAt": 1700000000461,
       "id": "pt_2_461",
       "isManual": false,
@@ -5110,14 +4974,6 @@
       "y": 258
      },
      {
-      "createdAt": 1700000000259,
-      "id": "pt_4_259",
-      "isManual": false,
-      "type": "peak",
-      "x": 946.8181818181819,
-      "y": 259
-     },
-     {
       "createdAt": 1700000000260,
       "id": "pt_4_260",
       "isManual": false,
@@ -5180,22 +5036,6 @@
       "type": "peak",
       "x": 955.0,
       "y": 300
-     },
-     {
-      "createdAt": 1700000000301,
-      "id": "pt_4_301",
-      "isManual": false,
-      "type": "peak",
-      "x": 955.0,
-      "y": 301
-     },
-     {
-      "createdAt": 1700000000302,
-      "id": "pt_4_302",
-      "isManual": false,
-      "type": "peak",
-      "x": 949.0,
-      "y": 302
      },
      {
       "createdAt": 1700000000304,
@@ -5449,14 +5289,6 @@
       "y": 248
      },
      {
-      "createdAt": 1700000000249,
-      "id": "pt_5_249",
-      "isManual": false,
-      "type": "peak",
-      "x": 1048.50390625,
-      "y": 249
-     },
-     {
       "createdAt": 1700000000250,
       "id": "pt_5_250",
       "isManual": false,
@@ -5527,22 +5359,6 @@
       "type": "peak",
       "x": 1039.1211340206185,
       "y": 300
-     },
-     {
-      "createdAt": 1700000000301,
-      "id": "pt_5_301",
-      "isManual": false,
-      "type": "peak",
-      "x": 1039.1211340206185,
-      "y": 301
-     },
-     {
-      "createdAt": 1700000000302,
-      "id": "pt_5_302",
-      "isManual": false,
-      "type": "peak",
-      "x": 1033.1211340206185,
-      "y": 302
      },
      {
       "createdAt": 1700000000304,
@@ -5850,14 +5666,6 @@
       "type": "peak",
       "x": 1146.8994845360826,
       "y": 238
-     },
-     {
-      "createdAt": 1700000000241,
-      "id": "pt_6_241",
-      "isManual": false,
-      "type": "peak",
-      "x": 1143.0,
-      "y": 241
      },
      {
       "createdAt": 1700000000242,

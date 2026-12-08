@@ -528,7 +528,7 @@ export class OcrReviewTable {
           <strong style="color: var(--accent-blue);">Col ${cIdx + 1} (${col.name})</strong>
           <span style="color: var(--text-muted); font-size: 9.5px; margin-left: 4px;">X:${Math.round(col.startX)}</span>
         </td>
-        <td style="font-family: var(--font-mono); color: var(--text-primary); font-size: 11px;">${rawText}</td>
+        <td class="ocr-raw-text-cell" style="font-family: var(--font-mono); color: var(--text-primary); font-size: 11px;">${rawText}</td>
         <td>
           <input type="text" class="ocr-edit-input" data-col-id="${colId}" value="${suggName}" placeholder="${col.name}" />
         </td>

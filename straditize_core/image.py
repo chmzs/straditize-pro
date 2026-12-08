@@ -649,7 +649,35 @@ def apply_texture_morphology(
         )
 
     if mode == "fill":
+        from skimage.measure import label as cc_label, regionprops
+
         struct = np.ones((5, 5), dtype=bool)
+
+        def _fill_enclosed_band_holes(cleaned: np.ndarray, orig_band: np.ndarray) -> np.ndarray:
+            """填充不触及原图列右外缘空白区的封闭内部孔洞，支持大面积稀疏人字纹/棋盘而不淹没右侧空白。"""
+            if not np.any(cleaned):
+                return cleaned
+            bh, bw = cleaned.shape
+            bg = ~cleaned
+            if not np.any(bg):
+                return cleaned
+            lbl = cc_label(bg, connectivity=1)
+            filled = cleaned.copy()
+            max_hole_area = 0.65 * float(bh * bw)
+            right_guard = max(1, bw - 2)
+            # 若原图右缘在对应行本就是空白，则闭运算前与右缘连通的背景区域属于外部空白，绝不填充
+            orig_right_open = ~orig_band[:, -1]
+            for prop in regionprops(lbl):
+                _minr, _minc, _maxr, maxc = prop.bbox
+                if maxc >= right_guard:
+                    continue
+                comp_mask = lbl == prop.label
+                if np.any(comp_mask[:, -3:] & orig_right_open[:, None]):
+                    continue
+                if prop.area <= max_hole_area:
+                    filled[comp_mask] = True
+            return filled
+
         if column_edges and len(column_edges) >= 2:
             out = np.zeros_like(mask, dtype=bool)
             w = mask.shape[1]
@@ -667,13 +695,8 @@ def apply_texture_morphology(
                     skim.remove_small_objects(closed, max_size=19, connectivity=2),
                     dtype=bool,
                 )
-                if not np.any(cleaned):
-                    continue
-                # 3. 仅填充有界网格孔洞(<=450px^2)，严禁无界 binary_fill_holes 淹没整列外框空白区
-                out[:, x0:x1] = np.asarray(
-                    skim.remove_small_holes(cleaned, max_size=450),
-                    dtype=bool,
-                )
+                # 3. 填充所有被轮廓/左轴封闭的内部孔洞（兼容稀疏人字纹/棋盘大孔洞）
+                out[:, x0:x1] = _fill_enclosed_band_holes(cleaned, band)
             return out
         closed = np.asarray(
             binary_closing(np.asarray(mask, dtype=bool), structure=struct),
