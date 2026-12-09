@@ -166,7 +166,7 @@ export class OcrReviewModal {
                   <button id="btn-ocr-shift-up" class="ui-btn ui-btn--quiet ui-btn--sm" title="将已勾选行整体上移 1 格">↑ 上移选中</button>
                   <button id="btn-ocr-shift-down" class="ui-btn ui-btn--quiet ui-btn--sm" title="将已勾选行整体下移 1 格">↓ 下移选中</button>
                   <button id="btn-ocr-batch-paste" class="ui-btn ui-btn--quiet ui-btn--sm" title="粘贴从论文图注或表格复制的属种名清单，按列序批量填入">批量粘贴</button>
-                  <button id="btn-ocr-save-custom-dict" class="ui-btn ui-btn--quiet ui-btn--sm" title="将未收录或手改的正确学名记入本地自定义词典并立即转绿">未收录入词典</button>
+                  <button id="btn-ocr-save-custom-dict" class="ui-btn ui-btn--quiet ui-btn--sm" title="仅将左侧复选框已勾选行的学名记入本地自定义词典并立即转绿（不会批量收录未勾选行）">收录选中入词典</button>
                   <button id="btn-ocr-accept-all" class="ui-btn ui-btn--secondary ui-btn--sm">全部接受</button>
                   <button id="btn-ocr-skip-all" class="ui-btn ui-btn--quiet ui-btn--sm">全部跳过</button>
                 </div>
@@ -220,9 +220,9 @@ export class OcrReviewModal {
         <div class="ui-modal__footer" style="justify-content: space-between;">
           <div style="display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--text-muted);">
             <span>点击右下角按钮，将审核结果写入图谱下方全部花粉列名与分类属性。</span>
-            <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-secondary);" title="应用时自动将未收录或手改的有效属种名保存到本地自定义词典">
-              <input type="checkbox" id="chk-ocr-auto-save-dict" checked style="cursor: pointer;" />
-              <span>新/手改学名记入词典</span>
+            <label style="display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: var(--text-secondary);" title="应用时仅将左侧复选框已勾选行的有效属种名保存到本地自定义词典">
+              <input type="checkbox" id="chk-ocr-auto-save-dict" style="cursor: pointer;" />
+              <span>将勾选行记入词典</span>
             </label>
           </div>
           <div style="display: flex; gap: 8px;">
@@ -265,6 +265,9 @@ export class OcrReviewModal {
         },
         onRescanColumn: (colId, colIndex) => {
           void this.rescanSingleColumn(colId, colIndex);
+        },
+        onSaveRowToDict: (colId, colIndex) => {
+          void this.saveSingleRowToDict(colId, colIndex);
         },
       }
     );
@@ -551,11 +554,36 @@ export class OcrReviewModal {
     }
   }
 
+  private async saveSingleRowToDict(colId: string, colIndex: number): Promise<void> {
+    if (!this.reviewTable) return;
+    const candidates = this.reviewTable.getCustomTaxaCandidateForColumn(colId, colIndex);
+    if (candidates.length === 0) {
+      notify('该列当前没有有效的学名可收录（请先填写或确认学名）。', 'info');
+      return;
+    }
+    try {
+      const res = await this.rpcClient.saveCustomTaxa({ entries: candidates }, { mode: 'append' });
+      const savedSet = new Set(candidates.map((c) => c.latin_name.toLowerCase()));
+      this.reviewTable.markTaxaAsRecognized(savedSet);
+      const badge = this.modalEl?.querySelector('#ocr-dict-badge') as HTMLElement | null;
+      await TaxaDictionaryModal.refreshDictBadge(badge, this.rpcClient);
+      notify(`已将「${candidates[0].latin_name}」记入本地词典并标绿（新增 ${res.added} 条）。`, 'success');
+    } catch (err: any) {
+      notifyError(`录入词典失败: ${err?.message || err}`);
+    }
+  }
+
   private async saveUnrecognizedToDict(silent: boolean): Promise<void> {
     if (!this.reviewTable) return;
-    const candidates = this.reviewTable.getCustomTaxaCandidates();
+    if (this.reviewTable.getSelectedRowCount() === 0) {
+      if (!silent) {
+        notify('请先勾选左侧复选框要收录的列，或点击该行右侧「+词典」按钮。', 'info');
+      }
+      return;
+    }
+    const candidates = this.reviewTable.getCustomTaxaCandidates(true);
     if (candidates.length === 0) {
-      if (!silent) notify('当前没有需要录入词典的未收录或手改学名。', 'info');
+      if (!silent) notify('所选行中没有可收录的有效学名（已跳过默认占位符）。', 'info');
       return;
     }
     try {

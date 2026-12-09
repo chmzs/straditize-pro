@@ -1942,10 +1942,13 @@ export class AgeDepthCanvas {
         }
       }
 
-      // 控制点键盘微调 (Arrow keys: 1px, 按住 Shift 为 10px)
+      // 控制点键盘微调（仿 WebPlotDigitizer：按 1 屏幕像素 1/zoom 自适应，Shift 加速粗调）
       if (!e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (this.selectedControlPointIndex !== null && this.controlPoints[this.selectedControlPointIndex]) {
-          const step = e.shiftKey ? 10 : 1;
+          const zoomScale = Math.max(this.viewport.scale || 1, 1e-6);
+          const step = e.shiftKey
+            ? Math.min(5, Math.max(1, 10 / zoomScale))
+            : Math.min(0.25, Math.max(0.02, 1 / zoomScale));
           const cp = this.controlPoints[this.selectedControlPointIndex];
           let moved = false;
           if (e.key === 'ArrowLeft') {

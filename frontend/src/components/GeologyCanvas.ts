@@ -906,15 +906,23 @@ private pointer: PointerState = {
       run: (e) => {
         const isPointNudge =
           !this.selectedGeometryId && this.data.selectedEntity?.type === 'point';
-        const xStep = e.shiftKey ? 10 : isPointNudge ? 1 / 3 : 1;
-        const yStep = e.shiftKey ? 10 : 1;
+        const zoomScale = Math.max(this.viewport.scale || 1, 1e-6);
+        // 仿 WebPlotDigitizer：按 1 屏幕像素（1 / zoom）自适应微调；Shift 为加速粗调
+        const screenAdaptive = 1 / zoomScale;
+        const fineX = isPointNudge
+          ? Math.min(0.25, Math.max(0.02, screenAdaptive))
+          : Math.min(0.5, Math.max(0.05, screenAdaptive));
+        const fineY = isPointNudge ? 1 : Math.min(0.5, Math.max(0.05, screenAdaptive));
+        const coarseStep = Math.min(5, Math.max(1, 10 / zoomScale));
+        const xStep = e.shiftKey ? coarseStep : fineX;
+        const yStep = e.shiftKey ? coarseStep : fineY;
         let dx = 0;
         let dy = 0;
         if (e.code === 'ArrowLeft') dx = -xStep;
         if (e.code === 'ArrowRight') dx = xStep;
         if (e.code === 'ArrowUp') dy = -yStep;
         if (e.code === 'ArrowDown') dy = yStep;
-        // 步骤 4 的几何选中也走这里：保持 1px 精调；控制点水平微调为 1/3px（垂直保持 1px 整行）。
+        // 控制点垂直保持整行（后端 point_add/set_control_points 会 round(y)），水平按屏幕缩放亚像素精调。
         if (this.selectedGeometryId && !this.data.selectedEntity) {
           this.nudgeSelectedGeometry(dx, dy);
         } else {
@@ -1863,7 +1871,8 @@ private pointer: PointerState = {
         }
         this.requestRender();
         this.callbacks.onDataChange?.();
-        this.notifyNotice(`微调分列线: ${col.name} (${dx > 0 ? `+${dx}px` : `${dx}px`})`);
+        const fmtNum = (n: number): string => String(Number(n.toFixed(2)));
+        this.notifyNotice(`微调分列线: ${col.name} (${dx > 0 ? `+${fmtNum(dx)}px` : `${fmtNum(dx)}px`})`);
 
         if (this.nudgeTimer) clearTimeout(this.nudgeTimer);
         this.nudgeTimer = window.setTimeout(() => {
@@ -1952,9 +1961,10 @@ private pointer: PointerState = {
     if (cand.axis === 'h') cand.at = Math.round((next.y0 + next.y1) / 2);
     else cand.at = Math.round((next.x0 + next.x1) / 2);
     this.requestRender();
+    const fmtNum = (n: number): string => String(Number(n.toFixed(2)));
     const d = [
-      dx !== 0 ? `${dx > 0 ? '+' : ''}${dx}px` : '',
-      dy !== 0 ? `${dy > 0 ? '+' : ''}${dy}px` : '',
+      dx !== 0 ? `${dx > 0 ? '+' : ''}${fmtNum(dx)}px` : '',
+      dy !== 0 ? `${dy > 0 ? '+' : ''}${fmtNum(dy)}px` : '',
     ]
       .filter(Boolean)
       .join(' ');

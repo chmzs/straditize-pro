@@ -163,6 +163,12 @@ assert.deepEqual(
   ['Myricaria', 'Arenaria'],
   '只收集未收录或手改的有效学名，忽略已收录项与 col03 占位符'
 );
+const selectedOnly = collectNewCustomTaxaEntries(dictLabels, shiftCols, new Set(['c4']));
+assert.deepEqual(
+  selectedOnly.map((e) => e.latin_name),
+  ['Arenaria'],
+  '传入 selectedColIds 时必须仅收集勾选行，不得顺带收录未勾选行'
+);
 
 // ---- 10. 会话级缓存签名稳定性与失效条件 ------------------------------------
 const baseData = {

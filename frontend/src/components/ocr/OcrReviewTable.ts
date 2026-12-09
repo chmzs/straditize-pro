@@ -108,12 +108,15 @@ export function shiftColumnAssignments(
  */
 export function collectNewCustomTaxaEntries(
   labels: OcrLabelEntry[],
-  columns: Array<{ id?: string; name?: string; startX: number; endX: number }>
+  columns: Array<{ id?: string; name?: string; startX: number; endX: number }>,
+  selectedColIds?: ReadonlySet<string>
 ): Array<{ zh_name: string; latin_name: string; group: string }> {
   const seen = new Set<string>();
   const entries: Array<{ zh_name: string; latin_name: string; group: string }> = [];
 
   columns.forEach((col, cIdx) => {
+    const colId = col.id || `taxa_${cIdx}`;
+    if (selectedColIds && !selectedColIds.has(colId)) return;
     const matched = findMatchedLabelForColumn(labels, col, cIdx);
     if (!matched) return;
     const effectiveName = String(matched.user_override_name || matched.suggested_name || '').trim();
@@ -122,7 +125,7 @@ export function collectNewCustomTaxaEntries(
     const isModified =
       Boolean(matched.user_override_name) &&
       matched.user_override_name!.trim() !== String(matched.suggested_name || '').trim();
-    if (matched.status !== 'unrecognized' && !isModified) return;
+    if (!selectedColIds && matched.status !== 'unrecognized' && !isModified) return;
 
     const key = effectiveName.toLowerCase();
     if (seen.has(key)) return;
@@ -172,6 +175,7 @@ export class OcrReviewTable {
   private onHoverColumn?: (colId: string | null) => void;
   private onTableChanged?: () => void;
   private onRescanColumn?: (colId: string, colIndex: number) => void;
+  private onSaveRowToDict?: (colId: string, colIndex: number) => void;
   private selectedRowColIds = new Set<string>();
 
   constructor(
@@ -181,6 +185,7 @@ export class OcrReviewTable {
     options?: {
       onTableChanged?: () => void;
       onRescanColumn?: (colId: string, colIndex: number) => void;
+      onSaveRowToDict?: (colId: string, colIndex: number) => void;
     }
   ) {
     this.container = container;
@@ -188,6 +193,7 @@ export class OcrReviewTable {
     this.onHoverColumn = onHoverColumn;
     this.onTableChanged = options?.onTableChanged;
     this.onRescanColumn = options?.onRescanColumn;
+    this.onSaveRowToDict = options?.onSaveRowToDict;
   }
 
   public setDiagramData(data: DiagramData): void {
@@ -380,11 +386,40 @@ export class OcrReviewTable {
   }
 
   /**
-   * 收集当前表中待入词典的新/未收录学名。
+   * 收集当前表中待入词典的新/未收录学名；默认仅收集用户勾选行（防全量污染词典）。
    */
-  public getCustomTaxaCandidates(): Array<{ zh_name: string; latin_name: string; group: string }> {
+  public getCustomTaxaCandidates(
+    onlySelected: boolean = true
+  ): Array<{ zh_name: string; latin_name: string; group: string }> {
     if (!this.ocrResult) return [];
+    if (onlySelected) {
+      if (this.selectedRowColIds.size === 0) return [];
+      return collectNewCustomTaxaEntries(
+        this.ocrResult.labels,
+        this.diagramData.columns || [],
+        this.selectedRowColIds
+      );
+    }
     return collectNewCustomTaxaEntries(this.ocrResult.labels, this.diagramData.columns || []);
+  }
+
+  /**
+   * 收集指定单列的待入词典学名（供行内「+词典」按钮单独收录）。
+   */
+  public getCustomTaxaCandidateForColumn(
+    colId: string,
+    colIndex: number
+  ): Array<{ zh_name: string; latin_name: string; group: string }> {
+    if (!this.ocrResult) return [];
+    const cols = this.diagramData.columns || [];
+    const col = cols[colIndex] || cols.find((c) => c.id === colId);
+    if (!col) return [];
+    const resolvedId = col.id || `taxa_${colIndex}`;
+    return collectNewCustomTaxaEntries(
+      this.ocrResult.labels,
+      cols,
+      new Set<string>([resolvedId])
+    );
   }
 
   /**
@@ -544,6 +579,7 @@ export class OcrReviewTable {
             <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs ocr-row-shift-up" data-col-idx="${cIdx}" title="若勾选了行则上移选中行；否则从本行起到末尾上移 1 格" style="padding: 1px 5px; font-size: 10px;">↑</button>
             <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs ocr-row-shift-down" data-col-idx="${cIdx}" title="若勾选了行则下移选中行；否则从本行起到末尾下移 1 格" style="padding: 1px 5px; font-size: 10px;">↓</button>
             <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs ocr-row-rescan" data-col-id="${colId}" data-col-idx="${cIdx}" title="仅对这一列上方小区域重新执行 OCR 识别" style="padding: 1px 5px; font-size: 10px;">重识</button>
+            <button type="button" class="ui-btn ui-btn--quiet ui-btn--xs ocr-row-save-dict" data-col-id="${colId}" data-col-idx="${cIdx}" title="仅将这一列的学名收录到本地自定义词典" style="padding: 1px 5px; font-size: 10px;">+词典</button>
           </div>
         </td>
       `;
@@ -554,6 +590,7 @@ export class OcrReviewTable {
       const upBtn = tr.querySelector('.ocr-row-shift-up') as HTMLButtonElement | null;
       const downBtn = tr.querySelector('.ocr-row-shift-down') as HTMLButtonElement | null;
       const rescanBtn = tr.querySelector('.ocr-row-rescan') as HTMLButtonElement | null;
+      const saveDictBtn = tr.querySelector('.ocr-row-save-dict') as HTMLButtonElement | null;
 
       rowSelChk?.addEventListener('change', () => {
         if (rowSelChk.checked) {
@@ -599,6 +636,10 @@ export class OcrReviewTable {
 
       rescanBtn?.addEventListener('click', () => {
         this.onRescanColumn?.(colId, cIdx);
+      });
+
+      saveDictBtn?.addEventListener('click', () => {
+        this.onSaveRowToDict?.(colId, cIdx);
       });
 
       tbody.appendChild(tr);
