@@ -571,6 +571,19 @@ class RoiMixin:
                     col.pop("plot_type", None)
                     col.pop("plotType", None)
 
+        # 组形态、纹理或颜色过滤发生实质变化时，失效受影响未锁定列的旧点位缓存，
+        # 避免 Step 6 改完形态进 Step 7 仍残留按旧形态提取的黄点。
+        morph_keys = ("plot_type", "texture_mode", "exclude_colors", "target_colors")
+        if any(k in updates and updates[k] != target.get(k) for k in morph_keys):
+            col_pts = getattr(self, "column_points", None)
+            ctrl_pts = getattr(self, "control_points", None)
+            for idx, col in enumerate(getattr(self, "columns", []) or []):
+                if _col_in_group(col) and not col.get("is_locked"):
+                    if isinstance(col_pts, dict):
+                        col_pts.pop(idx, None)
+                    if isinstance(ctrl_pts, dict):
+                        ctrl_pts.pop(idx, None)
+
         # 组级斜率一旦写入，组内各列的 `x_ticks` 必须清掉：它们是旧的"每列两点"，
         # 与"组标定"是两个事实源，留着会让 resolve_column_scale 出现两种答案。
         if "value_per_px" in updates:

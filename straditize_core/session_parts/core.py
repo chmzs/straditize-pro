@@ -2248,6 +2248,7 @@ class CoreMixin:
                         bounds_changed = True
                         zero_changed = True
                 elif k in ("plot_type", "plotType"):
+                    old_pt = col.get("plot_type") or col.get("plotType")
                     if v is None:
                         col.pop("plot_type", None)
                         col.pop("plotType", None)
@@ -2255,10 +2256,21 @@ class CoreMixin:
                     else:
                         col["plot_type"] = v
                         col["_explicit_plot_type"] = True
+                    if v != old_pt and not col.get("is_locked"):
+                        if isinstance(getattr(self, "column_points", None), dict):
+                            self.column_points.pop(target_idx, None)
+                        if isinstance(getattr(self, "control_points", None), dict):
+                            self.control_points.pop(target_idx, None)
                 elif k == "reader_type":
+                    old_rt = col.get("reader_type")
                     canonical_reader = normalize_reader_type(v)
                     col["reader_type"] = canonical_reader
                     self.reader_types[target_idx] = canonical_reader
+                    if canonical_reader != old_rt and not col.get("is_locked"):
+                        if isinstance(getattr(self, "column_points", None), dict):
+                            self.column_points.pop(target_idx, None)
+                        if isinstance(getattr(self, "control_points", None), dict):
+                            self.control_points.pop(target_idx, None)
                 elif k in (
                     "exaggeration_mult",
                     "exaggerationMult",
@@ -2588,7 +2600,55 @@ class CoreMixin:
                 )
             return out
 
-        if mode == "peaks":
+        # 若存在 bar / symbol 离散柱或标记点列，严格按已识别/手工编辑的离散点位
+        # 1:1 对应共识层位（同列绝不合并，跨列仅在安全极小容差内对齐），避免密集区误并。
+        bar_points = [(r, c) for r, c in peaks_points if c in bar_col_indices]
+        if bar_points:
+            # 计算同列内最短柱间距，确保跨列合并容差绝不会吞并密集区相邻层位
+            by_col: dict[int, list[int]] = {}
+            for r, c in bar_points:
+                by_col.setdefault(c, []).append(r)
+            same_col_gaps: list[int] = []
+            for r_list in by_col.values():
+                if len(r_list) >= 2:
+                    rs = sorted(r_list)
+                    same_col_gaps.extend(
+                        rs[i + 1] - rs[i] for i in range(len(rs) - 1) if rs[i + 1] > rs[i]
+                    )
+            min_gap = min(same_col_gaps) if same_col_gaps else 10
+            cross_tol = min(1.0, max(0.0, 0.4 * float(min_gap)))
+
+            bar_sorted = sorted(bar_points, key=lambda p: p[0])
+            bar_clusters: list[list[tuple[int, int]]] = []
+            for row, col in bar_sorted:
+                if not bar_clusters:
+                    bar_clusters.append([(row, col)])
+                else:
+                    curr = bar_clusters[-1]
+                    cluster_mean = float(np.mean([r for r, _c in curr]))
+                    same_bar_col = any(c == col for _r, c in curr)
+                    if not same_bar_col and abs(row - cluster_mean) <= cross_tol:
+                        curr.append((row, col))
+                    else:
+                        bar_clusters.append([(row, col)])
+
+            horizons = []
+            for cl in bar_clusters:
+                cols_in = {_c for _r, _c in cl}
+                r_vals = [_r for _r, _c in cl]
+                med = float(np.median(r_vals))
+                row_px = int(np.floor(med + 0.5))
+                horizons.append(
+                    {
+                        "row_px": row_px,
+                        "support_columns": len(cols_in),
+                        "cluster_span_px": int(max(r_vals) - min(r_vals)),
+                        "member_count": len(cl),
+                        "polarity": "peak",
+                        "_cols": cols_in,
+                    }
+                )
+        elif mode == "peaks":
             horizons = _cluster_track(peaks_points, "peak")
         elif mode == "mixed":
             horizons = _cluster_track(peaks_points + valleys_points, "mixed")

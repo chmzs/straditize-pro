@@ -239,7 +239,40 @@ export class WorkflowController {
       this.canvasComponent.setToolMode('select');
       this.updateWorkflowBar();
       this.getInspector()?.updateData(this.canvasComponent.data);
-      this.callbacks.setHudNotice('已进入步骤 7：拐点与采样层位。点侧栏【提取采样共识】，或从外部粘贴真实层位。', 4500);
+      const pendingCols = (this.canvasComponent.data.columns || []).filter(
+        (c) => !c.isLocked && (!c.controlPoints || c.controlPoints.length === 0)
+      );
+      if (this.hasDiagramImage() && pendingCols.length > 0) {
+        this.callbacks.setHudNotice(
+          `正在按当前形态自动提取 ${pendingCols.length} 个未锁定列的控制点...`,
+          3000
+        );
+        let doneCount = 0;
+        for (const col of pendingCols) {
+          try {
+            const { points, curvePoints } = await this.rpcClient.digitizeColumnWithStats(col.id);
+            if (points.length > 0) {
+              col.controlPoints = points;
+              if (curvePoints && curvePoints.length > 0) {
+                col.curvePoints = curvePoints;
+              }
+            }
+            doneCount += 1;
+            this.canvasComponent.requestRender();
+          } catch (err) {
+            this.callbacks.reportBackendFailure(`自动提取列 [${col.name}]`, err);
+          }
+        }
+        this.getSidebar()?.updateData(this.canvasComponent.data);
+        this.getInspector()?.updateData(this.canvasComponent.data);
+        this.callbacks.updateFooter();
+        this.callbacks.setHudNotice(
+          `已进入步骤 7：已按当前形态自动提取 ${doneCount}/${pendingCols.length} 列控制点。`,
+          4500
+        );
+      } else {
+        this.callbacks.setHudNotice('已进入步骤 7：拐点与采样层位。点侧栏【提取采样共识】，或从外部粘贴真实层位。', 4500);
+      }
     } else if (targetStage === STAGE.QA) {
       this.currentStage = STAGE.QA;
       this.callbacks.onStageChange?.(this.currentStage);

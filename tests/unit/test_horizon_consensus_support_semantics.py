@@ -135,3 +135,57 @@ def test_non_consensus_samples_have_no_diagnostics():
     assert "support_columns" not in sample
     assert "member_count" not in sample
     assert "cluster_span_px" not in sample
+
+
+def test_bar_and_symbol_columns_preserve_1to1_horizons_even_in_dense_intervals():
+    """密集区仅相距 2px 的 bar / symbol 离散点，在 dual/peaks 模式下都必须 1:1 严格等量输出，绝不误并。"""
+    sess = StraditizeSession()
+    sess.width = 200
+    sess.height = 120
+    sess.rois = [{"id": "roi_1", "name": "Main", "xlim": [0, 200], "ylim": [0, 120], "default_group_id": "g1", "x_groups": [{"id": "g1", "name": "G1", "unit": "%", "plot_type": "bar"}]}]
+    sess.primary_roi_id = "roi_1"
+    sess.active_roi_id = "roi_1"
+    sess.columns = [
+        {"id": "c0", "col_index": 0, "name": "ColA", "roi_id": "roi_1", "x_group_id": "g1", "start": 10, "end": 90, "startX": 10, "endX": 90, "plot_type": "bar"},
+        {"id": "c1", "col_index": 1, "name": "ColB", "roi_id": "roi_1", "x_group_id": "g1", "start": 100, "end": 180, "startX": 100, "endX": 180, "plot_type": "symbol"},
+    ]
+    sess.column_points = {
+        0: [{"row": r, "x": 40.0 if r in (20, 22, 40, 42, 90) else 10.0} for r in range(120)],
+        1: [{"row": r, "x": 130.0 if r in (20, 40, 90) else 100.0} for r in range(120)],
+    }
+    sess.control_points = {
+        0: {20: 40.0, 22: 40.0, 40: 40.0, 42: 40.0, 90: 40.0},
+        1: {20: 130.0, 40: 130.0, 90: 130.0},
+    }
+
+    for mode in ("peaks", "dual"):
+        res = sess.samples_extract_consensus(mode=mode, tolerance_px=3.5, min_taxa_support=2)
+        rows = [s["row_px"] for s in res["samples"]]
+        assert rows == [20, 22, 40, 42, 90], f"mode={mode} got {rows}"
+
+
+def test_changing_group_plot_type_invalidates_unlocked_control_points():
+    """Step 6 修改组 plot_type 后，未锁定列的旧控制点缓存必须失效清除，锁定列保持不变。"""
+    sess = StraditizeSession()
+    sess.rois = [
+        {
+            "id": "roi_1",
+            "name": "Main",
+            "xlim": [0, 200],
+            "ylim": [0, 100],
+            "default_group_id": "g1",
+            "x_groups": [{"id": "g1", "name": "G1", "unit": "%", "plot_type": "area"}],
+        }
+    ]
+    sess.primary_roi_id = "roi_1"
+    sess.active_roi_id = "roi_1"
+    sess.columns = [
+        {"id": "c0", "col_index": 0, "name": "Unlocked", "roi_id": "roi_1", "x_group_id": "g1", "start": 10, "end": 90, "is_locked": False},
+        {"id": "c1", "col_index": 1, "name": "Locked", "roi_id": "roi_1", "x_group_id": "g1", "start": 100, "end": 180, "is_locked": True},
+    ]
+    sess.column_points = {0: [{"row": 10, "x": 30.0}], 1: [{"row": 10, "x": 130.0}]}
+    sess.control_points = {0: {10: 30.0}, 1: {10: 130.0}}
+
+    sess.roi_group_update("roi_1", "g1", {"plot_type": "bar"})
+    assert 0 not in sess.column_points and 0 not in sess.control_points
+    assert 1 in sess.column_points and 1 in sess.control_points

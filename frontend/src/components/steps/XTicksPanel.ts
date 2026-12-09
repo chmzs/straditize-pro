@@ -707,6 +707,20 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       notifyError(`保存列组属性失败：${err instanceof Error ? err.message : String(err)}`);
       return false;
     }
+    if (
+      'plot_type' in field ||
+      'texture_mode' in field ||
+      'exclude_colors' in field ||
+      'target_colors' in field
+    ) {
+      const roiObj = activeRoi();
+      for (const col of state.cachedData?.columns ?? []) {
+        if (!col.isLocked && resolveColumnGroup(col, roiObj)?.id === gid) {
+          col.controlPoints = [];
+          col.curvePoints = [];
+        }
+      }
+    }
     ctx.onDataChange?.();
     return true;
   };
