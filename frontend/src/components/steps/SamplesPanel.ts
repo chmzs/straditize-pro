@@ -3,7 +3,7 @@ import { SAMPLE_SOURCE_ORDER, sampleSourceColor } from '../canvas/SampleOverlay'
 import { StepContext } from './_registry';
 import { t } from '../../i18n';
 import { calUnitLabel } from '../../core/calUnit';
-import { parsePasteDepthsText } from '../../utils/pasteDepths';
+import { generateNumericSequence, parsePasteDepthsText } from '../../utils/pasteDepths';
 import { notify, notifyError } from '../../ui/feedback';
 import { showConfirmDialog } from '../../ui/confirm';
 import { renderResetButton } from '../../ui/resetButton';
@@ -15,6 +15,18 @@ export const title = '7. 拐点与采样层位';
 
 let cachedSamplesData: DiagramData | null = null;
 let cachedSamplesEpoch: number | null = null;
+
+function resolveYAxisDisplayName(cal?: DiagramData['calibration']): string {
+  const raw = String(cal?.primaryAxis || 'depth').trim();
+  if (raw === 'age') return '年代';
+  if (raw === 'depth') return '深度';
+  if (raw === 'code') return '编号';
+  if (raw.startsWith('custom:')) {
+    const customName = raw.slice(7).trim();
+    return customName || '采样层位';
+  }
+  return raw || '采样层位';
+}
 
 /**
  * 「等距网格层位」折叠区是否展开。
@@ -62,10 +74,10 @@ export function render(data: DiagramData): string {
   // 深度分辨率：1 像素对应多少深度。粘贴的深度最终只能落到**整数行**上，
   // 所以这个数就是「导入精度」的量化说明——必须显示出来，否则用户会以为深度是精确对齐的。
   const cal = data.calibration;
-  // 单位文案走**唯一入口** `core/calUnit`：缺单位一律显示"单位未定"，与页脚、属性面板、
-  // 画布徽标、步骤 3 面板说同一句话，不回落成 `cm`。本项目用户的轴可以是
-  // `ka` / `cal yrBP` / `cm`，显示错单位会让"间隔 0.5"被读成 0.5 cm。
-  const unitLabel = calUnitLabel(cal);
+  const yAxisDisplayName = resolveYAxisDisplayName(cal);
+  const isCodeAxis = cal?.primaryAxis === 'code';
+  // 单位文案走**唯一入口** `core/calUnit`：缺单位一律显示"单位未定"，编号轴显示"号/px"。
+  const unitLabel = isCodeAxis ? '号' : calUnitLabel(cal);
   const spanPx =
     cal?.top_px !== null && cal?.bottom_px !== null
       ? Math.abs(Number(cal.bottom_px) - Number(cal.top_px))
@@ -154,17 +166,19 @@ export function render(data: DiagramData): string {
           画布手动增删层位：<code>Shift+点击</code> 添加 · <code>Alt+点击</code> 删除
         </div>
 
-      <!-- 导入自定义深度：步骤 7 的职责是把「在哪些深度出数」定下来 -->
+      <!-- 导入自定义采样层位：步骤 7 的职责是把「在哪些层位出数」定下来 -->
       <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 10px; border: 1px solid var(--border-color);">
         <div style="display: flex; align-items: center; gap: 6px;">
           <button id="btn-paste-depths" class="ui-btn ui-btn--secondary" style="flex: 1; font-size: 11px; padding: 5px;">
-            ${t('step7.paste')}
+            粘贴${yAxisDisplayName}
           </button>
           <span style="font-size: 9.5px; color: var(--text-muted); line-height: 1.3;">
-            ${t('step7.resolution')}: ${resolutionText}
+            层位分辨率: ${resolutionText}
           </span>
         </div>
-        <p style="font-size: 10px; color: var(--text-muted); margin: 6px 0 0 0; line-height: 1.4;">${t('step7.pasteDesc')}</p>
+        <p style="font-size: 10px; color: var(--text-muted); margin: 6px 0 0 0; line-height: 1.4;">
+          从 Excel 或文本粘贴真实${yAxisDisplayName}序列（每行一个数，也可用逗号/分号分隔），或用弹窗内置的 <code>seq()</code> 工具生成等差层位；每个数值按当前 Y 轴标定换算成像素行，取值使用该行实测读数。
+        </p>
       </div>
 
       <!-- 等距网格层位：sample_grid 四个来源里唯一「用户已知取样间隔」的入口。
@@ -534,18 +548,35 @@ function openPasteDepthsModal(ctx: StepContext): void {
   if (document.querySelector('#txt-paste-depths')) {
     return;
   }
+  const cal = cachedSamplesData?.calibration;
+  const axisLabel = resolveYAxisDisplayName(cal);
+  const isCodeAxis = cal?.primaryAxis === 'code';
+  const defaultTop = cal?.top_cm !== null && cal?.top_cm !== undefined ? String(cal.top_cm) : '';
+  const defaultBot = cal?.bottom_cm !== null && cal?.bottom_cm !== undefined ? String(cal.bottom_cm) : '';
+  const defaultStep = isCodeAxis ? '1' : '';
+
   const modal = document.createElement('div');
   modal.className = 'modal-backdrop';
   modal.innerHTML = `
-    <div class="modal-dialog" style="--modal-width: 460px;">
+    <div class="modal-dialog" style="--modal-width: 480px;">
       <div class="ui-modal__header">
-        <h3 class="ui-modal__title">${t('step7.pasteTitle')}</h3>
+        <h3 class="ui-modal__title">导入自定义${axisLabel}</h3>
         <button class="ui-icon-btn" id="modal-close-paste" aria-label="关闭">&times;</button>
       </div>
       <div class="ui-modal__body" style="padding: 12px;">
-        <textarea id="txt-paste-depths" placeholder="示例:\n12.5\n14.0\n18.2\n22.0\n35.5" style="width: 100%; height: 150px; font-family: var(--font-mono); font-size: 11px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); box-sizing: border-box;"></textarea>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 8px; margin-bottom: 8px; border-radius: 4px; background: var(--bg-tertiary); border: 1px solid var(--border-color); font-size: 11px;">
+          <span style="font-weight: 600; color: var(--accent-blue); font-family: var(--font-mono);">seq(</span>
+          <input id="inp-seq-start" type="number" step="any" value="${defaultTop}" placeholder="起始" title="起始${axisLabel}" style="width: 68px; padding: 3px 5px; font-size: 11px; font-family: var(--font-mono); border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" />
+          <span style="color: var(--text-muted);">,</span>
+          <input id="inp-seq-end" type="number" step="any" value="${defaultBot}" placeholder="结束" title="结束${axisLabel}" style="width: 68px; padding: 3px 5px; font-size: 11px; font-family: var(--font-mono); border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" />
+          <span style="color: var(--text-muted);">,</span>
+          <input id="inp-seq-step" type="number" step="any" value="${defaultStep}" placeholder="步长" title="步长 (step)" style="width: 60px; padding: 3px 5px; font-size: 11px; font-family: var(--font-mono); border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" />
+          <span style="font-weight: 600; color: var(--accent-blue); font-family: var(--font-mono);">)</span>
+          <button type="button" id="btn-seq-generate" class="ui-btn ui-btn--secondary ui-btn--xs" style="margin-left: auto; font-size: 11px; padding: 3px 8px;">生成序列</button>
+        </div>
+        <textarea id="txt-paste-depths" placeholder="示例:\n${isCodeAxis ? '1\n2\n3\n4\n5' : '12.5\n14.0\n18.2\n22.0\n35.5'}" style="width: 100%; height: 150px; font-family: var(--font-mono); font-size: 11px; padding: 8px; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); box-sizing: border-box;"></textarea>
         <div id="paste-depths-feedback" style="font-size: 10.5px; color: var(--text-muted); margin-top: 6px; line-height: 1.4;">
-          请输入至少 2 个有效深度（每行一个，或逗号 / 分号分隔）
+          请输入至少 2 个有效${axisLabel}（每行一个，或逗号 / 分号分隔）
         </div>
         <div style="display: flex; gap: 8px; margin-top: 10px;">
           <button id="btn-cancel-paste" class="ui-btn ui-btn--quiet ui-btn--sm" style="flex: 1;">取消</button>
@@ -559,6 +590,10 @@ function openPasteDepthsModal(ctx: StepContext): void {
   const txt = modal.querySelector('#txt-paste-depths') as HTMLTextAreaElement;
   const fb = modal.querySelector('#paste-depths-feedback') as HTMLElement;
   const confirmBtn = modal.querySelector('#btn-confirm-paste') as HTMLButtonElement;
+  const seqStartInp = modal.querySelector('#inp-seq-start') as HTMLInputElement;
+  const seqEndInp = modal.querySelector('#inp-seq-end') as HTMLInputElement;
+  const seqStepInp = modal.querySelector('#inp-seq-step') as HTMLInputElement;
+  const seqGenBtn = modal.querySelector('#btn-seq-generate') as HTMLButtonElement;
 
   let parsedDepths: number[] = [];
 
@@ -577,14 +612,27 @@ function openPasteDepthsModal(ctx: StepContext): void {
     if (parsedDepths.length >= 2) {
       fb.style.color = invalidCount > 0 ? 'var(--status-warning, var(--status-success))' : 'var(--status-success)';
       const last = parsedDepths[parsedDepths.length - 1];
-      fb.textContent = `已识别 ${parsedDepths.length} 个深度层位（${parsedDepths[0]} ~ ${last}）${suffix}`;
+      fb.textContent = `已识别 ${parsedDepths.length} 个${axisLabel}层位（${parsedDepths[0]} ~ ${last}）${suffix}`;
       confirmBtn.disabled = false;
     } else {
       fb.style.color = invalidCount > 0 ? 'var(--status-warning, var(--text-muted))' : 'var(--text-muted)';
-      fb.textContent = `请输入至少 2 个有效深度（每行一个，或逗号 / 分号分隔）${suffix}`;
+      fb.textContent = `请输入至少 2 个有效${axisLabel}（每行一个，或逗号 / 分号分隔）${suffix}`;
       confirmBtn.disabled = true;
     }
   };
+
+  seqGenBtn?.addEventListener('click', () => {
+    const startVal = Number(seqStartInp.value.trim());
+    const endVal = Number(seqEndInp.value.trim());
+    const stepVal = Number(seqStepInp.value.trim());
+    try {
+      const seq = generateNumericSequence(startVal, endVal, stepVal);
+      txt.value = seq.join('\n');
+      updateFeedback();
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : String(err));
+    }
+  });
 
   txt.addEventListener('input', updateFeedback);
   txt.focus();

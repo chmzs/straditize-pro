@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parsePasteDepthsText } from './src/utils/pasteDepths.ts';
+import { generateNumericSequence, parsePasteDepthsText } from './src/utils/pasteDepths.ts';
 
 // 1. Valid, invalid, and duplicate depths are counted explicitly
 const mixed = parsePasteDepthsText('10\nabc\n10\n20.5\n12xyz\n5.0\n\n');
@@ -21,5 +21,11 @@ assert.match(
   /function openPasteDepthsModal[\s\S]*?if \(document\.querySelector\('#txt-paste-depths'\)\)/,
   'openPasteDepthsModal must guard against duplicate modals',
 );
+
+// 4. seq(start, end, step) generator tests
+assert.deepEqual(generateNumericSequence(1, 5, 1), [1, 2, 3, 4, 5]);
+assert.deepEqual(generateNumericSequence(0, 0.3, 0.1), [0, 0.1, 0.2, 0.3]);
+assert.deepEqual(generateNumericSequence(10, 0, 2.5), [10, 7.5, 5, 2.5, 0]);
+assert.throws(() => generateNumericSequence(0, 10, 0), /步长不能为 0/);
 
 console.log('test-paste-depths-parse: all assertions passed');
