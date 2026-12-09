@@ -20,7 +20,7 @@
 import { shouldDrawColumnLabel } from './labelLayout';
 import { resolveAxisStroke } from '../../core/axisStroke';
 import { resolveColumnGroup } from '../../core/columnGroup';
-import { niceUnitTickStep } from '../../core/unitTickStep';
+import { unitTickPositions } from '../../core/unitTickStep';
 import { groupBandRect } from './groupBandRect';
 import { groupColorAt } from './groupColor';
 import { formatCalibNumber, getGroupCalibMark, setGroupCalibMark } from './groupCalibMarks';
@@ -276,16 +276,15 @@ export function drawColumnBoundariesOverlay(env: ColumnBoundaryEnv): void {
 
       // 刻度 = 蓝实线，按组级 `cell_px` **等距外推**（0 点已经用绿线画好，不重复画）。
       // 约束：只在步骤 6（STAGE.CALIBRATE_COLUMNS）且 showTicks 不为 false 时显示！其他步骤不呈现，防止干扰视觉。
+      //
+      // 间距/截断全交给 `unitTickPositions`：这里**不许**再出现 `cellPx > 0.5` 这类
+      // 按单位量级写的硬门槛——刻度标 200/400/800（计数）时一个单位只占 0.2–0.3px，
+      // 门槛会把整列蓝线全部拦掉，表现为"标定完了、开关也开着，就是一条线都不显示"。
       const canShowTicks =
         (env.workflowStage === undefined || env.workflowStage === STAGE.CALIBRATE_COLUMNS) &&
         env.showTicks !== false;
-      if (canShowTicks && cellPx && cellPx > 0.5) {
-        const unitStep = niceUnitTickStep(cellPx, scale);
-        const stepPx = cellPx * unitStep;
-        const kMax = Math.floor((col.endX - zeroX) / stepPx);
-        for (let k = 1; k <= kMax; k += 1) {
-          const tickX = zeroX + k * stepPx;
-          if (tickX > col.endX + 0.5) break;
+      if (canShowTicks && cellPx) {
+        for (const tickX of unitTickPositions(zeroX, col.endX, cellPx, scale)) {
           ctx.beginPath();
           ctx.moveTo(tickX, topY);
           ctx.lineTo(tickX, bottomY);

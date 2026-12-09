@@ -386,25 +386,11 @@ export class OcrReviewTable {
   }
 
   /**
-   * 收集当前表中待入词典的新/未收录学名；默认仅收集用户勾选行（防全量污染词典）。
-   */
-  public getCustomTaxaCandidates(
-    onlySelected: boolean = true
-  ): Array<{ zh_name: string; latin_name: string; group: string }> {
-    if (!this.ocrResult) return [];
-    if (onlySelected) {
-      if (this.selectedRowColIds.size === 0) return [];
-      return collectNewCustomTaxaEntries(
-        this.ocrResult.labels,
-        this.diagramData.columns || [],
-        this.selectedRowColIds
-      );
-    }
-    return collectNewCustomTaxaEntries(this.ocrResult.labels, this.diagramData.columns || []);
-  }
-
-  /**
    * 收集指定单列的待入词典学名（供行内「+词典」按钮单独收录）。
+   *
+   * 词典收录**只有这一个入口**：行内按钮 + 列作用域。曾有「收录选中入词典」（工具栏）
+   * 与「将勾选行记入词典」（底部复选框）两条并列路径，同一个动作三处入口互不同步，
+   * 已整体删除。
    */
   public getCustomTaxaCandidateForColumn(
     colId: string,
