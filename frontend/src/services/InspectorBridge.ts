@@ -118,6 +118,10 @@ export function createInspectorCallbacks(
   };
 
   return {
+    // 步骤面板要用的 HUD 提示：`InspectorCallbacks` 上声明，落到 main.setHudNotice。
+    setHudNotice: (text: string, duration?: number) => {
+      callbacks.setHudNotice(text, duration);
+    },
     onSyncSamples: syncSamplesData,
     onSetToolMode: (mode: any) => {
       canvasComponent.setToolMode(mode);

@@ -114,7 +114,7 @@ export interface ColumnGroup {
    * `DEFAULT_AXIS_STROKE_PX` = 2px）；
    * 单列可覆盖，见 `TaxaColumn.axis_stroke_px`。与 `ref_span_px`（一个刻度的长度）不同量。
    */
-  axis_stroke_px?: number;
+  axis_stroke_px?: number | null;
   /**
    * 组级斜率（值/px）——**点齿标定**的结果（ARCHITECTURE §6.4）。
    *

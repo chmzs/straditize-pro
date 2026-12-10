@@ -456,3 +456,35 @@ def test_patterned_fill_4cols_fixture_solidifies_all_four_patterns() -> None:
         # 列最右端原本空白的像素在填充后不得被无界填洞淹没（仅允许分区横线附近 5x5 闭运算扩展）
         orig_bg_right = ~np.asarray(mask[band_y0:band_y1, c1 - 2 : c1], dtype=bool)
         assert float(sub[:, -2:][orig_bg_right].mean()) < 0.05
+
+
+def test_auto_foreground_cache_reuses_mask_and_invalidates() -> None:
+    """自动前景掩膜的缓存键必须是（图像对象、阈值、模式、列边界）。
+
+    这条门禁防两类静默错误：
+    ① 每改一次目标色都重算整张掩膜（4000×2400 实测 2.5s，取色"卡住"的主因）；
+    ② 换图后沿用上一张图的掩膜（比慢严重得多：读数会按上图的墨迹算）。
+    """
+    arr = np.full((40, 40, 3), 255, dtype=np.uint8)
+    arr[5:35, 4:14] = [46, 158, 46]
+
+    session = StraditizeSession()
+    session.image = Image.fromarray(arr, mode="RGB")
+    session.width = 40
+    session.height = 40
+    session.image_array = np.array(session.image)
+
+    rgb = session.image_array[..., :3]
+    alpha = np.full(rgb.shape[:2], 255, dtype=np.uint8)
+    stacked = np.dstack([rgb, alpha])
+
+    first = session._cached_auto_foreground(stacked, 600.0, "standard", None)
+    again = session._cached_auto_foreground(stacked, 600.0, "standard", None)
+    assert first is again, "同一组输入必须命中缓存（否则每个颜色旋钮都白付一次全图重算）"
+
+    other_threshold = session._cached_auto_foreground(stacked, 300.0, "standard", None)
+    assert other_threshold is not first, "阈值变了必须重算"
+
+    session.image_array = np.array(session.image)  # 换图 = 新对象
+    after_reload = session._cached_auto_foreground(stacked, 600.0, "standard", None)
+    assert after_reload is not first, "换图后不得沿用上一张图的自动掩膜"

@@ -644,15 +644,21 @@ function openPasteDepthsModal(ctx: StepContext): void {
   confirmBtn.addEventListener('click', async () => {
     if (parsedDepths.length < 2) return;
     confirmBtn.disabled = true;
+    const rpc = ctx.rpcClient;
+    if (!rpc) {
+      notifyError('粘贴导入失败：面板拿不到后端通道（ctx.rpcClient 未注入）。');
+      confirmBtn.disabled = false;
+      return;
+    }
     try {
-      const before = (await ctx.rpcClient.call('samples.list', {})) as {
+      const before = (await rpc.call('samples.list', {})) as {
         samples?: SampleRowSnapshot[];
       };
       const prevSamples = (before?.samples || []).map((s) => ({ ...s }));
-      const res = await ctx.rpcClient.call('samples.pasteDepths', {
+      const res = await rpc.call('samples.pasteDepths', {
         depths: parsedDepths,
       });
-      const after = (await ctx.rpcClient.call('samples.list', {})) as {
+      const after = (await rpc.call('samples.list', {})) as {
         samples?: SampleRowSnapshot[];
         samples_epoch?: number;
       };
@@ -675,10 +681,11 @@ function openPasteDepthsModal(ctx: StepContext): void {
         `粘贴导入 ${parsedDepths.length} 个深度层位`,
         prevSamples,
         nextSamples,
-        ctx.rpcClient,
+        rpc,
         syncPasteSamples
       );
-      const count = res?.count ?? res?.sample_count ?? parsedDepths.length;
+      const pasteRes = res as { count?: number; sample_count?: number } | null;
+      const count = pasteRes?.count ?? pasteRes?.sample_count ?? parsedDepths.length;
       fb.style.color = 'var(--status-success)';
       fb.textContent = `已导入 ${count} 个层位；导出的行由这些深度决定`;
       setTimeout(close, 400);

@@ -780,6 +780,40 @@ def rgb_to_hsv_array(rgb: np.ndarray) -> np.ndarray:
     return skcolor.rgb2hsv(rgb)
 
 
+def hsv_channels(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """只算 H/S/V 三通道的 float32 版本（等价于 ``rgb_to_hsv_array``，快 3 倍）。
+
+    ``skimage.color.rgb2hsv`` 是通用实现：9.6M 像素的 4000×2400 图上要 3.5s，
+    而步骤 6 的取色预览每次都要它。这里只保留引导判据真正用到的三个通道，
+    逐通道复用临时数组，实测 0.99s。
+
+    等价性由 ``tests/unit/test_hsv_channels_equivalence.py`` 钉住：
+    与 ``skimage`` 的最大偏差 6e-8，远小于判据阈值（0.08 / 0.03 / 0.995）。
+    """
+    rgb_f = np.asarray(rgb, dtype=np.float32)
+    if rgb_f.max() > 1.0:
+        rgb_f = rgb_f / np.float32(255.0)
+    red = rgb_f[..., 0]
+    green = rgb_f[..., 1]
+    blue = rgb_f[..., 2]
+    maxc = np.maximum(np.maximum(red, green), blue)
+    minc = np.minimum(np.minimum(red, green), blue)
+    delta = maxc - minc
+    val = maxc
+    sat = np.divide(delta, maxc, out=np.zeros_like(maxc), where=maxc > 0)
+    hue = np.zeros_like(maxc)
+    not_flat = delta > 1e-12
+    is_red = not_flat & (maxc == red)
+    is_green = not_flat & ~is_red & (maxc == green)
+    is_blue = not_flat & ~is_red & ~is_green
+    safe_delta = np.where(not_flat, delta, np.float32(1.0))
+    hue[is_red] = ((green[is_red] - blue[is_red]) / safe_delta[is_red]) % 6.0
+    hue[is_green] = ((blue[is_green] - red[is_green]) / safe_delta[is_green]) + 2.0
+    hue[is_blue] = ((red[is_blue] - green[is_blue]) / safe_delta[is_blue]) + 4.0
+    hue /= np.float32(6.0)
+    return hue, sat, val
+
+
 def guided_exclude_color_mask(rgb: np.ndarray, exclude_colors: Any) -> np.ndarray:
     """Return a boolean mask of background/event-band pixels matching ``exclude_colors``.
 
@@ -803,47 +837,76 @@ def guided_exclude_color_mask(rgb: np.ndarray, exclude_colors: Any) -> np.ndarra
 
 
 def guided_target_color_mask(rgb: np.ndarray, target_colors: Any) -> np.ndarray:
-    """Create a boolean mask of pixels matching the given target colors."""
+    """Create a boolean mask of pixels matching the given target colors.
+
+    ## 性能（2026-12-10）
+
+    4000×2400 的单色标定图上，旧实现 6.5s（整块 ``(H, W, N, 3)`` float64 广播 +
+    ``skimage.rgb2hsv``），现在是 1.4s 量级。三条改动都**不改判据**：
+
+    * 逐色循环而不是把颜色堆进广播维度——N 通常为 1，堆维度只是把内存乘 N；
+    * 用 :func:`hsv_channels`（float32，只算 H/S/V）替代 ``rgb_to_hsv_array``；
+    * 把 ``dist <= 0.20`` 写成 ``d² <= 0.04``（省 9.6M 次 sqrt）、把
+      ``min(|h−t|, 1−|h−t|) <= 0.08`` 写成 ``|h−t| <= 0.08 | |h−t| >= 0.92``、
+      把 ``|sat−s| <= 0.25`` 写成区间判断——三者都是同一集合的另一种写法。
+    """
     colors = target_color_rgb(target_colors)
     if not len(colors):
         return np.zeros(np.shape(rgb)[:2], dtype=bool)
-    rgb = np.asarray(rgb, dtype=float)
-    if rgb.max() > 1.0:
-        rgb = rgb / 255.0
-    hsv = rgb_to_hsv_array(rgb)
-    target_hsv = rgb_to_hsv_array(colors.reshape(1, -1, 3)).reshape(-1, 3)
-    sat = hsv[..., 1][..., np.newaxis]
-    val = hsv[..., 2][..., np.newaxis]
-    deltas = rgb[..., np.newaxis, :] - colors[np.newaxis, np.newaxis, ...]
-    dist = np.sqrt(np.sum(deltas**2, axis=-1))
-    hue_dist = circular_hue_distance(hsv[..., 0][..., np.newaxis], target_hsv[:, 0])
-    sat_delta = np.abs(sat - target_hsv[:, 1])
-    val_delta = np.abs(val - target_hsv[:, 2])
-    mask = (
-        (dist <= 0.20)
-        & (hue_dist <= 0.08)
-        & (sat >= 0.03)
-        & (sat_delta <= 0.25)
-        & (val_delta <= 0.18)
-        & (val <= 0.995)
-    )
-    return mask.any(axis=-1)
+    hue, sat, val = hsv_channels(rgb)
+    target_hsv = np.asarray(
+        rgb_to_hsv_array(np.asarray(colors, dtype=np.float32).reshape(1, -1, 3)),
+        dtype=np.float32,
+    ).reshape(-1, 3)
+    sat_gate = sat >= 0.03
+    val_gate = val <= 0.995
+    rgb_f = np.asarray(rgb, dtype=np.float32)
+    if rgb_f.max() > 1.0:
+        rgb_f = rgb_f / np.float32(255.0)
+    mask = np.zeros(hue.shape, dtype=bool)
+    for idx in range(len(colors)):
+        diff_r = rgb_f[..., 0] - np.float32(colors[idx][0])
+        diff_g = rgb_f[..., 1] - np.float32(colors[idx][1])
+        diff_b = rgb_f[..., 2] - np.float32(colors[idx][2])
+        squared = diff_r * diff_r + diff_g * diff_g + diff_b * diff_b
+        hue_diff = np.abs(hue - target_hsv[idx, 0])
+        hue_ok = (hue_diff <= 0.08) | (hue_diff >= 0.92)
+        sat_lo = target_hsv[idx, 1] - 0.25
+        sat_hi = target_hsv[idx, 1] + 0.25
+        val_lo = target_hsv[idx, 2] - 0.18
+        val_hi = target_hsv[idx, 2] + 0.18
+        mask |= (
+            (squared <= 0.04)
+            & hue_ok
+            & sat_gate
+            & (sat >= sat_lo)
+            & (sat <= sat_hi)
+            & (val >= val_lo)
+            & (val <= val_hi)
+            & val_gate
+        )
+    return mask
 
 
 def guided_target_hue_family_mask(rgb: np.ndarray, target_colors: Any) -> np.ndarray:
-    """Mask pixels sharing the hue family of target colors."""
+    """Mask pixels sharing the hue family of target colors.
+
+    与 :func:`guided_target_color_mask` 同一套性能取舍（逐色循环 + :func:`hsv_channels`）。
+    """
     colors = target_color_rgb(target_colors)
     if not len(colors):
         return np.zeros(np.shape(rgb)[:2], dtype=bool)
-    rgb = np.asarray(rgb, dtype=float)
-    if rgb.max() > 1.0:
-        rgb = rgb / 255.0
-    hsv = rgb_to_hsv_array(rgb)
-    target_hsv = rgb_to_hsv_array(colors.reshape(1, -1, 3)).reshape(-1, 3)
-    hue_dist = circular_hue_distance(hsv[..., 0][..., np.newaxis], target_hsv[:, 0])
-    sat = hsv[..., 1][..., np.newaxis]
-    val = hsv[..., 2][..., np.newaxis]
-    return ((hue_dist <= 0.10) & (sat >= 0.03) & (val <= 0.995)).any(axis=-1)
+    hue, sat, val = hsv_channels(rgb)
+    target_hsv = np.asarray(
+        rgb_to_hsv_array(np.asarray(colors, dtype=np.float32).reshape(1, -1, 3)),
+        dtype=np.float32,
+    ).reshape(-1, 3)
+    gate = (sat >= 0.03) & (val <= 0.995)
+    mask = np.zeros(hue.shape, dtype=bool)
+    for idx in range(len(colors)):
+        hue_diff = np.abs(hue - target_hsv[idx, 0])
+        mask |= ((hue_diff <= 0.10) | (hue_diff >= 0.90)) & gate
+    return mask
 
 
 def light_overlay_colored_mask(rgb: np.ndarray) -> np.ndarray:
@@ -2004,32 +2067,25 @@ def _standard_foreground(
     return (solid | abs_ink) & ~shell
 
 
-def build_foreground(
+def auto_foreground_mask(
     arr: np.ndarray,
     threshold: float = 230 * 3,
     extraction_mode: str = "standard",
     segmentation_mode: str = "auto",
-    target_colors: Any = None,
-    guided_min_pixels: int = 12,
     column_edges: Any = None,
     two_axis: bool = True,
 ) -> np.ndarray:
-    """Return a foreground boolean mask for an image array.
+    """「哪些像素算墨」——不含目标色引导的自动前景掩膜。
 
-    ``column_edges`` is only used by the ``solid-over-shadow`` /
-    ``two-layer`` paths: it supplies the per-column band boundaries used to
-    estimate each column's own white point (see :func:`two_layer_split`).
+    拆出来是因为它只取决于（像素、阈值、extraction_mode、列边界），与组级的
+    `target_colors` / `exclude_colors` / `texture_mode` 无关。步骤 6 每改一次
+    取色都要重算同一张 9.6M 像素的掩膜（4000×2400 实测 2.8s），缓存它才是
+    「调颜色要等好几秒」的正解（见 `session_parts/core.py::_build_foreground_mask`）。
 
-    ``two_axis`` (default on) makes the ``standard`` path decide *what counts
-    as ink* by brightness **relative to the figure's own paper** plus chroma,
-    the same rule :func:`split_by_colour_and_luminance` applies, instead of the
-    absolute grey threshold alone. Pass ``False`` for the legacy absolute
-    threshold — see :func:`_standard_foreground` for why the two agree on
-    pure black-on-white line art and only diverge where the old rule was wrong.
+    判据本身与 :func:`build_foreground` 的自动段逐字相同。
     """
     ext_mode = normalize_extraction_mode(extraction_mode)
     seg_mode = normalize_segmentation_mode(segmentation_mode)
-    t_colors = normalize_target_colors(target_colors)
     two_layer_kwargs: dict[str, Any] = (
         {} if column_edges is None else {"column_edges": column_edges}
     )
@@ -2048,21 +2104,30 @@ def build_foreground(
 
     if ext_mode in ["standard", "dark-ink-light"]:
         if two_axis:
-            auto_foreground = alpha & _standard_foreground(
-                rgb, threshold, column_edges=column_edges
-            )
-        else:
-            auto_foreground = alpha & (rgb.sum(axis=-1) <= threshold)
-    elif ext_mode == "light-ink-dark":
-        auto_foreground = alpha & (rgb.sum(axis=-1) >= threshold)
-    elif ext_mode == "light-overlay-white":
+            return alpha & _standard_foreground(rgb, threshold, column_edges=column_edges)
+        return alpha & (rgb.sum(axis=-1) <= threshold)
+    if ext_mode == "light-ink-dark":
+        return alpha & (rgb.sum(axis=-1) >= threshold)
+    if ext_mode == "light-overlay-white":
         bright = rgb.sum(axis=-1) > threshold
         colored = light_overlay_colored_mask(rgb)
-        auto_foreground = alpha & (~bright | colored)
-    else:
-        auto_foreground = alpha & (rgb.sum(axis=-1) <= threshold)
+        return alpha & (~bright | colored)
+    return alpha & (rgb.sum(axis=-1) <= threshold)
 
-    if seg_mode != "guided" or not t_colors:
+
+def apply_target_color_guidance(
+    auto_foreground: np.ndarray,
+    rgb: np.ndarray,
+    target_colors: Any,
+    guided_min_pixels: int = 12,
+) -> np.ndarray:
+    """把自动前景掩膜按目标色收窄，并保留「背景冲突」时的连通域兜底。
+
+    与 :func:`build_foreground` 的引导段逐字相同，拆出来是为了让调用方可以
+    缓存 :func:`auto_foreground_mask` 的结果、只重跑这一段。
+    """
+    t_colors = normalize_target_colors(target_colors)
+    if not t_colors:
         return auto_foreground
 
     rgb_float = np.asarray(rgb, dtype=float)
@@ -2086,6 +2151,52 @@ def build_foreground(
     if fallback.sum() >= guided_min_pixels:
         return fallback
     return guided
+
+
+def build_foreground(
+    arr: np.ndarray,
+    threshold: float = 230 * 3,
+    extraction_mode: str = "standard",
+    segmentation_mode: str = "auto",
+    target_colors: Any = None,
+    guided_min_pixels: int = 12,
+    column_edges: Any = None,
+    two_axis: bool = True,
+) -> np.ndarray:
+    """Return a foreground boolean mask for an image array.
+
+    ``column_edges`` is only used by the ``solid-over-shadow`` /
+    ``two-layer`` paths: it supplies the per-column band boundaries used to
+    estimate each column's own white point (see :func:`two_layer_split`).
+
+    ``two_axis`` (default on) makes the ``standard`` path decide *what counts
+    as ink* by brightness **relative to the figure's own paper** plus chroma,
+    the same rule :func:`split_by_colour_and_luminance` applies, instead of the
+    absolute grey threshold alone. Pass ``False`` for the legacy absolute
+    threshold — see :func:`_standard_foreground` for why the two agree on
+    pure black-on-white line art and only diverge where the old rule was wrong.
+
+    实现 = :func:`auto_foreground_mask` + （guided 时）:func:`apply_target_color_guidance`；
+    拆分只是为了让调用方能缓存前一段，判据没有任何变化。
+    """
+    seg_mode = normalize_segmentation_mode(segmentation_mode)
+    ext_mode = normalize_extraction_mode(extraction_mode)
+    arr = np.asarray(arr)
+    auto_foreground = auto_foreground_mask(
+        arr,
+        threshold=threshold,
+        extraction_mode=ext_mode,
+        segmentation_mode=seg_mode,
+        column_edges=column_edges,
+        two_axis=two_axis,
+    )
+    if ext_mode == "solid-over-shadow" or seg_mode == "two-layer":
+        return auto_foreground
+    if seg_mode != "guided":
+        return auto_foreground
+    return apply_target_color_guidance(
+        auto_foreground, arr[..., :3], target_colors, guided_min_pixels
+    )
 
 
 def to_grey(

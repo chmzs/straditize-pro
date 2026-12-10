@@ -817,7 +817,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     root.querySelector('#btn-apply-axis-stroke-all-groups')?.addEventListener('click', async () => {
       const roi = activeRoi();
       const inputEl = root.querySelector('#inp-axis-stroke') as HTMLInputElement | null;
-      if (!roi || !ctx.rpcClient || !roi.x_groups?.length) return;
+      if (!roi?.id || !ctx.rpcClient || !roi.x_groups?.length) return;
       const raw = (inputEl?.value ?? '').trim();
       const parsed = raw === '' ? null : Number.parseFloat(raw);
       if (raw !== '' && (parsed == null || !Number.isFinite(parsed) || parsed < 0 || parsed > 20)) {
@@ -857,7 +857,12 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       }
       const col = activeColumn();
       if (!col) return;
-      void ctx.rpcClient
+      const rpc = ctx.rpcClient;
+      if (!rpc) {
+        notifyError('面板拿不到后端通道（ctx.rpcClient 未注入）。');
+        return;
+      }
+      void rpc
         .updateColumn(columnIndex(col), { axis_stroke_px: parsed })
         .then(() => ctx.onDataChange?.());
     });
@@ -868,7 +873,12 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     root.querySelector('#btn-clear-col-axis-stroke')?.addEventListener('click', () => {
       const col = activeColumn();
       if (!col) return;
-      void ctx.rpcClient
+      const rpc = ctx.rpcClient;
+      if (!rpc) {
+        notifyError('面板拿不到后端通道（ctx.rpcClient 未注入）。');
+        return;
+      }
+      void rpc
         .updateColumn(columnIndex(col), { axis_stroke_px: null })
         .then(() => ctx.onDataChange?.())
         .catch((err: unknown) =>
@@ -1002,7 +1012,9 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       const roi = activeRoi();
       const gid = effectiveGroupId();
       const grp = roi?.x_groups?.find((g) => g.id === gid);
-      const cols = ctx.data.columns || [];
+      // 必须读面板自己的镜像缓存：`ctx` 里没有 `data`（StepContext 不提供镜像，
+      // 曾经在这里 `ctx.data.columns` 直接抛 TypeError，取色/阈值预览整条链路静默失效）。
+      const cols = state.cachedData?.columns ?? [];
       const colIndices: number[] = [];
       cols.forEach((c: any, idx: number) => {
         if (roi && c.roi_id && c.roi_id !== roi.id) return;
@@ -1063,7 +1075,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
           const gid = effectiveGroupId();
           const grp = roi?.x_groups?.find((g) => g.id === gid);
           grpThreshInput.value = grp?.threshold != null ? String(Math.round(Number(grp.threshold))) : '';
-          ctx.setHudNotice('组阈值必须在 0 到 255 之间', 3000);
+          ctx.setHudNotice?.('组阈值必须在 0 到 255 之间', 3000);
           return;
         }
         const thVal = Math.round(num);
@@ -1088,7 +1100,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     root.querySelector('#btn-group-color-pick')?.addEventListener('click', () => {
       ctx.onPickGroupColor?.((hex) => {
         applyGroupColor([hex]);
-        ctx.setHudNotice(`已设置组目标提取色: ${hex}（重新识别后生效）`, 3500);
+        ctx.setHudNotice?.(`已设置组目标提取色: ${hex}（重新识别后生效）`, 3500);
       });
     });
     root.querySelector('#btn-group-color-clear')?.addEventListener('click', () => {
@@ -1110,7 +1122,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     root.querySelector('#btn-group-exclude-pick')?.addEventListener('click', () => {
       ctx.onPickGroupColor?.((hex) => {
         applyGroupExcludeColor([hex]);
-        ctx.setHudNotice(`已设置组排除色: ${hex}（重新识别后生效）`, 3500);
+        ctx.setHudNotice?.(`已设置组排除色: ${hex}（重新识别后生效）`, 3500);
       });
     });
     root.querySelector('#btn-group-exclude-clear')?.addEventListener('click', () => {
@@ -1269,7 +1281,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
 
     const moveCheckedTo = async (destinationGroupId: string | null): Promise<void> => {
       const roi = activeRoi();
-      if (!roi || !ctx.rpcClient) return;
+      if (!roi?.id || !ctx.rpcClient) return;
       const picked = checks
         .filter((el) => el.checked)
         .map((el) => el.dataset.colId)
@@ -1330,7 +1342,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
 
     root.querySelector('#btn-confirm-column-pick')?.addEventListener('click', async () => {
       const roi = activeRoi();
-      if (!roi || !ctx.rpcClient) return;
+      if (!roi?.id || !ctx.rpcClient) return;
       const picked = [...columnPick.ids];
       if (picked.length === 0) {
         notify('请先在画布上点选至少一列。', 'info');
@@ -1379,7 +1391,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     // 删除当前组：组内列自动回默认组（后端 roi_group_remove 负责 fallback）。
     root.querySelector('#btn-delete-group')?.addEventListener('click', async () => {
       const roi = activeRoi();
-      if (!roi || !ctx.rpcClient || !state.selectedGroupId) return;
+      if (!roi?.id || !ctx.rpcClient || !state.selectedGroupId) return;
       if (state.selectedGroupId === roi.default_group_id) {
         notifyError('默认组不能删除：其余列都归它。');
         return;
@@ -1421,7 +1433,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     // 10. 合并同类组
     root.querySelector('#btn-merge-groups')?.addEventListener('click', async () => {
       const roi = activeRoi();
-      if (!roi || !roi.x_groups || roi.x_groups.length <= 1 || !ctx.rpcClient) {
+      if (!roi?.id || !roi.x_groups || roi.x_groups.length <= 1 || !ctx.rpcClient) {
         notify('当前 ROI 仅有 1 个或没有组，无需合并。', 'info');
         return;
       }

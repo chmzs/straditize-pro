@@ -1173,6 +1173,60 @@ class CoreMixin:
             )
         return actual_thresh
 
+    def _cached_auto_foreground(
+        self,
+        arr: np.ndarray,
+        threshold: float,
+        ext_mode: str,
+        column_edges: list[int] | None,
+    ) -> np.ndarray:
+        """自动前景掩膜（不含目标色/排除色/纹理）。
+
+        ## 为什么要缓存
+
+        步骤 6 的取色、阈值、排除色、纹理四个旋钮走同一个 `core.extractForeground`
+        预览，而**自动掩膜只取决于（像素、阈值、extraction_mode、列边界）**。
+        4000×2400 的图上这一张掩膜要 2.8s，用户每改一个颜色就白付一次；
+        实测「点一次取色要等 9 秒」里有一大半花在重复算同一张掩膜。
+
+        ## 失效判据
+
+        键 = `image_array` 的**对象身份** + 形状 + 阈值 + 模式 + 列边界。
+        会话里所有改图的路径（loadImage / 旋转 / 重载工程）都是**整体重新赋值**
+        `image_array`（见 core.py:415/958、project.py:363/821），所以对象身份一变
+        必然换新键；这里不猜内容、不做指纹，只认对象身份——猜错会静默沿用上一张图
+        的掩膜，那是比慢严重得多的错。只保留最近一个键（一张图一次预览）。
+        """
+        if getattr(self, "image_array", None) is None:
+            from ..image import auto_foreground_mask
+
+            # 没有缓存对象可用（`image_array` 未建立）：每次现算，不缓存。
+            return auto_foreground_mask(
+                arr,
+                threshold=threshold,
+                extraction_mode=ext_mode,
+                segmentation_mode="auto",
+                column_edges=column_edges,
+            )
+
+        key = (id(self.image_array), self.image_array.shape, float(threshold), ext_mode,
+               tuple(column_edges or ()))
+        cache = getattr(self, "_auto_fg_cache", None)
+        if cache is not None and cache[0] == key:
+            return cache[1]
+
+        from ..image import auto_foreground_mask
+
+        mask = auto_foreground_mask(
+            arr,
+            threshold=threshold,
+            extraction_mode=ext_mode,
+            segmentation_mode="auto",
+            column_edges=column_edges,
+        )
+        self._auto_fg_cache = (key, mask)
+        return mask
+
     def _build_foreground_mask(
         self,
         gray: np.ndarray,
@@ -1190,7 +1244,7 @@ class CoreMixin:
         于是默认路径永远走单阈值分支、双层分层一次都没被调用过（灰度填充整列被丢）。
         `gray` 保留在签名里只是为了与调用点一致。
         """
-        from ..image import build_foreground
+        from ..image import apply_target_color_guidance
 
         # 彩色/双层路径：阈值不再决定"是不是墨"，只决定"哪些黑白像素算墨"。
         # 彩色像素由 extraction_mode 单独判定，否则浅彩色实心会被灰度阈值
@@ -1200,13 +1254,12 @@ class CoreMixin:
             if getattr(self, "image_array", None) is not None
             else np.array(self.image)[..., :3]
         )
-        mask = build_foreground(
-            np.dstack([rgb, np.full(rgb.shape[:2], 255, dtype=np.uint8)]),
-            threshold=actual_thresh * 3,
-            extraction_mode=ext_mode,
-            segmentation_mode="guided" if target_colors else "auto",
-            target_colors=target_colors,
-            column_edges=column_edges,
+        arr = np.dstack([rgb, np.full(rgb.shape[:2], 255, dtype=np.uint8)])
+        auto_mask = self._cached_auto_foreground(arr, actual_thresh * 3, ext_mode, column_edges)
+        mask = (
+            apply_target_color_guidance(auto_mask, rgb, target_colors)
+            if target_colors
+            else auto_mask
         )
         if exclude_colors:
             from ..image import guided_exclude_color_mask

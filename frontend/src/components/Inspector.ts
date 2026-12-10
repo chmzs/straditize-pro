@@ -99,9 +99,21 @@ export interface InspectorCallbacks {
   onClearCleanupEdits?: () => void;
   /** 统一厚度：`candidateId` 省略 = 该 ROI 内全部几何（步骤 4 侧栏）。 */
   onSetLineThickness?: (thickness: number, candidateId?: string) => void;
-  onExtractConsensusHorizons?: () => void;
+  onExtractConsensusHorizons?: (params?: {
+    mode?: string;
+    adaptive_window?: boolean;
+    tolerance_px?: number;
+    min_taxa_support?: number;
+  }) => void;
   onClearHorizons?: () => void;
   onSyncSamples?: (samples: DiagramData['samples'], samplesEpoch?: number) => void;
+  /**
+   * 画布底部 HUD 提示（`main.setHudNotice`）。步骤面板的「已设置组目标提取色」等
+   * 即时反馈走这里；缺了它面板会抛 `setHudNotice is not a function`。
+   */
+  setHudNotice?: (text: string, duration?: number) => void;
+  /** 切换画布工具模式（步骤 6 点选刻度齿等）。 */
+  onSetToolMode?: (mode: any) => void;
   /**
    * 步骤面板直连后端的通道。面板不再各自裸写 fetch —— 共享客户端负责
    * 检查 HTTP 状态、解析 JSON-RPC 信封，并在 `200 + body.error` 时抛错，

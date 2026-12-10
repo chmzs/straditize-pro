@@ -13,7 +13,7 @@ export function render(data: DiagramData): string {
   cachedRoiData = data;
   const rois = data.rois && data.rois.length > 0
     ? data.rois
-    : [{ id: 'roi_1', name: 'pollen', name_source: 'default', composition: true, visible: true, xlim: [data.roi.xMin, data.roi.xMax], ylim: [data.roi.yMin, data.roi.yMax], columns_stale: false, form_defaults: null }];
+    : [{ id: 'roi_1', name: 'pollen', name_source: 'default' as const, composition: true, visible: true, xlim: [data.roi.xMin, data.roi.xMax], ylim: [data.roi.yMin, data.roi.yMax], columns_stale: false, form_defaults: null }];
 
   const activeId = data.active_roi_id || rois[0]?.id || 'roi_1';
   const activeRoi = rois.find((r) => r.id === activeId) || rois[0];
@@ -234,7 +234,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     }
     const d = cachedRoiData;
     if (!d) return;
-    const rois = d.rois && d.rois.length > 0 ? d.rois : [{ id: 'roi_1', name: 'pollen', name_source: 'default', composition: true, visible: true, xlim: [d.roi.xMin, d.roi.xMax], ylim: [d.roi.yMin, d.roi.yMax], columns_stale: false, form_defaults: null }];
+    const rois = d.rois && d.rois.length > 0 ? d.rois : [{ id: 'roi_1', name: 'pollen', name_source: 'default' as const, composition: true, visible: true, xMin: d.roi.xMin, xMax: d.roi.xMax, yMin: d.roi.yMin, yMax: d.roi.yMax, xlim: [d.roi.xMin, d.roi.xMax] as [number, number], ylim: [d.roi.yMin, d.roi.yMax] as [number, number], columns_stale: false, form_defaults: null }];
     const activeId = d.active_roi_id || rois[0]?.id || 'roi_1';
     const activeRoi = rois.find((r) => r.id === activeId) || rois[0];
     if (activeRoi) {
