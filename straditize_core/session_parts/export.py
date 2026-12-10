@@ -8,6 +8,7 @@ Strictly adheres to:
 
 from __future__ import annotations
 
+from ..axis_semantics import parse_primary_axis
 from .export_docs import CSV_MISSING_NOTICE, strat_plot_script_lines
 
 import base64
@@ -1631,22 +1632,13 @@ class ExportMixin:
         if primary_axis is None:
             resolved_axis = getattr(self, "primary_axis", "depth")
         else:
-            candidate = str(primary_axis).strip().lower()
-            if candidate.startswith("custom:"):
-                custom_name = candidate.split("custom:", 1)[1].strip()
-                if not re.match(r"^[a-z][a-z0-9_-]{0,31}$", custom_name):
-                    raise JsonRpcError(
-                        INVALID_PARAMS,
-                        f"primary_axis 自定义标识符必须以字母开头且仅含小写字母/数字/下划线（收到 {custom_name!r}）。",
-                    )
-                resolved_axis = custom_name
-            elif candidate in ("depth", "age", "code"):
-                resolved_axis = candidate
-            else:
-                raise JsonRpcError(
-                    INVALID_PARAMS,
-                    f"primary_axis must be 'depth', 'age', 'code', or 'custom:<name>' (got {primary_axis!r}).",
-                )
+            # 合法域只在 `axis_semantics` 里定义一次：写入端拒绝非法值，
+            # 工程载入端用同一个判据的宽容版本（见该模块 docstring）。
+            resolved_axis, axis_error = parse_primary_axis(primary_axis)
+            if axis_error is not None:
+                raise JsonRpcError(INVALID_PARAMS, axis_error)
+            if resolved_axis is None:  # 防御：parse 只在 None 输入时返回 None
+                resolved_axis = getattr(self, "primary_axis", "depth")
 
         y_pixels = np.array(
             [m.get("pixel") if "pixel" in m else m.get("px") for m in y_marks],

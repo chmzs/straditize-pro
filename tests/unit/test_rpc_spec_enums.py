@@ -138,19 +138,46 @@ def _compared_literals(rel: str, func: str, target: str) -> set[str]:
     return found
 
 
-def _dict_keys(rel: str, var_name: str) -> set[str]:
-    """`var_name = {"k": ...}` 这种字典字面量的键（键即受支持的取值）。"""
+def _declared_values(rel: str, var_name: str) -> set[str]:
+    """模块级常量里的字符串取值：字典取键，序列取元素。
+
+    两种形状都要认：字典（`sample_candidates = {"k": ...}`）与序列
+    （`PRIMARY_AXIS_CHOICES = ("depth", "age", "code")`）。后者是合法域抽到
+    `axis_semantics.py` 之后的形状——判据必须跟着常量走，不能在测试里再抄一份
+    （抄一份等于把 drift 搬进测试）。
+    """
     for node in ast.walk(_parse(rel)):
-        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
+        # `NAME = ...` 与带注解的 `NAME: tuple[str, ...] = ...` 都要认：
+        # 合法域常量是带注解的写法，只认 Assign 会直接漏掉它。
+        if isinstance(node, ast.AnnAssign):
+            target, value = node.target, node.value
+        elif isinstance(node, ast.Assign):
+            if not any(
+                isinstance(t, ast.Name) and t.id == var_name for t in node.targets
+            ):
+                continue
+            target, value = node.targets[0], node.value
+        else:
             continue
-        if not any(isinstance(t, ast.Name) and t.id == var_name for t in node.targets):
+        if not (isinstance(target, ast.Name) and target.id == var_name):
             continue
-        return {
-            key.value
-            for key in node.value.keys
-            if isinstance(key, ast.Constant) and isinstance(key.value, str)
-        }
-    raise AssertionError(f"{rel} 里找不到 `{var_name} = {{...}}`")
+        if value is None:
+            continue
+        if isinstance(value, ast.Dict):
+            return {
+                key.value
+                for key in value.keys
+                if isinstance(key, ast.Constant) and isinstance(key.value, str)
+            }
+        if isinstance(value, (ast.Tuple, ast.List, ast.Set)):
+            return {
+                elt.value
+                for elt in value.elts
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+            }
+    raise AssertionError(
+        f"{rel} 里找不到 `{var_name} = {{...}}` 或 `{var_name} = (...)`"
+    )
 
 
 def _arg_default(rel: str, func: str, arg: str):
@@ -189,9 +216,11 @@ CLOSED_SET_CASES = [
         "### 4.6 `core.calibrateAxes`",
         "### 4.7",
         "primary_axis",
-        "straditize_core/session_parts/export.py",
-        "calibrate_axes",
-        "candidate",
+        # 合法域已抽到 `axis_semantics.PRIMARY_AXIS_CHOICES`（写入端与工程载入端共用），
+        # 库内不再有第二份白名单。判据跟着常量走。
+        "straditize_core/axis_semantics.py",
+        None,
+        "PRIMARY_AXIS_CHOICES",
         False,
         id="primary_axis",
     ),
@@ -244,7 +273,7 @@ def test_documented_values_match_code(
     """文档声明的那一集，必须与代码真会区分的那一集逐字相等。"""
     documented = _doc_values(_section(doc_start, doc_end), param, bare=bare)
     if code_func is None:
-        supported = _dict_keys(code_file, code_var)
+        supported = _declared_values(code_file, code_var)
     else:
         supported = _compared_literals(code_file, code_func, code_var)
     assert supported, f"{code_file} 的 {code_func} / {code_var} 处取不到任何字面量"

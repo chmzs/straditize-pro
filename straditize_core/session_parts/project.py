@@ -25,6 +25,7 @@ import numpy as np
 from PIL import Image
 
 from ..age_depth import AgeDepthModel
+from ..axis_semantics import resolve_primary_axis, wire_primary_axis
 from ..image import GRID_LINE_PRESETS, is_supported_grid_line_strength
 from ..protocol import (
     FILE_NOT_FOUND_ERROR,
@@ -861,9 +862,10 @@ class ProjectSessionMixin:
         if unit := cal.get("unit"):
             self.depth_unit = str(unit)
 
-        axis = str(cal.get("primary_axis") or "depth").strip().lower()
-        if axis not in ("depth", "age"):
-            axis = "depth"
+        # 合法域与写入端（`calibrate_axes`）同源：`depth` / `age` / `code` / 自定义标识符。
+        # 这里曾另写一份只有 depth/age 的白名单，于是存进去的 `code` 与自定义轴在
+        # 重开工程时被静默改写成 `depth`（2026-12-10 实测：「Y 轴属性 code 消失」）。
+        axis = resolve_primary_axis(cal.get("primary_axis"))
         self.primary_axis = axis
 
         top_px, bottom_px = cal.get("top_px"), cal.get("bottom_px")
@@ -878,7 +880,10 @@ class ProjectSessionMixin:
                     {"pixel": float(bottom_px), "val": float(bottom_val)},
                 ],
                 unit=self.depth_unit,
-                primary_axis=axis,
+                # 会话里存的是**归一过**的裸自定义标识符（`pollen_zone`），而
+                # `calibrate_axes` 的写入端只认线上的 `custom:<name>` 写法——直接回传
+                # 裸标识符会被它当非法值拒掉（重开工程直接失败）。这里换回线格式。
+                primary_axis=wire_primary_axis(axis),
             )
 
     def _reset_columns(self) -> None:
