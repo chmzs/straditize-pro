@@ -34,6 +34,21 @@ let currentTolerance = 2.0;
 let inflightKey: string | null = null;
 let cachedData: DiagramData | null = null;
 
+type ExceptionSortMode = 'sum_desc' | 'sum_asc' | 'horizon';
+let exceptionSortMode: ExceptionSortMode = 'sum_desc';
+
+function exceptionSortLabel(mode: ExceptionSortMode): string {
+  if (mode === 'sum_desc') return '按异常 ↓';
+  if (mode === 'sum_asc') return '按异常 ↑';
+  return '按层位';
+}
+
+function formatAxisVal(val: number): string {
+  if (!Number.isFinite(val)) return String(val);
+  const r = Number(val.toFixed(2));
+  return String(Object.is(r, -0) ? 0 : r);
+}
+
 /** 红色 banner 的内联样式。正常路径与「后端失败」路径共用，避免两处各写一份。 */
 const BANNER_RED_STYLE =
   'background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #dc2626;';
@@ -58,12 +73,18 @@ function renderExceptionsHtml(summary: QaSummary): string {
   const cal = cachedData?.calibration;
   const axisLabel = cal?.primaryAxis === 'age' ? '年代' : '深度';
   const unitSuffix = cal?.unit ? ` ${calUnitLabel(cal)}` : '';
+  const violations = [...summary.violations_over];
+  if (exceptionSortMode === 'sum_desc') {
+    violations.sort((a, b) => ((b.sum ?? 0) - (a.sum ?? 0)) || ((a.row_px ?? 0) - (b.row_px ?? 0)));
+  } else if (exceptionSortMode === 'sum_asc') {
+    violations.sort((a, b) => ((a.sum ?? 0) - (b.sum ?? 0)) || ((a.row_px ?? 0) - (b.row_px ?? 0)));
+  }
   return `
-    ${summary.violations_over
+    ${violations
       .map(
         (v) => `
-      <div class="qa-exception-row" data-row-px="${v.row_px ?? ''}" style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--accent-red); border-bottom: 1px solid rgba(0,0,0,0.04); ${v.row_px != null ? 'cursor: pointer;' : ''}" title="${v.row_px != null ? '点击高亮并平移到对应层位线' : ''}">
-        <span>超标 ${axisLabel}: ${v.depth !== null ? `${v.depth}${unitSuffix}` : '[未标定]'}</span>
+      <div class="qa-exception-row" data-row-px="${v.row_px ?? ''}" style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--accent-red); border-bottom: 1px solid rgba(0,0,0,0.04); ${v.row_px != null ? 'cursor: pointer;' : ''}" title="${v.row_px != null ? `点击高亮并平移到对应层位线 (${axisLabel}: ${v.depth ?? '--'})` : ''}">
+        <span>超标 ${axisLabel}: ${v.depth !== null ? `${formatAxisVal(v.depth)}${unitSuffix}` : '[未标定]'}</span>
         <span>Σ = <strong>${v.sum}%</strong></span>
       </div>
     `
@@ -73,7 +94,7 @@ function renderExceptionsHtml(summary: QaSummary): string {
       .map(
         (e) => `
       <div class="qa-exception-row" data-row-px="${e.row_px ?? ''}" style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--status-warning); border-bottom: 1px solid rgba(0,0,0,0.04); ${e.row_px != null ? 'cursor: pointer;' : ''}" title="${e.row_px != null ? '点击高亮并平移到对应层位线' : ''}">
-        <span>空层 ${axisLabel}: ${e.depth !== null ? `${e.depth}${unitSuffix}` : '[未标定]'}</span>
+        <span>空层 ${axisLabel}: ${e.depth !== null ? `${formatAxisVal(e.depth)}${unitSuffix}` : '[未标定]'}</span>
         <span>${e.reason || 'no ink read'}</span>
       </div>
     `
@@ -214,8 +235,13 @@ export function render(data: DiagramData): string {
 
       <!-- 超标与空层位异常清单 -->
       <div class="inspector-section" style="margin-bottom: 12px;">
-        <div style="font-size: 11px; font-weight: 700; margin-bottom: 6px;">
-          异常诊断列表 (${summary.violations_over.length} 超标 / ${summary.empty_horizons.length} 空层)
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px;">
+          <span id="qa-exceptions-title" style="font-size: 11px; font-weight: 700;">
+            异常诊断列表 (${summary.violations_over.length} 超标 / ${summary.empty_horizons.length} 空层)
+          </span>
+          <button type="button" id="btn-qa-sort-exceptions" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 10px; padding: 1px 6px;" title="点击切换排序：按异常从大到小 / 从小到大 / 按层位">
+            ${exceptionSortLabel(exceptionSortMode)}
+          </button>
         </div>
         <div id="qa-exceptions-container" style="max-height: 120px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 4px; padding: 4px; background: var(--bg-card); font-size: 10px; font-family: monospace;">
           ${renderExceptionsHtml(summary)}
@@ -239,6 +265,22 @@ export function render(data: DiagramData): string {
 }
 
 export function mount(root: HTMLElement, ctx: StepContext): void {
+  const bindExceptionRowClicks = (exceptionsEl: Element | null) => {
+    if (!exceptionsEl) return;
+    exceptionsEl.querySelectorAll('.qa-exception-row').forEach((rowEl) => {
+      rowEl.addEventListener('click', () => {
+        const raw = rowEl.getAttribute('data-row-px');
+        const rowPx = raw ? Number(raw) : Number.NaN;
+        if (!Number.isFinite(rowPx)) return;
+        exceptionsEl.querySelectorAll('.qa-exception-row').forEach((el) => {
+          (el as HTMLElement).style.background =
+            Number(el.getAttribute('data-row-px')) === rowPx ? 'rgba(239, 68, 68, 0.12)' : '';
+        });
+        ctx.onFocusSampleRow?.(rowPx);
+      });
+    });
+  };
+
   const updateDomWithAggregate = (agg: QaAggregate) => {
     latestAggregate = agg;
     const summary = mergedView(agg);
@@ -266,26 +308,37 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     const nEmpty = root.querySelector('#qa-n-empty');
     if (nEmpty) nEmpty.textContent = String(summary.n_horizons_empty);
 
+    const exceptionsTitle = root.querySelector('#qa-exceptions-title');
+    if (exceptionsTitle) {
+      exceptionsTitle.textContent = `异常诊断列表 (${summary.violations_over.length} 超标 / ${summary.empty_horizons.length} 空层)`;
+    }
+
     const exceptionsEl = root.querySelector('#qa-exceptions-container');
     if (exceptionsEl) {
       exceptionsEl.innerHTML = renderExceptionsHtml(summary);
-      exceptionsEl.querySelectorAll('.qa-exception-row').forEach((rowEl) => {
-        rowEl.addEventListener('click', () => {
-          const raw = rowEl.getAttribute('data-row-px');
-          const rowPx = raw ? Number(raw) : Number.NaN;
-          if (!Number.isFinite(rowPx)) return;
-          exceptionsEl.querySelectorAll('.qa-exception-row').forEach((el) => {
-            (el as HTMLElement).style.background =
-              Number(el.getAttribute('data-row-px')) === rowPx ? 'rgba(239, 68, 68, 0.12)' : '';
-          });
-          ctx.onFocusSampleRow?.(rowPx);
-        });
-      });
+      bindExceptionRowClicks(exceptionsEl);
     }
 
     const peaksEl = root.querySelector('#qa-column-peaks-container');
     if (peaksEl) peaksEl.innerHTML = renderColumnPeaksHtml(summary);
   };
+
+  const sortBtn = root.querySelector('#btn-qa-sort-exceptions');
+  sortBtn?.addEventListener('click', () => {
+    exceptionSortMode =
+      exceptionSortMode === 'sum_desc'
+        ? 'sum_asc'
+        : exceptionSortMode === 'sum_asc'
+          ? 'horizon'
+          : 'sum_desc';
+    sortBtn.textContent = exceptionSortLabel(exceptionSortMode);
+    if (!latestAggregate) return;
+    const exceptionsEl = root.querySelector('#qa-exceptions-container');
+    if (exceptionsEl) {
+      exceptionsEl.innerHTML = renderExceptionsHtml(mergedView(latestAggregate));
+      bindExceptionRowClicks(exceptionsEl);
+    }
+  });
 
   /** 失败必须让用户看见：把面板自带的 banner 切成红色错误态，并留一条 console.error 取证。 */
   const reportFailure = (err: unknown) => {
