@@ -364,6 +364,7 @@ class _Response:
     use_chroma: bool
     chroma_mode_reason: str
     chroma_available: bool
+    erased_blue_mask: np.ndarray
 
 
 def _build_response_channels(
@@ -380,6 +381,8 @@ def _build_response_channels(
     rx0, ry0, rx1, ry1 = window.rx0, window.ry0, window.rx1, window.ry1
     h, w = img_arr.shape[:2]
     # ---- 3. Two response channels: darkness and chromatic ink ----------------
+    rgb_shape = (ry1 - ry0, rx1 - rx0)
+    erased_blue_mask = np.zeros(rgb_shape, dtype=bool)
     dark = (255.0 - gray_full[ry0:ry1, rx0:rx1]).astype(np.float32)
     # Published age-depth figures very often draw the median as a *coloured* dashed line
     # (red is common) over a grey ensemble cloud whose outline is black-dashed. Collapsing
@@ -417,6 +420,7 @@ def _build_response_channels(
                 blue_clean = blue_dilated & (r_roi <= 25)
                 dark[blue_clean] = 0.0
                 chroma[blue_clean] = 0.0
+                erased_blue_mask |= blue_clean
         elif ink_mask.sum() >= 50:
             # 无红线时（如黑白 Bchron / OxCal / 灰度 Bacon）：若蓝色仅局部出现（<45% 行高），
             # 说明它是离散的 14C 概率分布块而非贯穿全图的蓝色中值线，将其从 dark 屏蔽以防拉偏包络。
@@ -428,7 +432,9 @@ def _build_response_channels(
                 blue_dilated[:, 1:] |= blue_roi[:, :-1]
                 blue_dilated[:, :-1] |= blue_roi[:, 1:]
                 # 保护穿过蓝块的深黑主曲线像素（dark >= 185），避免曲线末端坐落在底端 14C 蓝块上时被截断
-                dark[blue_dilated & (dark < 185.0)] = 0.0
+                blue_mask_cut = blue_dilated & (dark < 185.0)
+                dark[blue_mask_cut] = 0.0
+                erased_blue_mask |= blue_mask_cut
             direction = centred[ink_mask].mean(axis=0).astype(np.float32)
             norm = float(np.linalg.norm(direction))
             if norm > 1e-6:
@@ -499,6 +505,7 @@ def _build_response_channels(
         use_chroma=use_chroma,
         chroma_mode_reason=chroma_mode_reason,
         chroma_available=chroma_available,
+        erased_blue_mask=erased_blue_mask,
     )
 
 
@@ -561,6 +568,7 @@ def _trace_curve(
     half_window: int,
     *,
     allow_row_adaptive: bool = False,
+    erased_blue_mask: np.ndarray | None = None,
 ) -> tuple[list[int], list[float], list[float], list[float]]:
     """逐行追踪中值线，并测量其周围的包络。
 
@@ -725,6 +733,8 @@ def _trace_curve(
     curve_out: list[float] = []
     min_out: list[float] = []
     max_out: list[float] = []
+    occ_left: list[bool] = []
+    occ_right: list[bool] = []
     gap_tolerance = 4
     for row in sorted(chosen):
         centroid = chosen[row]
@@ -737,6 +747,7 @@ def _trace_curve(
         # 向左连通扫描（寻找 95% 置信区间下缘/左边界，杜绝跳过空白粘到坐标轴上）
         last_valid_left = mid_lo
         consecutive_low = 0
+        stopped_by_gap_left = False
         for x in range(mid_lo, lo - 1, -1):
             if prof[x] >= thr_loose:
                 consecutive_low = 0
@@ -744,12 +755,21 @@ def _trace_curve(
             else:
                 consecutive_low += 1
                 if consecutive_low > gap_tolerance:
+                    stopped_by_gap_left = True
                     break
         env_min = float(last_valid_left)
+        left_occluded = bool(
+            stopped_by_gap_left
+            and erased_blue_mask is not None
+            and erased_blue_mask[
+                row, max(lo, last_valid_left - gap_tolerance - 1) : last_valid_left + 1
+            ].any()
+        )
 
         # 向右连通扫描（寻找 95% 置信区间上缘/右边界）
         last_valid_right = mid_hi
         consecutive_low = 0
+        stopped_by_gap_right = False
         for x in range(mid_hi, hi + 1):
             if prof[x] >= thr_loose:
                 consecutive_low = 0
@@ -757,13 +777,50 @@ def _trace_curve(
             else:
                 consecutive_low += 1
                 if consecutive_low > gap_tolerance:
+                    stopped_by_gap_right = True
                     break
         env_max = float(last_valid_right)
+        right_occluded = bool(
+            stopped_by_gap_right
+            and erased_blue_mask is not None
+            and erased_blue_mask[
+                row, last_valid_right : min(hi, last_valid_right + gap_tolerance + 1) + 1
+            ].any()
+        )
 
         rows_out.append(row)
         curve_out.append(centroid)
         min_out.append(min(env_min, centroid))
         max_out.append(max(env_max, centroid))
+        occ_left.append(left_occluded)
+        occ_right.append(right_occluded)
+
+    # 蓝色 14C 测年符号遮挡桥接：擦除蓝块后会在原包络位置留下零值洞导致扫描提前内收，
+    # 此处用未受遮挡行的左右半宽（curve - min / max - curve）线性插值恢复被遮挡行的边界。
+    if len(rows_out) >= 3:
+        rows_arr = np.asarray(rows_out, dtype=float)
+        if any(occ_left):
+            valid_l = np.asarray([not o for o in occ_left], dtype=bool)
+            if int(valid_l.sum()) >= 2:
+                hw_l = np.asarray(
+                    [curve_out[i] - min_out[i] for i in range(len(rows_out))],
+                    dtype=float,
+                )
+                interp_hw_l = np.interp(rows_arr, rows_arr[valid_l], hw_l[valid_l])
+                for i in range(len(rows_out)):
+                    if occ_left[i]:
+                        min_out[i] = max(0.0, min(min_out[i], curve_out[i] - float(interp_hw_l[i])))
+        if any(occ_right):
+            valid_r = np.asarray([not o for o in occ_right], dtype=bool)
+            if int(valid_r.sum()) >= 2:
+                hw_r = np.asarray(
+                    [max_out[i] - curve_out[i] for i in range(len(rows_out))],
+                    dtype=float,
+                )
+                interp_hw_r = np.interp(rows_arr, rows_arr[valid_r], hw_r[valid_r])
+                for i in range(len(rows_out)):
+                    if occ_right[i]:
+                        max_out[i] = min(float(rw - 1), max(max_out[i], curve_out[i] + float(interp_hw_r[i])))
 
     # 独立分离式 95% 虚线包络定向追踪：
     # 当 95% 置信区间是两条与中值线间存在 >4px 白隙的细虚线（常见于无灰云填充的 Bchron/OxCal 线图）时，
@@ -843,6 +900,7 @@ def _select_curve_channel(
     thr_loose: float,
     chroma_available: bool,
     curve_channel: str,
+    erased_blue_mask: np.ndarray | None = None,
 ) -> _CurveSelection:
     """段 8 的后半：两通道各追一遍 → 按行覆盖率决定用哪个定位中值 → 收紧包络窗口。
 
@@ -863,7 +921,7 @@ def _select_curve_channel(
     # chroma for the dating-bar figure and dragged the trace along the wrong feature.
     generous = max(2, int(round(rw * 0.45)))
     row_idx, x_curve, x_min, x_max = _trace_curve(
-        smoothed, smoothed, thr_dark, thr_loose, generous
+        smoothed, smoothed, thr_dark, thr_loose, generous, erased_blue_mask=erased_blue_mask
     )
     use_chroma = False
     chroma_mode_reason = "figure carries no chromatic stroke"
@@ -887,6 +945,7 @@ def _select_curve_channel(
             thr_loose,
             generous,
             allow_row_adaptive=True,
+            erased_blue_mask=erased_blue_mask,
         )
         span_ratio = len(c_rows) / max(1, len(row_idx))
         auto_prefers_chroma = len(c_rows) >= 5 and span_ratio >= 0.55
@@ -930,7 +989,7 @@ def _select_curve_channel(
             ch = chroma_smoothed if use_chroma else smoothed
             th = thr_chroma if use_chroma else thr_dark
             row2, curve2, min2, max2 = _trace_curve(
-                ch, smoothed, th, thr_loose, tightened
+                ch, smoothed, th, thr_loose, tightened, erased_blue_mask=erased_blue_mask
             )
             if len(row2) >= 5:
                 row_idx, x_curve, x_min, x_max = row2, curve2, min2, max2
@@ -1346,6 +1405,7 @@ def extract_age_depth_model(
         thr_loose,
         chroma_available,
         curve_channel,
+        erased_blue_mask=response.erased_blue_mask,
     )
     row_idx = selection.row_idx
     x_curve = selection.x_curve
