@@ -28,6 +28,12 @@ function resolveYAxisDisplayName(cal?: DiagramData['calibration']): string {
   return raw || '采样层位';
 }
 
+function formatHorizonDepth(val: number): string {
+  if (!Number.isFinite(val)) return String(val);
+  const rounded = Number(val.toFixed(2));
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
 /** 自动共识提取参数状态缓存（默认按地学用户实测黄金组合：仅波峰 + 强共振(≥2列) + 自适应密度） */
 let consensusMode: 'dual' | 'peaks' = 'peaks';
 let consensusAdaptive: boolean = true;
@@ -203,7 +209,7 @@ export function render(data: DiagramData): string {
                             ${ageBadge}
                           </div>
                           <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0; white-space: nowrap;">
-                            <span>${s.depth !== null ? `<strong>${s.depth}</strong> ${unitLabel}` : '[--]'}</span>
+                            <span${s.depth !== null ? ` title="${s.depth} ${unitLabel}"` : ''}>${s.depth !== null ? `<strong>${formatHorizonDepth(s.depth)}</strong> ${unitLabel}` : '[--]'}</span>
                             <button class="icon-btn btn-toggle-lock-sample" data-sample-idx="${idx}" title="${s.locked ? '已锁定：重跑共识保留' : '未锁定：点击锁定保护'}" style="color: ${s.locked ? 'var(--status-warning)' : 'var(--text-muted)'}; display: inline-flex; align-items: center; padding: 0 2px; background: none; border: none; cursor: pointer;">
                               ${
                                 s.locked
@@ -675,7 +681,7 @@ function openSampleRawIdModal(
   const rowsHtml = samples
     .map((s, idx) => {
       const hid = s.horizon_id || `H${String(idx + 1).padStart(4, '0')}`;
-      const axisVal = s.depth !== null ? `${s.depth} ${unitLabel}` : `Y=${s.row_px}`;
+      const axisVal = s.depth !== null ? `${formatHorizonDepth(s.depth)} ${unitLabel}` : `Y=${s.row_px}`;
       const rawVal = escHtml(s.raw_id ?? '');
       return `
         <tr>
