@@ -154,7 +154,7 @@ def strat_plot_script_lines(
         )
         lines.append(f"{df_var} <- read.csv({read_target}, check.names = FALSE)")
         lines.append(
-            f'if (identical(names({df_var})[1], "horizon_id")) {df_var} <- {df_var}[, -1, drop = FALSE]'
+            f'{df_var} <- {df_var}[, setdiff(names({df_var}), c("horizon_id", "raw_id")), drop = FALSE]'
         )
         # 后面的绘图段以 `if (ncol(df) > 1) {` 开头、并以收尾的 `}` 关闭外层块；
         # 这里补一个裸块 `{`，让缺文件时走 stop、文件在时括号仍配平。
@@ -163,7 +163,7 @@ def strat_plot_script_lines(
         lines.append(f"if (file.exists({read_target})) {{")
         lines.append(f"  {df_var} <- read.csv({read_target}, check.names = FALSE)")
         lines.append(
-            f'  if (identical(names({df_var})[1], "horizon_id")) {df_var} <- {df_var}[, -1, drop = FALSE]'
+            f'  {df_var} <- {df_var}[, setdiff(names({df_var}), c("horizon_id", "raw_id")), drop = FALSE]'
         )
     lines.append(f"  if (ncol({df_var}) > 1) {{")
     lines.append(f"    lbl_raw <- names({df_var})[-1]")

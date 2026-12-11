@@ -408,7 +408,7 @@ export class Toolbar {
         </button>
 
         <!-- 花粉属种名 OCR 自动识别与审核入口 (S3阶段高亮引导，S1/S2未分列阶段弱化) -->
-        <button id="btn-ocr-review-modal" class="ui-btn ui-btn--quiet ui-btn--sm ${this.currentWorkflowStep === 5 ? 'is-recommended' : ''}" title="${this.currentWorkflowStep < 5 ? t('toolbar.ocrTitleDisabled') : t('toolbar.ocrTitle')}" ${this.currentWorkflowStep < 5 ? 'disabled' : ''}>
+        <button id="btn-ocr-review-modal" class="ui-btn ui-btn--quiet ui-btn--sm ${this.currentWorkflowStep === 5 ? 'is-recommended' : ''}" title="${t('toolbar.ocrTitle')}" ${this.currentWorkflowStep < 5 ? 'disabled style="display: none;"' : ''}>
           <span>${t('toolbar.ocr')}</span>
         </button>
 

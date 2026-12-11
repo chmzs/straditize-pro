@@ -489,4 +489,54 @@ assert.ok(
 );
 console.log('✔ Y 轴物理量对接与单位动态透传断言通过');
 
+// ---------------------------------------------------------------------------
+// 12. 拐点表与画布双向联动；花粉层位表只读 + 提供手动刷新按钮 + 命名精简
+// ---------------------------------------------------------------------------
+assert.ok(
+  /id="ad-tbl-btn-refresh-samples"/.test(templateSource),
+  '表格工具栏必须提供「从拐点刷新」按钮 #ad-tbl-btn-refresh-samples',
+);
+assert.equal(
+  /id="ad-tbl-btn-add"/.test(templateSource),
+  false,
+  '花粉层位表为只读视图，不得保留「添加层位」按钮 #ad-tbl-btn-add',
+);
+assert.ok(
+  templateSource.includes('年代深度关系表') && templateSource.includes('共识层位对照表'),
+  '表格切换按钮应使用精简且语义清晰的命名（年代深度关系表 / 共识层位对照表）',
+);
+assert.equal(
+  /id="ad-tbl-btn-sync"/.test(templateSource) || /id="btn-ad-writeback-samples"/.test(templateSource),
+  false,
+  '冗余按钮「保存同步至模型」与「回写至采样层位」已移除，统一由底部「应用年代模型」提交',
+);
+const renderSamplesBody = tableSource.slice(
+  tableSource.indexOf('public renderSamplesTable'),
+  tableSource.indexOf('private displayOrder'),
+);
+assert.ok(renderSamplesBody.length > 0, 'renderSamplesTable 必须存在');
+assert.equal(
+  /<input\b/.test(renderSamplesBody),
+  false,
+  '花粉层位表（共识层位）必须为只读，不得渲染 <input> 编辑控件',
+);
+assert.equal(
+  /ad-btn-del-sample-row/.test(renderSamplesBody),
+  false,
+  '花粉层位表（共识层位）不得提供逐行删除按钮',
+);
+assert.ok(
+  /onRefreshSamples/.test(modalSource) && /getPrimaryAxis\(\) === 'age'/.test(modalSource),
+  'AgeDepthModal 必须接线 onRefreshSamples 并以 getPrimaryAxis() 一致判定主轴',
+);
+assert.ok(
+  /getControlPointSeries/.test(tableSource) && /interpolatePiecewise/.test(tableSource),
+  'interpAgeAtDepth / invertDepthFromAge 必须优先使用精确拐点序列且边界钳位不外推',
+);
+assert.ok(
+  /Math\.floor\(minDep\)/.test(refitBody) && /Math\.ceil\(maxDep\)/.test(refitBody),
+  'refitCurveFromControlPoints 必须用 floor/ceil 包裹端点像素，不得四舍五入截掉 0cm 端点',
+);
+console.log('✔ 拐点联动刷新、花粉层位只读、边界钳位与精简命名断言通过');
+
 console.log('\n年代-深度同步回归测试全部通过');

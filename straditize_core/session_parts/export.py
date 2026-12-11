@@ -505,6 +505,9 @@ class ExportMixin:
                 for idx, s in enumerate(samples)
             ]
 
+            raw_ids = [str(s.get("raw_id") or "") for s in samples]
+            has_raw_ids = any(raw_ids)
+
             if axis == "age":
                 # 图版主轴为年代：样品的读数属于年代（cal yr BP），物理深度需从模型反演
                 sample_ages: list[float] = []
@@ -518,12 +521,23 @@ class ExportMixin:
 
                 if model is not None:
                     inverse = model.predict_depth(sample_ages)
-                    sample_depths = [
+                    raw_depths = [
                         round(float(d), 4) if d is not None else None
                         for d in inverse["depth_est"]
                     ]
-                    age_est = [round(float(a), 4) for a in sample_ages]
+                    clamped_mask = [d is not None and d < 0.0 for d in raw_depths]
+                    sample_depths = [
+                        0.0 if (d is not None and d < 0.0) else d
+                        for d in raw_depths
+                    ]
                     pred_env = model.predict_age([d if d is not None else 0.0 for d in sample_depths])
+                    pred_ages = pred_env.get("age_est") or []
+                    age_est = [
+                        round(float(pred_ages[i]), 4)
+                        if clamped_mask[i] and i < len(pred_ages) and pred_ages[i] is not None
+                        else round(float(a), 4)
+                        for i, a in enumerate(sample_ages)
+                    ]
                     raw_lower = pred_env.get("age_lower", pred_env.get("age_min"))
                     age_lower = [
                         round(float(l), 4) if l is not None and sample_depths[i] is not None else None
@@ -552,9 +566,11 @@ class ExportMixin:
                     age_upper = [s.get("age_upper", s.get("age_max")) for s in samples]
                     sed_rate = [s.get("sed_rate") for s in samples]
 
-                return pd.DataFrame(
+                out_dict: dict[str, Any] = {"horizon_id": horizon_ids}
+                if has_raw_ids:
+                    out_dict["raw_id"] = raw_ids
+                out_dict.update(
                     {
-                        "horizon_id": horizon_ids,
                         "depth": sample_depths,
                         "age": age_est,
                         "age_lower": age_lower,
@@ -562,13 +578,15 @@ class ExportMixin:
                         "sed_rate": sed_rate,
                     }
                 )
+                return pd.DataFrame(out_dict)
 
             sample_depths: list[float] = []
             for s in samples:
                 d = s.get("depth")
                 if d is None and "row_px" in s:
                     d = self._depth_for_row_px(s["row_px"])
-                sample_depths.append(round(float(d), 4) if d is not None else 0.0)
+                val = round(float(d), 4) if d is not None else 0.0
+                sample_depths.append(max(0.0, val))
 
             if model is not None:
                 pred = model.predict_age(sample_depths)
@@ -593,9 +611,11 @@ class ExportMixin:
                 age_upper = [s.get("age_upper", s.get("age_max")) for s in samples]
                 sed_rate = [s.get("sed_rate") for s in samples]
 
-            return pd.DataFrame(
+            out_dict = {"horizon_id": horizon_ids}
+            if has_raw_ids:
+                out_dict["raw_id"] = raw_ids
+            out_dict.update(
                 {
-                    "horizon_id": horizon_ids,
                     "depth": sample_depths,
                     "age": age_est,
                     "age_lower": age_lower,
@@ -603,6 +623,7 @@ class ExportMixin:
                     "sed_rate": sed_rate,
                 }
             )
+            return pd.DataFrame(out_dict)
 
         if model is not None:
             depths = [round(float(d), 4) for d in model.depths]
@@ -671,6 +692,9 @@ class ExportMixin:
                 for idx, s in enumerate(samples)
             ]
             df.insert(0, "horizon_id", horizon_ids)
+            raw_ids = [str(s.get("raw_id") or "") for s in samples]
+            if any(raw_ids) and "raw_id" not in df.columns:
+                df.insert(1, "raw_id", raw_ids)
         return df
 
     def _y_col_label(self, legacy_column_name: bool = False) -> str:
@@ -856,7 +880,11 @@ class ExportMixin:
                         for idx, s in enumerate(samples)
                     ]
                     depths = [s.get("depth", s.get("row_px")) for s in samples]
-                    roi_dfs[roi_name] = pd.DataFrame({"horizon_id": horizon_ids, y_col: depths})
+                    df_no_cols = pd.DataFrame({"horizon_id": horizon_ids, y_col: depths})
+                    raw_ids = [str(s.get("raw_id") or "") for s in samples]
+                    if any(raw_ids):
+                        df_no_cols.insert(1, "raw_id", raw_ids)
+                    roi_dfs[roi_name] = df_no_cols
                 else:
                     roi_dfs[roi_name] = pd.DataFrame({y_col: []})
                 continue
@@ -875,6 +903,9 @@ class ExportMixin:
                     s.get("horizon_id") or f"H{idx + 1:04d}"
                     for idx, s in enumerate(samples)
                 ]
+                raw_ids = [str(s.get("raw_id") or "") for s in samples]
+                if any(raw_ids):
+                    data_dict["raw_id"] = raw_ids
             data_dict[y_col] = depth_list
 
             taxa_names = getattr(self, "taxa_names", None) or []
@@ -2670,7 +2701,7 @@ class ExportMixin:
         names = [
             str(name)
             for name in list(getattr(frame, "columns", []))
-            if str(name) not in ("horizon_id", self._y_col_label())
+            if str(name) not in ("horizon_id", "raw_id", self._y_col_label())
         ]
         units = self._primary_roi_units_for(names)
         pct_cols = [name for name in names if is_percent_unit(units.get(name))]
@@ -2770,7 +2801,7 @@ class ExportMixin:
         names = [
             str(name)
             for name in list(frame.columns)
-            if str(name) not in ("horizon_id", self._y_col_label())
+            if str(name) not in ("horizon_id", "raw_id", self._y_col_label())
         ]
         units = self._primary_roi_units_for(names)
         pct_cols = [name for name in names if is_percent_unit(units.get(name))]

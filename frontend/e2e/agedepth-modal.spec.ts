@@ -199,7 +199,7 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     });
   });
 
-  test('T4 年代-深度提取结果表格呈现与就地可编辑性验证', async ({ page }) => {
+  test('T4 拐点表双向编辑、刷新花粉层位表与只读共识层位验证', async ({ page }) => {
     await gotoStage(page, 3);
 
     // 1. 打开年代-深度弹窗并载入 Bacon 范例
@@ -218,48 +218,69 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
       timeout: 20_000,
     });
 
-    // 3↔4. 切到 Tab 2【年代-深度结果数据表】，并验证结果表是可就地编辑的输入框
-    //
-    //  原实现在 Tab 1 上断言 `#ad-mapping-tbody .ad-input-side-age` 数量 > 0：
-    //  ① 那张表是 Tab 2 里的映射表，Tab 1 阶段 DOM 尚未渲染（实测 element not found）；
-    //  ② 选择器也用了旧类名（现为 `ad-input-side-sample-age`）。
-    //  此处改为在它真正存在的位置断言，且断言"可编辑"这件事本身（输入框存在即可编辑）。
+    // 3. 切到 Tab 2【结果表】：花粉层位表应为只读（无输入框），且提供「↻ 从拐点刷新」按钮
     await dialog.locator('#ad-tab-btn-table').click();
     const tablePanel = dialog.locator('#ad-tab-panel-table');
     await expect(tablePanel).toBeVisible();
+    await expect(tablePanel.locator('#ad-tbl-btn-refresh-samples')).toBeVisible();
+    expect(await tablePanel.locator('#ad-full-table-tbody input.ad-tbl-input').count()).toBe(0);
+
+    // 4. 切到「拐点表」验证双向可编辑性
+    await tablePanel.locator('#ad-tbl-view-points').click();
     const editableInputs = tablePanel.locator('input.ad-tbl-input');
     await expect(editableInputs.first()).toBeVisible({ timeout: 15_000 });
-    expect(await editableInputs.count()).toBeGreaterThan(10);
+    expect(await editableInputs.count()).toBeGreaterThan(2);
 
-    // 验证大表格行数与可编辑输入框
     const fullRows = tablePanel.locator('#ad-full-table-tbody tr');
     const rowCount = await fullRows.count();
-    expect(rowCount).toBeGreaterThan(10);
+    expect(rowCount).toBeGreaterThan(2);
 
-    // 5. 编辑第一行的年代数值
-    const firstAgeInput = tablePanel.locator('.ad-input-full-sample-age').first();
-    await firstAgeInput.fill('150');
-    await firstAgeInput.dispatchEvent('change');
+    // 5. 编辑第一行拐点的深度为 0、年代为 -58，点击「✓ 应用表修改」更新画布与像素坐标
+    const firstRow = fullRows.first();
+    const pxBefore = await firstRow.locator('.ad-point-px-cell').textContent();
+    const firstDepthInput = firstRow.locator('.ad-input-point-depth');
+    await firstDepthInput.fill('0');
+    await firstDepthInput.press('Tab');
+    const firstAgeInput = firstRow.locator('.ad-input-point-age');
+    await firstAgeInput.fill('-58');
+    await tablePanel.locator('#ad-tbl-btn-apply-points').click();
+    await expect(tablePanel.locator('#ad-table-sync-status')).toContainText(/已将 \d+ 个拐点坐标应用到画布曲线/, {
+      timeout: 10_000,
+    });
+    const pxAfter = await firstRow.locator('.ad-point-px-cell').textContent();
+    expect(pxAfter).not.toBe(pxBefore);
 
-    // 6. 测试添加新层位
-    await tablePanel.locator('#ad-tbl-btn-add').click();
+    // 6. 测试添加新拐点
+    await tablePanel.locator('#ad-tbl-btn-add-point').click();
     expect(await tablePanel.locator('#ad-full-table-tbody tr').count()).toBe(rowCount + 1);
 
     // 7. 测试按深度升序排序
     await tablePanel.locator('#ad-tbl-btn-sort').click();
 
-    // 8. 测试保存同步到模型
-    await tablePanel.locator('#ad-tbl-btn-sync').click();
-    await expect(tablePanel.locator('#ad-table-sync-status')).toContainText(/已将 \d+ 行修改后的年代-深度数据同步到工程/, {
+    // 8. 切回共识层位对照表并点击「↻ 刷新对照表」，同时断言下方沉积速率剖面图仍然正常渲染（未消失）
+    await tablePanel.locator('#ad-tbl-view-samples').click();
+    await tablePanel.locator('#ad-tbl-btn-refresh-samples').click();
+    await expect(tablePanel.locator('#ad-table-sync-status')).toContainText(/已根据当前年代深度关系刷新 \d+ 个共识层位/, {
       timeout: 10_000,
     });
+    const sedRateDrawn = await tablePanel.locator('#ad-sedrate-canvas').evaluate((el) => {
+      const c = el as HTMLCanvasElement;
+      const ctx = c.getContext('2d');
+      if (!ctx || c.width === 0 || c.height === 0) return false;
+      const data = ctx.getImageData(0, 0, c.width, c.height).data;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] > 0) return true;
+      }
+      return false;
+    });
+    expect(sedRateDrawn, '应用表修改并切换至共识层位对照表后，下方沉积速率图不得消失').toBe(true);
 
-    // 9. 应用并关闭弹窗
+    // 9. 应用年代模型并关闭弹窗（统一提交保存模型 + 回写层位）
     await dialog.locator('#ad-btn-apply').click();
     await expect(dialog).toHaveCount(0);
   });
 
-  test('T5 表格：速率±SE 两列、格式位数、表头排序只重排显示', async ({ page }) => {
+  test('T5 表格：只读花粉层位 8 列、格式位数、表头排序只重排显示', async ({ page }) => {
     await gotoStage(page, 3);
     await page.locator('#btn-age-depth-modal').click();
     const dialog = page.locator('.agedepth-dialog');
@@ -281,8 +302,8 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     const rowCount = await rows.count();
     expect(rowCount).toBeGreaterThan(10);
 
-    // ① 速率三项与置信区间列数契约（标准 9 列：horizon_id, age, depth, age_upper, age_lower, accrate_cmyr, accrate_cmyr_upper, accrate_cmyr_lower, 操作）
-    expect(await panel.locator('thead th').count()).toBe(9);
+    // ① 速率三项与置信区间列数契约（只读 8 列：层位 ID, depth, age, age_upper, age_lower, accrate_cmyr, accrate_cmyr_upper, accrate_cmyr_lower）
+    expect(await panel.locator('thead th').count()).toBe(8);
     const rateLowerTexts = await panel
       .locator('#ad-full-table-tbody tr td:nth-child(8)')
       .allTextContents();
@@ -296,22 +317,18 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
       .allTextContents();
     expect(rateUpperTexts.filter((t) => /[\d.]/.test(t)).length).toBeGreaterThan(rowCount * 0.5);
 
-    // ② 格式下拉：选 2 位小数后深度输入框必须正好 2 位小数；回到原始值则不再统一
+    // ② 格式下拉：选 2 位小数后深度单元格必须正好 2 位小数；回到原始值则不再统一
     await panel.locator('#ad-tbl-fmt-digits').selectOption('2');
     const two = await panel
-      .locator('.ad-input-full-sample-depth')
-      .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).slice(0, 5));
+      .locator('.ad-sample-cell-depth')
+      .evaluateAll((els) => els.map((el) => (el.textContent || '').trim()).slice(0, 5));
     for (const v of two) {
       expect(v, `深度显示应为 2 位小数，实际 "${v}"`).toMatch(/^-?\d+\.\d{2}$/);
     }
     await panel.locator('#ad-tbl-fmt-digits').selectOption('');
     const raw = await panel
-      .locator('.ad-input-full-sample-depth')
-      .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value).slice(0, 5));
-    // 「原始值」= 完整精度：显示串必须是该数值的规范化表示（不补零、不截断）。
-    // 旧断言用「至少一个值不是 2 位小数」当判据——那是在赌底层数据的位数，
-    // 数据若本身恰好 2 位就会假红（实测即如此）。改用"显示 == String(Number(显示))"，
-    // 与数据无关，且正好是"完整精度"这个承诺的可判定形式。
+      .locator('.ad-sample-cell-depth')
+      .evaluateAll((els) => els.map((el) => (el.textContent || '').trim()).slice(0, 5));
     for (const v of raw) {
       expect(v, `原始值模式应为规范化全精度，实际 "${v}"`).toBe(String(Number(v)));
     }
@@ -319,24 +336,21 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     // ③ 表头排序只重排显示：data-idx 仍是 0..n-1 的排列，且方向可切换
     const idxOf = () =>
       panel
-        .locator('.ad-input-full-sample-depth')
+        .locator('.ad-sample-cell-depth')
         .evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-idx'))));
     const before = await idxOf();
     expect(before).toEqual([...before].sort((a, b) => a - b));
 
     await panel.locator('th[data-sort="age"]').click();
     const asc = await idxOf();
-    // 年龄随深度单调递增，升序排一遍结果与源序相同 —— 这里只断言"仍是同一排列"，
-    // 不强求变化（强求变化就等于假定数据本身不是升序，那是把数据当成了代码的性质）。
     expect(
       [...asc].sort((a, b) => a - b),
       '排序只是显示置换：data-idx 必须仍是 0..n-1 的排列',
     ).toEqual(before);
-    // 显示值必须非递减（这才是排序该保证的东西）
     const agesOf = () =>
       panel
-        .locator('.ad-input-full-sample-age')
-        .evaluateAll((els) => els.map((el) => Number((el as HTMLInputElement).value)));
+        .locator('.ad-sample-cell-age')
+        .evaluateAll((els) => els.map((el) => Number((el.textContent || '').trim())));
     const ascAges = await agesOf();
     for (let i = 1; i < ascAges.length; i++) {
       expect(ascAges[i], `升序：第 ${i} 行不应小于上一行`).toBeGreaterThanOrEqual(ascAges[i - 1]);
@@ -344,7 +358,6 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
 
     await panel.locator('th[data-sort="age"]').click();
     const descAges = await agesOf();
-    // 相等值在稳定排序下不翻面，所以不能断言"降序=升序的逆"；断言单调性即可。
     for (let i = 1; i < descAges.length; i++) {
       expect(descAges[i], `降序：第 ${i} 行不应大于上一行`).toBeLessThanOrEqual(descAges[i - 1]);
     }
@@ -355,13 +368,7 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     ).toEqual(before);
     await expect(panel.locator('th[data-sort="age"] .ad-sort-ind')).toHaveText('▼');
 
-    // ④ 排序后同步仍成功（显示顺序不改变数据语义）
-    await panel.locator('#ad-tbl-btn-sync').click();
-    await expect(panel.locator('#ad-table-sync-status')).toContainText(
-      /已将 \d+ 行修改后的年代-深度数据同步到工程/,
-      { timeout: 10_000 },
-    );
-
+    // ④ 排序后直接点击底部「应用年代模型」完成保存与关闭
     await dialog.locator('#ad-btn-apply').click();
     await expect(dialog).toHaveCount(0);
   });
@@ -502,8 +509,11 @@ test.describe('AgeDepthModal (年代-深度模型与不确定性集合模块) E2
     await page.keyboard.press('s');
     await expect(dialog.locator('.ad-fmode-btn[data-fmode="adjust"]')).toHaveClass(/active/);
 
-    // 按 Escape 触发全局模态关闭退出
+    // 按 Escape 触发全局模态关闭退出（因前面已编辑控制点，应弹出未保存确认框）
     await page.keyboard.press('Escape');
+    const confirmDiscardBtn = page.locator('#ui-confirm-ok');
+    await expect(confirmDiscardBtn).toBeVisible({ timeout: 5_000 });
+    await confirmDiscardBtn.click();
     await expect(dialog).toHaveCount(0);
   });
 });

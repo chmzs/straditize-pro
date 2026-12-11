@@ -1309,6 +1309,7 @@ class ProjectSessionMixin:
                 cal_curve=meta.get("calibration_curve", "IntCal20"),
                 notes=meta.get("notes", ""),
                 axis_orientation=meta.get("axis_orientation", "x_age_y_depth"),
+                control_points=insp.get("control_points"),
             )
             px_pts = insp.get("px_points")
             if isinstance(px_pts, dict):

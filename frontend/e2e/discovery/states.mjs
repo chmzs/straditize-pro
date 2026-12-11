@@ -242,7 +242,7 @@ export const TRANSITIONS = Object.freeze([
   },
   {
     id: 'clear_horizons',
-    label: '清空层位（#btn-clear-horizons）',
+    label: '重设采样层位（#btn-reset-step7-samples）',
     from: [STATES.SAMPLES_READY, STATES.EXPORT_READY],
     to: [STATES.COLUMNS_DETECTED, STATES.X_CALIBRATED, STATES.SAMPLES_READY],
     dangerous: true,

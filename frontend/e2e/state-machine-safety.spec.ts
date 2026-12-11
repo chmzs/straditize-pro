@@ -58,15 +58,13 @@ test.describe('#172 & #156：状态机安全门禁', () => {
     await waitForDiagram(page);
     await gotoStage(page, 7);
 
-    // 展开等距网格折叠区并生成（步长 10 cm → 11 层位）
-    await page.locator('#input-grid-step').evaluate((el) => {
-      const details = el.closest('details');
-      if (details) details.open = true;
-    });
-    await page.locator('#input-grid-step').fill('10');
-    await page.locator('#btn-grid-samples').click();
+    // 通过「粘贴深度」内置 seq() 生成等差层位并确认替换（步长 10 cm → 11 层位）
+    await page.locator('#btn-paste-depths').click();
+    await page.locator('#inp-seq-step').fill('10');
+    await page.locator('#btn-seq-generate').click();
+    await page.locator('#btn-confirm-paste').click();
     // 确认替换既有 2 条采样层位
-    const confirmBtn = page.locator('.ui-confirm-ok, button:has-text("确认"), button:has-text("确定")').last();
+    const confirmBtn = page.locator('.ui-modal__footer .ui-btn--danger, .ui-confirm-ok, button:has-text("确认"), button:has-text("确定")').last();
     if (await confirmBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
       await confirmBtn.click();
     }

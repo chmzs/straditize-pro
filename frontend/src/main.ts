@@ -760,20 +760,10 @@ async function bootstrap() {
     const xMax = isAscending ? xs[xs.length - 1] : xs[0];
 
     if (xTarget <= xMin) {
-      const idx0 = isAscending ? 0 : xs.length - 1;
-      const idx1 = isAscending ? 1 : xs.length - 2;
-      const dx = xs[idx1] - xs[idx0];
-      if (Math.abs(dx) < 1e-9) return ys[idx0];
-      const slope = (ys[idx1] - ys[idx0]) / dx;
-      return ys[idx0] + slope * (xTarget - xs[idx0]);
+      return isAscending ? ys[0] : ys[xs.length - 1];
     }
     if (xTarget >= xMax) {
-      const idx0 = isAscending ? xs.length - 2 : 1;
-      const idx1 = isAscending ? xs.length - 1 : 0;
-      const dx = xs[idx1] - xs[idx0];
-      if (Math.abs(dx) < 1e-9) return ys[idx1];
-      const slope = (ys[idx1] - ys[idx0]) / dx;
-      return ys[idx1] + slope * (xTarget - xs[idx1]);
+      return isAscending ? ys[xs.length - 1] : ys[0];
     }
 
     for (let i = 0; i < xs.length - 1; i++) {
@@ -808,19 +798,26 @@ async function bootstrap() {
           if (sample.depth !== null && sample.depth !== undefined) {
             if (isAgeAxis) {
               const sampleAgeVal = sample.age ?? sample.depth;
-              sample.age = sampleAgeVal;
-              const estDepth = interpolate1D(sampleAgeVal, ages, depths);
+              let estDepth = interpolate1D(sampleAgeVal, ages, depths);
+              if (estDepth !== null && estDepth <= 0) {
+                estDepth = 0;
+                const ageAtZero = interpolate1D(0, depths, ages);
+                sample.age = ageAtZero !== null ? ageAtZero : sampleAgeVal;
+              } else {
+                sample.age = sampleAgeVal;
+              }
               if (estDepth !== null) {
                 (sample as any).depth_est = Math.round(estDepth * 100) / 100;
               }
             } else {
-              sample.age = interpolate1D(sample.depth, depths, ages);
+              const clampedDepth = Math.max(0, sample.depth);
+              sample.age = interpolate1D(clampedDepth, depths, ages);
               if (ageLower.length === depths.length) {
-                sample.age_lower = interpolate1D(sample.depth, depths, ageLower);
+                sample.age_lower = interpolate1D(clampedDepth, depths, ageLower);
                 sample.age_min = sample.age_lower;
               }
               if (ageUpper.length === depths.length) {
-                sample.age_upper = interpolate1D(sample.depth, depths, ageUpper);
+                sample.age_upper = interpolate1D(clampedDepth, depths, ageUpper);
                 sample.age_max = sample.age_upper;
               }
             }

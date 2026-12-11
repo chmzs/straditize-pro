@@ -188,6 +188,56 @@ class OcrSessionMixin:
             "label": label_entry,
         }
 
+    def ocr_recognize_sample_ids(
+        self,
+        bbox: list[int] | tuple[int, int, int, int],
+        half_band_px: int | None = None,
+    ) -> dict[str, Any]:
+        """Recognizes raw sample IDs from a user-selected column strip aligned to consensus horizons."""
+        from ..protocol import INVALID_PARAMS
+
+        if getattr(self, "image", None) is None:
+            raise JsonRpcError(STATE_ERROR, "No diagram image loaded in session.")
+        samples = list(getattr(self, "samples", None) or [])
+        if not samples:
+            raise JsonRpcError(STATE_ERROR, "当前尚未提取或导入共识层位，无法识别样本编号。")
+        if not bbox or len(bbox) != 4:
+            raise JsonRpcError(INVALID_PARAMS, "bbox 必须为 [x0, y0, x1, y1]。")
+
+        engine = OcrTaxaRecognitionEngine()
+        rows = [int(s["row_px"]) for s in samples]
+        recognized = engine.recognize_sample_ids(
+            diagram_image=self.image,
+            bbox=[int(round(float(v))) for v in bbox],
+            sample_rows=rows,
+            half_band_px=half_band_px,
+        )
+        updated: list[dict[str, Any]] = []
+        items: list[dict[str, Any]] = []
+        for idx, s in enumerate(samples):
+            entry = dict(s)
+            raw_val = recognized[idx]["raw_id"] if idx < len(recognized) else ""
+            if raw_val:
+                entry["raw_id"] = raw_val
+            updated.append(entry)
+            items.append(
+                {
+                    "index": idx,
+                    "horizon_id": entry.get("horizon_id") or f"H{idx + 1:04d}",
+                    "row_px": entry["row_px"],
+                    "raw_id": entry.get("raw_id", ""),
+                }
+            )
+
+        res = self.samples_set(updated)
+        return {
+            "success": True,
+            "items": items,
+            "matched_count": sum(1 for item in recognized if item["raw_id"]),
+            "samples": res["samples"],
+            "samples_epoch": res["samples_epoch"],
+        }
+
     def ocr_get_taxa_dict(self) -> dict[str, Any]:
         """Returns the built-in vocabulary summary plus user custom entries."""
         from ..ocr.dictionary import DEFAULT_NPP_DICT, DEFAULT_POLLEN_DICT

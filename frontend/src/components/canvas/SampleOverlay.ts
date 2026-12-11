@@ -119,7 +119,10 @@ export function draw(ctx: CanvasRenderingContext2D, data: DiagramData, vp: Viewp
 
     if (s.depth !== null && s.depth !== undefined) {
       ctx.fillStyle = ctx.strokeStyle as string;
-      const label = s.horizon_id ? `${s.horizon_id}: ${s.depth}` : `${s.depth}`;
+      const idPart = s.raw_id
+        ? `${s.horizon_id ?? ''} (${s.raw_id})`.trim()
+        : (s.horizon_id || '');
+      const label = idPart ? `${idPart}: ${s.depth}` : `${s.depth}`;
       ctx.fillText(label, rx0 - 55 * inv, s.row_px + 3 * inv);
     }
     ctx.restore();

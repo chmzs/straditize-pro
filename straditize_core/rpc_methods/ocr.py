@@ -8,6 +8,7 @@ from typing import Any
 def register(dispatcher: Any, session: Any) -> None:
     """Register OCR operations."""
     dispatcher.register_method("ocr.recognizeLabels", session.ocr_recognize_labels)
+    dispatcher.register_method("ocr.recognizeSampleIds", session.ocr_recognize_sample_ids)
     dispatcher.register_method("ocr.rescanColumn", session.ocr_rescan_column)
     dispatcher.register_method("ocr.applyLabels", session.ocr_apply_labels)
     dispatcher.register_method("ocr.getTaxaDict", session.ocr_get_taxa_dict)

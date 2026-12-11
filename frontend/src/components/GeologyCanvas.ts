@@ -199,6 +199,8 @@ private pointer: PointerState = {
   // Y 轴两点标定：用户在图上点选的参考点（最多两个）
   private yCalibMarks: Point2D[] = [];
   private hoverWorldPt: Point2D | null = null;
+  private sampleIdOcrPickCb: ((bbox: [number, number, number, number]) => void) | null = null;
+  private sampleIdOcrDrag: { startWorld: Point2D; endWorld: Point2D } | null = null;
   // 线掩膜人工修正：当前笔刷模式
   public lineFixMode: 'erase' | 'restore' = 'erase';
 
@@ -912,7 +914,7 @@ private pointer: PointerState = {
         const fineX = isPointNudge
           ? Math.min(0.25, Math.max(0.02, screenAdaptive))
           : Math.min(0.5, Math.max(0.05, screenAdaptive));
-        const fineY = isPointNudge ? 1 : Math.min(0.5, Math.max(0.05, screenAdaptive));
+        const fineY = fineX;
         const coarseStep = Math.min(5, Math.max(1, 10 / zoomScale));
         const xStep = e.shiftKey ? coarseStep : fineX;
         const yStep = e.shiftKey ? coarseStep : fineY;
@@ -1518,6 +1520,13 @@ private pointer: PointerState = {
 
     if (e.button === 0) {
       const worldPt = this.viewport.screenToWorld(screenPt);
+      if (this.sampleIdOcrPickCb) {
+        this.sampleIdOcrDrag = { startWorld: worldPt, endWorld: worldPt };
+        this.isMouseDown = true;
+        this.canvas.style.cursor = 'crosshair';
+        this.requestRender();
+        return;
+      }
       const strategy = this.toolStrategies.get(mode);
       if (strategy?.onMouseDown) {
         const handled = strategy.onMouseDown(e, screenPt, worldPt, this.getToolContext());
@@ -1534,6 +1543,12 @@ private pointer: PointerState = {
 
     const worldPt = this.viewport.screenToWorld(screenPt);
     this.hoverWorldPt = { x: worldPt.x, y: worldPt.y };
+
+    if (this.sampleIdOcrDrag) {
+      this.sampleIdOcrDrag.endWorld = worldPt;
+      this.requestRender();
+      return;
+    }
 
     // 手柄拖拽期间指针可能移出画布（mouseleave 不再中断拖拽，见 onMouseLeave）。
     // 若用户在窗口外松开左键，这里按「按键已松开」补一次收尾，避免 ROI 继续跟着
@@ -1660,6 +1675,24 @@ private pointer: PointerState = {
       return;
     }
 
+    if (this.sampleIdOcrDrag) {
+      const drag = this.sampleIdOcrDrag;
+      const cb = this.sampleIdOcrPickCb;
+      this.sampleIdOcrDrag = null;
+      this.sampleIdOcrPickCb = null;
+      this.isMouseDown = false;
+      this.updateCursor();
+      this.requestRender();
+      const x0 = Math.round(Math.min(drag.startWorld.x, drag.endWorld.x));
+      const y0 = Math.round(Math.min(drag.startWorld.y, drag.endWorld.y));
+      const x1 = Math.round(Math.max(drag.startWorld.x, drag.endWorld.x));
+      const y1 = Math.round(Math.max(drag.startWorld.y, drag.endWorld.y));
+      if (cb && x1 - x0 >= 6 && y1 - y0 >= 6) {
+        cb([x0, y0, x1, y1]);
+      }
+      return;
+    }
+
     const screenPt = this.getCanvasPoint(e);
     const worldPt = this.viewport.screenToWorld(screenPt);
     const mode = this.toolModeManager.getMode();
@@ -1687,6 +1720,12 @@ private pointer: PointerState = {
     const mode = this.toolModeManager.getMode();
     this.toolStrategies.get(mode)?.onMouseLeave?.(e, this.getToolContext());
     this.updateCursor();
+  }
+
+  public startSampleIdOcrPick(cb: (bbox: [number, number, number, number]) => void): void {
+    this.sampleIdOcrPickCb = cb;
+    this.sampleIdOcrDrag = null;
+    this.canvas.style.cursor = 'crosshair';
   }
 
   /** Y 轴两点标定：清空已点选但尚未提交的参考点。 */
@@ -2261,6 +2300,23 @@ private pointer: PointerState = {
     if (measureStrat?.hasActiveRuler()) {
       measureStrat.renderOverlay(ctx, this.getToolContext());
       this.lastRenderedLayers.add('measureRuler');
+    }
+
+    if (this.sampleIdOcrDrag) {
+      const { startWorld, endWorld } = this.sampleIdOcrDrag;
+      const x = Math.min(startWorld.x, endWorld.x);
+      const y = Math.min(startWorld.y, endWorld.y);
+      const w = Math.abs(endWorld.x - startWorld.x);
+      const h = Math.abs(endWorld.y - startWorld.y);
+      ctx.save();
+      const inv = 1 / Math.max(this.viewport.scale, 1e-6);
+      ctx.strokeStyle = '#0ea5e9';
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.14)';
+      ctx.lineWidth = 1.6 * inv;
+      ctx.setLineDash([5 * inv, 4 * inv]);
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
     }
 
     // 7.2 自动收集并调用注册叠加层 (W3 叠加层扩展点)

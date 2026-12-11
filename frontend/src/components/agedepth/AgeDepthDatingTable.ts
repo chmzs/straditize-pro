@@ -10,12 +10,14 @@ import {
 export interface AgeDepthDatingTableCallbacks {
   onModelModified?: () => void;
   onDatingPointsChanged?: (points: DatingPoint[]) => void;
-  onRequestSyncModel?: () => Promise<void>;
   onSwitchTab?: (tab: 'visual' | 'table' | 'modeling') => void;
   onSamplesModified?: (mappedSamples: MappedSamplesData) => Promise<void>;
   onControlPointModified?: (idx: number, age: number, depth: number) => void;
+  onControlPointsBatchModified?: (updates: Array<{ idx: number; age: number; depth: number }>) => void;
   onControlPointDeleted?: (idx: number) => void;
   onControlPointAdded?: (age: number, depth: number, kind: 'curve' | 'lower' | 'upper') => void;
+  onControlPointsSorted?: () => void;
+  onRefreshSamples?: () => void;
   onSedRateVariableChanged?: (colName: string) => void;
 }
 
@@ -45,6 +47,30 @@ export class AgeDepthDatingTable {
   private callbacks: AgeDepthDatingTableCallbacks;
 
   private tableMode: 'points' | 'samples' = 'points';
+  private suppressPointsTableRerender: boolean = false;
+  private pointsDirtyForSamples: boolean = false;
+  private pointsHasPendingEdits: boolean = false;
+  private syncStatusTimer: ReturnType<typeof setTimeout> | null = null;
+
+  public hasPendingPointEdits(): boolean {
+    return this.pointsHasPendingEdits;
+  }
+
+  public setSyncStatus(message: string, durationMs: number = 3000): void {
+    const statusEl = this.container.querySelector('#ad-table-sync-status');
+    if (!statusEl) return;
+    if (this.syncStatusTimer !== null) {
+      clearTimeout(this.syncStatusTimer);
+      this.syncStatusTimer = null;
+    }
+    statusEl.textContent = message;
+    if (durationMs > 0 && message) {
+      this.syncStatusTimer = setTimeout(() => {
+        statusEl.textContent = '';
+        this.syncStatusTimer = null;
+      }, durationMs);
+    }
+  }
   private inspectionData: AgeDepthModelInspectionData | null = null;
   private mappedSamples: MappedSamplesData | null = null;
   private controlPoints: ControlPoint[] = [];
@@ -130,16 +156,28 @@ export class AgeDepthDatingTable {
     const btnSamples = this.container.querySelector('#ad-tbl-view-samples');
     const selFilter = this.container.querySelector('#ad-tbl-points-filter') as HTMLElement | null;
     const btnAddPoint = this.container.querySelector('#ad-tbl-btn-add-point') as HTMLElement | null;
-    const btnAddSample = this.container.querySelector('#ad-tbl-btn-add') as HTMLElement | null;
+    const btnRefreshSamples = this.container.querySelector('#ad-tbl-btn-refresh-samples') as HTMLElement | null;
+    const btnSort = this.container.querySelector('#ad-tbl-btn-sort') as HTMLElement | null;
+    const btnPaste = this.container.querySelector('#ad-tbl-btn-paste') as HTMLElement | null;
+    const btnApplyPoints = this.container.querySelector('#ad-tbl-btn-apply-points') as HTMLElement | null;
+    const btnToggleSide = this.container.querySelector('#ad-btn-toggle-side-table') as HTMLElement | null;
+    const footerHint = this.container.querySelector('#ad-table-footer-hint') as HTMLElement | null;
 
-    btnPoints?.classList.toggle('active', this.tableMode === 'points');
-    btnSamples?.classList.toggle('active', this.tableMode === 'samples');
+    const isPoints = this.tableMode === 'points';
+    btnPoints?.classList.toggle('active', isPoints);
+    btnSamples?.classList.toggle('active', !isPoints);
 
-    if (selFilter) selFilter.style.display = this.tableMode === 'points' ? 'inline-block' : 'none';
-    if (btnAddPoint) btnAddPoint.style.display = this.tableMode === 'points' ? 'inline-block' : 'none';
-    if (btnAddSample) {
-      btnAddSample.style.display = this.tableMode === 'samples' ? 'inline-block' : 'none';
-      btnAddSample.textContent = '添加层位';
+    if (selFilter) selFilter.style.display = isPoints ? 'inline-block' : 'none';
+    if (btnAddPoint) btnAddPoint.style.display = isPoints ? 'inline-block' : 'none';
+    if (btnRefreshSamples) btnRefreshSamples.style.display = !isPoints ? 'inline-block' : 'none';
+    if (btnSort) btnSort.style.display = isPoints ? 'inline-block' : 'none';
+    if (btnPaste) btnPaste.style.display = isPoints ? 'inline-block' : 'none';
+    if (btnApplyPoints) btnApplyPoints.style.display = isPoints ? 'inline-block' : 'none';
+    if (btnToggleSide) btnToggleSide.textContent = isPoints ? '年代深度关系表' : '共识层位对照表';
+    if (footerHint) {
+      footerHint.textContent = isPoints
+        ? '提示：年代深度关系表与画布双向联动；全部确认后点击右下角「应用年代模型」保存并生效。'
+        : '提示：此表为只读对照视图，由年代深度关系表按区间插值（深度 < 0 自动钳位至 0 cm，不外推）；全部确认后点击右下角「应用年代模型」写入工程。';
     }
   }
 
@@ -163,7 +201,8 @@ export class AgeDepthDatingTable {
 
   public setControlPoints(cps: ControlPoint[]): void {
     this.controlPoints = cps;
-    if (this.tableMode === 'points') {
+    this.pointsDirtyForSamples = true;
+    if (this.tableMode === 'points' && !this.suppressPointsTableRerender) {
       this.renderFullDataTable();
     }
   }
@@ -174,8 +213,12 @@ export class AgeDepthDatingTable {
 
   public setInspectionData(data: AgeDepthModelInspectionData | null): void {
     this.inspectionData = data;
-    this.updateTableHeaders();
-    this.renderFullDataTable();
+    if (!(this.suppressPointsTableRerender && this.tableMode === 'points')) {
+      this.updateTableHeaders();
+      this.renderFullDataTable();
+    } else {
+      this.renderSedRateProfile();
+    }
     this.updateMappingTable();
     this.updateQualityAuditCard();
     if (this.selectedVariableCol) {
@@ -191,10 +234,12 @@ export class AgeDepthDatingTable {
 
   public setMappedSamples(samples: MappedSamplesData | null): void {
     this.mappedSamples = samples;
-    this.updateTableHeaders();
-    this.renderFullDataTable();
+    if (this.tableMode === 'samples') {
+      this.updateTableHeaders();
+      this.renderFullDataTable();
+      this.renderSedRateProfile();
+    }
     this.updateMappingTable();
-    this.renderSedRateProfile();
   }
 
   public getMappedSamples(): MappedSamplesData | null {
@@ -222,99 +267,96 @@ export class AgeDepthDatingTable {
   }
 
   /**
-   * 当 primary_axis === 'age' 时，由已知 age 在模型中反向插值推导出 depth_est
+   * 从当前拐点提取指定线轨的精确 (depth, age) 序列；不足 2 点则返回 null。
    */
-  public invertDepthFromAge(targetAge: number): number {
-    if (!this.inspectionData || !this.inspectionData.ages || this.inspectionData.ages.length === 0) {
-      return 0;
-    }
-    const ages = this.inspectionData.ages;
-    const depths = this.inspectionData.depths;
-    const n = ages.length;
-    if (n === 1) return depths[0];
-
-    const isAscending = ages[n - 1] >= ages[0];
-    if (isAscending) {
-      if (targetAge <= ages[0]) {
-        let k = 1;
-        while (k < n && Math.abs(ages[k] - ages[0]) < 1e-6) k++;
-        const slope = k < n ? (depths[k] - depths[0]) / (ages[k] - ages[0]) : 0;
-        return depths[0] + (targetAge - ages[0]) * slope;
-      }
-      if (targetAge >= ages[n - 1]) {
-        let k = n - 2;
-        while (k >= 0 && Math.abs(ages[n - 1] - ages[k]) < 1e-6) k--;
-        const slope = k >= 0 ? (depths[n - 1] - depths[k]) / (ages[n - 1] - ages[k]) : 0;
-        return depths[n - 1] + (targetAge - ages[n - 1]) * slope;
-      }
-      for (let i = 0; i < n - 1; i++) {
-        if (targetAge >= ages[i] && targetAge <= ages[i + 1]) {
-          const spanA = ages[i + 1] - ages[i];
-          const frac = Math.abs(spanA) > 1e-6 ? (targetAge - ages[i]) / spanA : 0;
-          return depths[i] + frac * (depths[i + 1] - depths[i]);
-        }
-      }
-    } else {
-      if (targetAge >= ages[0]) {
-        let k = 1;
-        while (k < n && Math.abs(ages[k] - ages[0]) < 1e-6) k++;
-        const slope = k < n ? (depths[k] - depths[0]) / (ages[k] - ages[0]) : 0;
-        return depths[0] + (targetAge - ages[0]) * slope;
-      }
-      if (targetAge <= ages[n - 1]) {
-        let k = n - 2;
-        while (k >= 0 && Math.abs(ages[n - 1] - ages[k]) < 1e-6) k--;
-        const slope = k >= 0 ? (depths[n - 1] - depths[k]) / (ages[n - 1] - ages[k]) : 0;
-        return depths[n - 1] + (targetAge - ages[n - 1]) * slope;
-      }
-      for (let i = 0; i < n - 1; i++) {
-        if (targetAge <= ages[i] && targetAge >= ages[i + 1]) {
-          const spanA = ages[i + 1] - ages[i];
-          const frac = Math.abs(spanA) > 1e-6 ? (targetAge - ages[i]) / spanA : 0;
-          return depths[i] + frac * (depths[i + 1] - depths[i]);
-        }
+  private getControlPointSeries(which: 'mean' | 'lower' | 'upper'): { depths: number[]; ages: number[] } | null {
+    if (!this.pxToAgeDepthFn || this.controlPoints.length < 2) return null;
+    const matchKind = (k: ControlPoint['kind']) => {
+      if (which === 'mean') return k === 'curve';
+      if (which === 'lower') return k === 'lower' || k === 'min';
+      return k === 'upper' || k === 'max';
+    };
+    const pts: Array<{ depth: number; age: number }> = [];
+    for (const cp of this.controlPoints) {
+      if (!matchKind(cp.kind)) continue;
+      const ad = this.pxToAgeDepth(cp.x, cp.y);
+      if (ad && Number.isFinite(ad.depth) && Number.isFinite(ad.age)) {
+        pts.push(ad);
       }
     }
-    return depths[0];
+    if (pts.length < 2) return null;
+    pts.sort((a, b) => a.depth - b.depth);
+    return {
+      depths: pts.map((p) => p.depth),
+      ages: pts.map((p) => p.age),
+    };
   }
 
   /**
-   * 在给定深度处插值获取 upper 或 lower 年龄
+   * 分段线性插值（支持升序/降序，边界处钳位至端点，不外推）。
+   */
+  private interpolatePiecewise(xs: number[], ys: number[], targetX: number): number {
+    const n = xs.length;
+    if (n === 0) return 0;
+    if (n === 1) return ys[0];
+
+    const isAscending = xs[n - 1] >= xs[0];
+    if (isAscending) {
+      if (targetX <= xs[0]) return ys[0];
+      if (targetX >= xs[n - 1]) return ys[n - 1];
+      for (let i = 0; i < n - 1; i++) {
+        if (targetX >= xs[i] && targetX <= xs[i + 1]) {
+          const span = xs[i + 1] - xs[i];
+          const frac = Math.abs(span) > 1e-9 ? (targetX - xs[i]) / span : 0;
+          return ys[i] + frac * (ys[i + 1] - ys[i]);
+        }
+      }
+    } else {
+      if (targetX >= xs[0]) return ys[0];
+      if (targetX <= xs[n - 1]) return ys[n - 1];
+      for (let i = 0; i < n - 1; i++) {
+        if (targetX <= xs[i] && targetX >= xs[i + 1]) {
+          const span = xs[i + 1] - xs[i];
+          const frac = Math.abs(span) > 1e-9 ? (targetX - xs[i]) / span : 0;
+          return ys[i] + frac * (ys[i + 1] - ys[i]);
+        }
+      }
+    }
+    return ys[0];
+  }
+
+  /**
+   * 当 primary_axis === 'age' 时，由已知 age 在模型中反向插值推导出 depth_est（边界钳位，不外推）
+   */
+  public invertDepthFromAge(targetAge: number): number {
+    const cpSeries = this.getControlPointSeries('mean');
+    if (cpSeries) {
+      return this.interpolatePiecewise(cpSeries.ages, cpSeries.depths, targetAge);
+    }
+    if (!this.inspectionData || !this.inspectionData.ages || this.inspectionData.ages.length === 0) {
+      return 0;
+    }
+    return this.interpolatePiecewise(this.inspectionData.ages, this.inspectionData.depths, targetAge);
+  }
+
+  /**
+   * 在给定深度处插值获取 upper / lower / mean 年龄（边界钳位，不外推）
    */
   public interpAgeAtDepth(targetDepth: number, which: 'upper' | 'lower' | 'mean'): number {
+    const cpSeries = this.getControlPointSeries(which);
+    if (cpSeries) {
+      return this.interpolatePiecewise(cpSeries.depths, cpSeries.ages, targetDepth);
+    }
     if (!this.inspectionData || !this.inspectionData.depths || this.inspectionData.depths.length === 0) {
       return 0;
     }
-    const depths = this.inspectionData.depths;
     let targetArr = this.inspectionData.ages;
     if (which === 'upper') {
       targetArr = this.inspectionData.age_upper || this.inspectionData.age_max || targetArr;
     } else if (which === 'lower') {
       targetArr = this.inspectionData.age_lower || this.inspectionData.age_min || targetArr;
     }
-    const n = depths.length;
-    if (n === 1) return targetArr[0];
-
-    if (targetDepth <= depths[0]) {
-      let k = 1;
-      while (k < n && Math.abs(depths[k] - depths[0]) < 1e-6) k++;
-      const slope = k < n ? (targetArr[k] - targetArr[0]) / (depths[k] - depths[0]) : 0;
-      return targetArr[0] + (targetDepth - depths[0]) * slope;
-    }
-    if (targetDepth >= depths[n - 1]) {
-      let k = n - 2;
-      while (k >= 0 && Math.abs(depths[n - 1] - depths[k]) < 1e-6) k--;
-      const slope = k >= 0 ? (targetArr[n - 1] - targetArr[k]) / (depths[n - 1] - depths[k]) : 0;
-      return targetArr[n - 1] + (targetDepth - depths[n - 1]) * slope;
-    }
-    for (let i = 0; i < n - 1; i++) {
-      if (targetDepth >= depths[i] && targetDepth <= depths[i + 1]) {
-        const spanD = depths[i + 1] - depths[i];
-        const frac = Math.abs(spanD) > 1e-6 ? (targetDepth - depths[i]) / spanD : 0;
-        return targetArr[i] + frac * (targetArr[i + 1] - targetArr[i]);
-      }
-    }
-    return targetArr[0];
+    return this.interpolatePiecewise(this.inspectionData.depths, targetArr, targetDepth);
   }
 
   public getDepthUnit(): string {
@@ -347,11 +389,11 @@ export class AgeDepthDatingTable {
       thead.innerHTML = `
         <tr>
           <th style="width: 50px; text-align: center;">#</th>
-          <th style="width: 140px;">目标线轨 (Line)</th>
+          <th style="width: 130px;">线轨</th>
           <th style="width: 120px;">深度 (${dUnit})</th>
           <th style="width: 130px;">年代 (${aUnit})</th>
-          <th style="width: 130px;">像素位置 (X, Y)</th>
-          <th style="width: 90px; text-align: center;">点状态</th>
+          <th style="width: 120px;">像素 (X, Y)</th>
+          <th style="width: 80px; text-align: center;">状态</th>
           <th style="width: 50px; text-align: center;">操作</th>
         </tr>
       `;
@@ -362,7 +404,7 @@ export class AgeDepthDatingTable {
       if (this.primaryAxis === 'age') {
         thead.innerHTML = `
           <tr>
-            <th style="width: 85px; text-align: center;" id="ad-tbl-th-id">共识层位 ID</th>
+            <th style="width: 85px; text-align: center;" id="ad-tbl-th-id">层位 ID</th>
             <th class="ad-th-sortable" data-sort="age" style="width: 120px; cursor: pointer;" title="点击按年代排序">age (<span class="ad-th-unit-age">${aUnit}</span>) <span class="ad-sort-ind"></span></th>
             <th class="ad-th-sortable" data-sort="depth" style="width: 110px; cursor: pointer;" title="点击按深度排序">depth (<span class="ad-th-unit-depth">${dUnit}</span>) <span class="ad-sort-ind"></span></th>
             <th class="ad-th-sortable" data-sort="upper" style="width: 110px; cursor: pointer;" title="点击按 95% 上界排序">age_upper <span class="ad-sort-ind"></span></th>
@@ -370,13 +412,12 @@ export class AgeDepthDatingTable {
             <th style="width: 115px;">accrate_cmyr (<span class="ad-th-unit-rate">${dUnit}/yr</span>)</th>
             <th style="width: 115px;">accrate_cmyr_upper</th>
             <th style="width: 115px;">accrate_cmyr_lower</th>
-            <th style="width: 50px; text-align: center;">操作</th>
           </tr>
         `;
       } else {
         thead.innerHTML = `
           <tr>
-            <th style="width: 85px; text-align: center;" id="ad-tbl-th-id">共识层位 ID</th>
+            <th style="width: 85px; text-align: center;" id="ad-tbl-th-id">层位 ID</th>
             <th class="ad-th-sortable" data-sort="depth" style="width: 110px; cursor: pointer;" title="点击按深度排序">depth (<span class="ad-th-unit-depth">${dUnit}</span>) <span class="ad-sort-ind"></span></th>
             <th class="ad-th-sortable" data-sort="age" style="width: 120px; cursor: pointer;" title="点击按年代排序">age (<span class="ad-th-unit-age">${aUnit}</span>) <span class="ad-sort-ind"></span></th>
             <th class="ad-th-sortable" data-sort="upper" style="width: 110px; cursor: pointer;" title="点击按 95% 上界排序">age_upper <span class="ad-sort-ind"></span></th>
@@ -384,7 +425,6 @@ export class AgeDepthDatingTable {
             <th style="width: 115px;">accrate_cmyr (<span class="ad-th-unit-rate">${dUnit}/yr</span>)</th>
             <th style="width: 115px;">accrate_cmyr_upper</th>
             <th style="width: 115px;">accrate_cmyr_lower</th>
-            <th style="width: 50px; text-align: center;">操作</th>
           </tr>
         `;
       }
@@ -410,6 +450,8 @@ export class AgeDepthDatingTable {
   public renderSedRateProfile(): void {
     const canvas = this.container.querySelector('#ad-sedrate-canvas') as HTMLCanvasElement | null;
     if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -440,12 +482,13 @@ export class AgeDepthDatingTable {
 
     if (rawPts.length < 2) {
       rawPts.length = 0;
-      for (let i = 1; i < d.length; i++) {
-        const dd = Math.abs(d[i] - d[i - 1]);
-        const da = Math.abs(a[i] - a[i - 1]);
-        if (da > 1e-6) {
+      const stride = Math.max(1, Math.floor(d.length / 80));
+      for (let i = stride; i < d.length; i += stride) {
+        const dd = Math.abs(d[i] - d[i - stride]);
+        const da = Math.abs(a[i] - a[i - stride]);
+        if (da > 1e-2 && dd > 0) {
           const r = dd / da;
-          rawPts.push({ depth: (d[i] + d[i - 1]) / 2, age: (a[i] + a[i - 1]) / 2, rate: r, se: null });
+          rawPts.push({ depth: (d[i] + d[i - stride]) / 2, age: (a[i] + a[i - stride]) / 2, rate: r, se: null });
         }
       }
     }
@@ -508,9 +551,8 @@ export class AgeDepthDatingTable {
 
     // HiDPI 适配
     const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    const w = rect.width > 0 ? rect.width : 640;
-    const h = rect.height > 0 ? rect.height : 120;
+    const w = rect.width;
+    const h = rect.height;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -912,6 +954,10 @@ export class AgeDepthDatingTable {
   // --- Rendering Side Mapping Table ---
 
   public updateMappingTable(): void {
+    const visualPanel = this.container.querySelector('#ad-tab-panel-visual') as HTMLElement | null;
+    if (visualPanel && visualPanel.style.display === 'none') {
+      return;
+    }
     const tbody = this.container.querySelector('#ad-mapping-tbody');
     if (!tbody) return;
 
@@ -953,56 +999,13 @@ export class AgeDepthDatingTable {
         const maxVal = ms.age_upper !== undefined ? ms.age_upper[i] : (ms.age_max ? ms.age_max[i] : ms.age_est[i] + 100);
         const hid = ms.horizon_id?.[i] || ('H' + String(i + 1).padStart(4, '0'));
         tr.innerHTML = `
-          <td style="font-weight: 600; color: var(--accent-blue); padding: 1px 2px;"><span style="color: var(--text-muted); font-size: 8.5px; margin-right: 3px; font-family: var(--font-mono);">${hid}</span>${ms.depths[i]} ${dUnit}</td>
-          <td style="padding: 1px 2px;">
-            <input type="number" step="any" class="ad-tbl-input ad-input-side-sample-age" data-idx="${i}" value="${formatNumber(ms.age_est[i])}" style="font-size: 10px; font-weight: 600;" />
-          </td>
-          <td style="padding: 1px 2px;">
-            <div style="display: flex; gap: 2px; align-items: center;">
-              <input type="number" step="any" class="ad-tbl-input ad-input-side-sample-min" data-idx="${i}" value="${formatNumber(minVal)}" style="font-size: 9px;" />
-              <span style="color: var(--text-muted); font-size: 9px;">~</span>
-              <input type="number" step="any" class="ad-tbl-input ad-input-side-sample-max" data-idx="${i}" value="${formatNumber(maxVal)}" style="font-size: 9px;" />
-            </div>
-          </td>
+          <td style="font-weight: 600; color: var(--accent-blue); padding: 2px 4px;"><span style="color: var(--text-muted); font-size: 8.5px; margin-right: 3px; font-family: var(--font-mono);">${hid}</span>${formatNumber(ms.depths[i])} ${dUnit}</td>
+          <td style="padding: 2px 4px; font-family: var(--font-mono); font-size: 10px; font-weight: 600;" title="${ms.age_est[i]}">${formatNumber(ms.age_est[i])}</td>
+          <td style="padding: 2px 4px; font-family: var(--font-mono); font-size: 9px; color: var(--text-secondary);" title="${minVal} ~ ${maxVal}">${formatNumber(minVal)} ~ ${formatNumber(maxVal)}</td>
           ${rateCell(i)}
         `;
         tbody.appendChild(tr);
       }
-
-      tbody.querySelectorAll('.ad-input-side-sample-age').forEach((inp) => {
-        inp.addEventListener('change', (e) => {
-          const idx = parseInt((e.target as HTMLElement).getAttribute('data-idx') || '0', 10);
-          const v = parseFloat((e.target as HTMLInputElement).value);
-          if (Number.isFinite(v) && this.mappedSamples) {
-            this.mappedSamples.age_est[idx] = v;
-            this.renderFullDataTable();
-          }
-        });
-      });
-      tbody.querySelectorAll('.ad-input-side-sample-min').forEach((inp) => {
-        inp.addEventListener('change', (e) => {
-          const idx = parseInt((e.target as HTMLElement).getAttribute('data-idx') || '0', 10);
-          const v = parseFloat((e.target as HTMLInputElement).value);
-          if (Number.isFinite(v) && this.mappedSamples) {
-            if (!this.mappedSamples.age_lower) this.mappedSamples.age_lower = [...this.mappedSamples.age_est];
-            this.mappedSamples.age_lower[idx] = v;
-            this.mappedSamples.age_min = this.mappedSamples.age_lower;
-            this.renderFullDataTable();
-          }
-        });
-      });
-      tbody.querySelectorAll('.ad-input-side-sample-max').forEach((inp) => {
-        inp.addEventListener('change', (e) => {
-          const idx = parseInt((e.target as HTMLElement).getAttribute('data-idx') || '0', 10);
-          const v = parseFloat((e.target as HTMLInputElement).value);
-          if (Number.isFinite(v) && this.mappedSamples) {
-            if (!this.mappedSamples.age_upper) this.mappedSamples.age_upper = [...this.mappedSamples.age_est];
-            this.mappedSamples.age_upper[idx] = v;
-            this.mappedSamples.age_max = this.mappedSamples.age_upper;
-            this.renderFullDataTable();
-          }
-        });
-      });
 
       this.updateQualityAuditCard();
       return;
@@ -1115,79 +1118,51 @@ export class AgeDepthDatingTable {
     }
 
     if (badge) {
-      badge.textContent = `三线数值化点表: 显示 ${items.length}/${this.controlPoints.length} 个点 ｜ 均值线: ${curveCount} ｜ 95%下界: ${lowerCount} ｜ 95%上界: ${upperCount}`;
+      badge.textContent = `年代深度关系: ${items.length}/${this.controlPoints.length} ｜ 均值 ${curveCount} · 下界 ${lowerCount} · 上界 ${upperCount}`;
     }
 
-    tbody.innerHTML = '';
-    items.forEach(({ cp, realIdx }, pos) => {
-      const tr = document.createElement('tr');
+    const rowsHtml: string[] = [];
+    for (let pos = 0; pos < items.length; pos++) {
+      const { cp, realIdx } = items[pos];
       const normKind = cp.kind === 'min' ? 'lower' : cp.kind === 'max' ? 'upper' : cp.kind;
 
       const tagColor = normKind === 'curve' ? '#38bdf8' : normKind === 'lower' ? '#fb923c' : '#a78bfa';
+      const tagBg = normKind === 'curve' ? 'rgba(56,189,248,0.14)' : normKind === 'lower' ? 'rgba(251,146,60,0.14)' : 'rgba(167,139,250,0.14)';
+      const tagBorder = normKind === 'curve' ? 'rgba(56,189,248,0.38)' : normKind === 'lower' ? 'rgba(251,146,60,0.38)' : 'rgba(167,139,250,0.38)';
       const tagName = normKind === 'curve' ? '均值线 (Mean)' : normKind === 'lower' ? '95%下界 (Lower)' : '95%上界 (Upper)';
 
       const ad = this.pxToAgeDepth(cp.x, cp.y);
       const curAge = ad ? ad.age : 0;
       const curDepth = ad ? ad.depth : 0;
 
-      tr.innerHTML = `
-        <td style="text-align: center; font-weight: 600; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);">#${String(pos + 1).padStart(3, '0')}</td>
-        <td style="padding: 2px 6px;">
-          <span style="display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 9.5px; font-weight: 600; background: color-mix(in srgb, ${tagColor} 18%, transparent); color: ${tagColor}; border: 1px solid color-mix(in srgb, ${tagColor} 40%, transparent);">
-            ${tagName}
-          </span>
-        </td>
-        <td>
-          <input type="number" step="any" class="ad-tbl-input ad-input-point-depth" data-real-idx="${realIdx}" value="${formatNumber(curDepth)}" title="深度 (${dUnit})" style="font-weight: 600; font-size: 10.5px;" />
-        </td>
-        <td>
-          <input type="number" step="any" class="ad-tbl-input ad-input-point-age" data-real-idx="${realIdx}" value="${formatNumber(curAge)}" title="年代 (${aUnit})" style="font-size: 10.5px;" />
-        </td>
-        <td style="font-family: var(--font-mono); font-size: 9.5px; color: var(--text-muted);">
-          (${Math.round(cp.x)}, ${Math.round(cp.y)})
-        </td>
-        <td style="text-align: center;">
-          <span style="font-size: 9.5px; color: var(--status-success);">已捕获</span>
-        </td>
-        <td style="text-align: center;">
-          <button class="ui-btn ui-btn--quiet ui-btn--xs ad-btn-del-point-row" data-real-idx="${realIdx}" title="删除此控制点" style="padding: 1px 6px; font-size: 9.5px; color: var(--accent-red);">✕</button>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
-
-    tbody.querySelectorAll('.ad-input-point-depth').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const realIdx = parseInt((e.target as HTMLElement).getAttribute('data-real-idx') || '0', 10);
-        const newD = parseFloat((e.target as HTMLInputElement).value);
-        if (Number.isFinite(newD) && this.controlPoints[realIdx]) {
-          const cp = this.controlPoints[realIdx];
-          const ad = this.pxToAgeDepth(cp.x, cp.y);
-          const currentAge = ad ? ad.age : 0;
-          this.callbacks.onControlPointModified?.(realIdx, currentAge, newD);
-        }
-      });
-    });
-
-    tbody.querySelectorAll('.ad-input-point-age').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const realIdx = parseInt((e.target as HTMLElement).getAttribute('data-real-idx') || '0', 10);
-        const newA = parseFloat((e.target as HTMLInputElement).value);
-        if (Number.isFinite(newA) && this.controlPoints[realIdx]) {
-          const cp = this.controlPoints[realIdx];
-          const ad = this.pxToAgeDepth(cp.x, cp.y);
-          const currentDepth = ad ? ad.depth : 0;
-          this.callbacks.onControlPointModified?.(realIdx, newA, currentDepth);
-        }
-      });
-    });
-
-    tbody.querySelectorAll('.ad-btn-del-point-row').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const realIdx = parseInt((btn as HTMLElement).getAttribute('data-real-idx') || '0', 10);
-        this.callbacks.onControlPointDeleted?.(realIdx);
-      });
-    });
+      rowsHtml.push(`
+        <tr>
+          <td style="text-align: center; font-weight: 600; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);">#${String(pos + 1).padStart(3, '0')}</td>
+          <td style="padding: 2px 6px;">
+            <span style="display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 9.5px; font-weight: 600; background: ${tagBg}; color: ${tagColor}; border: 1px solid ${tagBorder};">
+              ${tagName}
+            </span>
+          </td>
+          <td>
+            <input type="number" step="any" class="ad-tbl-input ad-input-point-depth" data-real-idx="${realIdx}" value="${formatNumber(curDepth)}" title="深度 (${dUnit})" style="font-weight: 600; font-size: 10.5px;" />
+          </td>
+          <td>
+            <input type="number" step="any" class="ad-tbl-input ad-input-point-age" data-real-idx="${realIdx}" value="${formatNumber(curAge)}" title="年代 (${aUnit})" style="font-size: 10.5px;" />
+          </td>
+          <td class="ad-point-px-cell" style="font-family: var(--font-mono); font-size: 9.5px; color: var(--text-muted);">
+            (${Math.round(cp.x)}, ${Math.round(cp.y)})
+          </td>
+          <td style="text-align: center;">
+            <span style="font-size: 9.5px; color: var(--status-success);">已捕获</span>
+          </td>
+          <td style="text-align: center;">
+            <button class="ui-btn ui-btn--quiet ui-btn--xs ad-btn-del-point-row" data-real-idx="${realIdx}" title="删除此控制点" style="padding: 1px 6px; font-size: 9.5px; color: var(--accent-red);">✕</button>
+          </td>
+        </tr>
+      `);
+    }
+    tbody.innerHTML = rowsHtml.join('');
+    this.pointsHasPendingEdits = false;
   }
 
   public renderSamplesTable(): void {
@@ -1196,7 +1171,7 @@ export class AgeDepthDatingTable {
     if (!tbody) return;
 
     if (!this.mappedSamples || !this.mappedSamples.depths || this.mappedSamples.depths.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 30px;">主图当前未检测到采样层位数据（Step 7）</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 30px;">主图当前未检测到采样层位数据（Step 7）</td></tr>`;
       if (badge) badge.textContent = '共 0 个层位';
       return;
     }
@@ -1206,10 +1181,10 @@ export class AgeDepthDatingTable {
     const aUnit = this.getAgeUnit();
 
     if (badge) {
-      badge.textContent = `花粉样品层位: 共 ${ms.depths.length} 个层位 ｜ 主轴基准: ${
+      badge.textContent = `共识层位: ${ms.depths.length} 个 ｜ ${
         this.primaryAxis === 'age'
-          ? `年代 (${aUnit}) ➔ 反演推导深度 (${dUnit})`
-          : `深度 (${dUnit}) ➔ 推算日历年代 (${aUnit})`
+          ? `年代(${aUnit}) ➔ 深度(${dUnit})`
+          : `深度(${dUnit}) ➔ 年代(${aUnit})`
       }`;
     }
 
@@ -1220,10 +1195,9 @@ export class AgeDepthDatingTable {
     const ma = ms.age_upper !== undefined ? ms.age_upper : (ms.age_max ? ms.age_max : a.map((v) => v + 100));
     const order = this.displayOrder(d, a, mi, ma);
 
-    tbody.innerHTML = '';
+    const rowsHtml: string[] = [];
     for (let pos = 0; pos < order.length; pos++) {
       const i = order[pos];
-      const tr = document.createElement('tr');
 
       let ageVal = a[i];
       let depthVal = d[i];
@@ -1272,103 +1246,35 @@ export class AgeDepthDatingTable {
       }
 
       const isInverted = i > 0 && ageVal < a[i - 1];
-      if (isInverted) tr.classList.add('ad-row-inversion');
-
       const hid = ms.horizon_id?.[i] || ('H' + String(i + 1).padStart(4, '0'));
+      const rowCls = isInverted ? ' class="ad-row-inversion"' : '';
 
       if (this.primaryAxis === 'age') {
-        tr.innerHTML = `
+        rowsHtml.push(`<tr${rowCls}>
           <td style="text-align: center; font-weight: 600; color: var(--text-primary); font-family: var(--font-mono); font-size: 10px;">${hid}</td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-age" data-idx="${i}" value="${formatNumber(ageVal)}" style="font-weight: 600;" /></td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-depth" data-idx="${i}" value="${formatNumber(depthVal)}" style="font-size: 10.5px;" /></td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-max" data-idx="${i}" value="${formatNumber(upperVal)}" /></td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-min" data-idx="${i}" value="${formatNumber(lowerVal)}" /></td>
+          <td class="ad-sample-cell-age" data-idx="${i}" style="font-weight: 600; font-family: var(--font-mono); font-size: 10.5px;" title="${ageVal}">${formatNumber(ageVal)}</td>
+          <td class="ad-sample-cell-depth" data-idx="${i}" style="font-family: var(--font-mono); font-size: 10.5px;" title="${depthVal}">${formatNumber(depthVal)}</td>
+          <td class="ad-sample-cell-upper" data-idx="${i}" style="font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary);" title="${upperVal}">${formatNumber(upperVal)}</td>
+          <td class="ad-sample-cell-lower" data-idx="${i}" style="font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary);" title="${lowerVal}">${formatNumber(lowerVal)}</td>
           <td style="color: var(--text-secondary); font-size: 10px; font-family: var(--font-mono);">${formatNumber(accRate)}</td>
           <td style="color: var(--text-muted); font-size: 9.5px; font-family: var(--font-mono);">${formatNumber(accUpper)}</td>
           <td style="color: var(--text-muted); font-size: 9.5px; font-family: var(--font-mono);">${formatNumber(accLower)}</td>
-          <td style="text-align: center;">
-            <button class="ui-btn ui-btn--quiet ui-btn--xs ad-btn-del-sample-row" data-idx="${i}" title="删除此采样层位" style="padding: 1px 6px; font-size: 9.5px; color: var(--accent-red);">✕</button>
-          </td>
-        `;
+        </tr>`);
       } else {
-        tr.innerHTML = `
+        rowsHtml.push(`<tr${rowCls}>
           <td style="text-align: center; font-weight: 600; color: var(--text-primary); font-family: var(--font-mono); font-size: 10px;">${hid}</td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-depth" data-idx="${i}" value="${formatNumber(depthVal)}" style="font-weight: 600; font-size: 10.5px;" /></td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-age" data-idx="${i}" value="${formatNumber(ageVal)}" /></td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-max" data-idx="${i}" value="${formatNumber(upperVal)}" /></td>
-          <td><input type="number" step="any" class="ad-tbl-input ad-input-full-sample-min" data-idx="${i}" value="${formatNumber(lowerVal)}" /></td>
+          <td class="ad-sample-cell-depth" data-idx="${i}" style="font-weight: 600; font-family: var(--font-mono); font-size: 10.5px;" title="${depthVal}">${formatNumber(depthVal)}</td>
+          <td class="ad-sample-cell-age" data-idx="${i}" style="font-family: var(--font-mono); font-size: 10.5px;" title="${ageVal}">${formatNumber(ageVal)}</td>
+          <td class="ad-sample-cell-upper" data-idx="${i}" style="font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary);" title="${upperVal}">${formatNumber(upperVal)}</td>
+          <td class="ad-sample-cell-lower" data-idx="${i}" style="font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary);" title="${lowerVal}">${formatNumber(lowerVal)}</td>
           <td style="color: var(--text-secondary); font-size: 10px; font-family: var(--font-mono);">${formatNumber(accRate)}</td>
           <td style="color: var(--text-muted); font-size: 9.5px; font-family: var(--font-mono);">${formatNumber(accUpper)}</td>
           <td style="color: var(--text-muted); font-size: 9.5px; font-family: var(--font-mono);">${formatNumber(accLower)}</td>
-          <td style="text-align: center;">
-            <button class="ui-btn ui-btn--quiet ui-btn--xs ad-btn-del-sample-row" data-idx="${i}" title="删除此采样层位" style="padding: 1px 6px; font-size: 9.5px; color: var(--accent-red);">✕</button>
-          </td>
-        `;
+        </tr>`);
       }
-      tbody.appendChild(tr);
     }
-
-    tbody.querySelectorAll('.ad-input-full-sample-age').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const idx = parseInt((e.target as HTMLElement).getAttribute('data-idx') || '0', 10);
-        const v = parseFloat((e.target as HTMLInputElement).value);
-        if (Number.isFinite(v) && this.mappedSamples) {
-          this.mappedSamples.age_est[idx] = v;
-          if (this.primaryAxis === 'age') {
-            const invertedD = this.invertDepthFromAge(v);
-            this.mappedSamples.depths[idx] = invertedD;
-            this.renderSamplesTable();
-          }
-          this.updateMappingTable();
-          void this.callbacks.onSamplesModified?.(this.mappedSamples);
-        }
-      });
-    });
-
-    tbody.querySelectorAll('.ad-input-full-sample-depth').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const idx = parseInt((e.target as HTMLElement).getAttribute('data-idx') || '0', 10);
-        const v = parseFloat((e.target as HTMLInputElement).value);
-        if (Number.isFinite(v)) {
-          this.onSampleDepthEdited(idx, v);
-        }
-      });
-    });
-
-    tbody.querySelectorAll('.ad-input-full-sample-max').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const idx = parseInt((e.target as HTMLElement).getAttribute('data-idx') || '0', 10);
-        const v = parseFloat((e.target as HTMLInputElement).value);
-        if (Number.isFinite(v) && this.mappedSamples) {
-          if (!this.mappedSamples.age_upper) this.mappedSamples.age_upper = [...this.mappedSamples.age_est];
-          this.mappedSamples.age_upper[idx] = v;
-          this.mappedSamples.age_max = this.mappedSamples.age_upper;
-          this.updateMappingTable();
-          void this.callbacks.onSamplesModified?.(this.mappedSamples);
-        }
-      });
-    });
-
-    tbody.querySelectorAll('.ad-input-full-sample-min').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const idx = parseInt((e.target as HTMLElement).getAttribute('data-idx') || '0', 10);
-        const v = parseFloat((e.target as HTMLInputElement).value);
-        if (Number.isFinite(v) && this.mappedSamples) {
-          if (!this.mappedSamples.age_lower) this.mappedSamples.age_lower = [...this.mappedSamples.age_est];
-          this.mappedSamples.age_lower[idx] = v;
-          this.mappedSamples.age_min = this.mappedSamples.age_lower;
-          this.updateMappingTable();
-          void this.callbacks.onSamplesModified?.(this.mappedSamples);
-        }
-      });
-    });
-
-    tbody.querySelectorAll('.ad-btn-del-sample-row').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const idx = parseInt((btn as HTMLElement).getAttribute('data-idx') || '0', 10);
-        this.deleteSampleRow(idx);
-      });
-    });
+    tbody.innerHTML = rowsHtml.join('');
+    this.pointsHasPendingEdits = false;
   }
 
   /**
@@ -1552,148 +1458,6 @@ export class AgeDepthDatingTable {
     this.inspectionData.sed_window_depth = undefined;
   }
 
-  public addTableRow(): void {
-    if (this.tableMode === 'samples') {
-      if (!this.mappedSamples) {
-        this.mappedSamples = {
-          depths: [],
-          age_est: [],
-          age_lower: [],
-          age_upper: [],
-          horizon_id: [],
-        };
-      }
-      const ms = this.mappedSamples;
-      let newDepth = 10;
-      if (ms.depths.length > 0) {
-        const maxD = Math.max(...ms.depths);
-        newDepth = Math.round((maxD + 5) * 10) / 10;
-      }
-      let newAge = 0;
-      if (this.inspectionData && this.inspectionData.depths.length >= 2) {
-        newAge = Math.round(this.interpolateModelAge(newDepth));
-      } else if (ms.age_est.length > 0) {
-        const maxA = Math.max(...ms.age_est);
-        newAge = Math.round(maxA + 100);
-      }
-      const newMin = newAge - 100;
-      const newMax = newAge + 100;
-
-      ms.depths.push(newDepth);
-      ms.age_est.push(newAge);
-      if (!ms.age_lower) ms.age_lower = [...ms.age_est];
-      if (!ms.age_upper) ms.age_upper = [...ms.age_est];
-      ms.age_lower.push(newMin);
-      ms.age_upper.push(newMax);
-
-      this.reindexSampleHorizons();
-      this.renderFullDataTable();
-      this.updateMappingTable();
-      void this.callbacks.onSamplesModified?.(this.mappedSamples);
-      notify(`已添加花粉采样层位（${ms.horizon_id?.[ms.horizon_id.length - 1]}, 深度 ${newDepth} ${this.getDepthUnit()}），主画布已联动更新。`, 'success');
-      return;
-    }
-
-    if (!this.inspectionData) {
-      notifyError('请先运行提取或载入年代模型。');
-      return;
-    }
-    const d = this.inspectionData.depths;
-    const a = this.inspectionData.ages;
-    const mi = this.inspectionData.age_min || [...a];
-    const ma = this.inspectionData.age_max || [...a];
-
-    let newDepth = 0;
-    let newAge = 0;
-    if (d.length > 0) {
-      const lastD = d[d.length - 1];
-      const lastA = a[a.length - 1];
-      const prevD = d.length > 1 ? d[d.length - 2] : lastD - 5;
-      const prevA = d.length > 1 ? a[a.length - 2] : lastA - 100;
-      const stepD = Math.max(1, lastD - prevD);
-      const stepA = Math.max(1, lastA - prevA);
-      newDepth = Math.round((lastD + stepD) * 10) / 10;
-      newAge = Math.round(lastA + stepA);
-    }
-    const newMin = newAge - 100;
-    const newMax = newAge + 100;
-
-    d.push(newDepth);
-    a.push(newAge);
-    mi.push(newMin);
-    ma.push(newMax);
-    this.inspectionData.age_min = mi;
-    this.inspectionData.age_max = ma;
-    // Row count changed: attached rates are misaligned
-    this.invalidateWindowedRates();
-
-    this.renderFullDataTable();
-    this.updateMappingTable();
-    this.updateQualityAuditCard();
-    this.callbacks.onModelModified?.();
-  }
-
-  public deleteSampleRow(idx: number): void {
-    if (!this.mappedSamples || this.mappedSamples.depths.length <= 1) {
-      notifyError('花粉样品采样层位至少需要保留 1 个层位。');
-      return;
-    }
-    this.mappedSamples.depths.splice(idx, 1);
-    this.mappedSamples.age_est.splice(idx, 1);
-    if (this.mappedSamples.age_lower) this.mappedSamples.age_lower.splice(idx, 1);
-    if (this.mappedSamples.age_upper) this.mappedSamples.age_upper.splice(idx, 1);
-    if (this.mappedSamples.age_min) this.mappedSamples.age_min.splice(idx, 1);
-    if (this.mappedSamples.age_max) this.mappedSamples.age_max.splice(idx, 1);
-    this.reindexSampleHorizons();
-    this.renderFullDataTable();
-    this.updateMappingTable();
-    void this.callbacks.onSamplesModified?.(this.mappedSamples);
-    notify('已删除采样层位，主画布已同步移除对应共识层位绿线。', 'info');
-  }
-
-  private onSampleDepthEdited(idx: number, newDepth: number): void {
-    if (!this.mappedSamples || !Number.isFinite(newDepth)) return;
-    this.mappedSamples.depths[idx] = newDepth;
-    if (this.inspectionData && this.inspectionData.depths.length >= 2) {
-      const estAge = Math.round(this.interpolateModelAge(newDepth));
-      this.mappedSamples.age_est[idx] = estAge;
-      if (this.mappedSamples.age_lower && idx < this.mappedSamples.age_lower.length) {
-        this.mappedSamples.age_lower[idx] = estAge - 100;
-      }
-      if (this.mappedSamples.age_upper && idx < this.mappedSamples.age_upper.length) {
-        this.mappedSamples.age_upper[idx] = estAge + 100;
-      }
-    }
-    this.renderFullDataTable();
-    this.updateMappingTable();
-    void this.callbacks.onSamplesModified?.(this.mappedSamples);
-  }
-
-  private interpolateModelAge(targetDepth: number): number {
-    if (!this.inspectionData || this.inspectionData.depths.length < 2) return targetDepth * 20;
-    const ds = this.inspectionData.depths;
-    const as = this.inspectionData.ages;
-    for (let i = 0; i < ds.length - 1; i++) {
-      const d0 = ds[i];
-      const d1 = ds[i + 1];
-      if ((targetDepth >= d0 && targetDepth <= d1) || (targetDepth >= d1 && targetDepth <= d0)) {
-        const dd = d1 - d0;
-        if (Math.abs(dd) < 1e-9) return as[i];
-        const t = (targetDepth - d0) / dd;
-        return as[i] + t * (as[i + 1] - as[i]);
-      }
-    }
-    if (targetDepth <= ds[0]) return as[0];
-    return as[as.length - 1];
-  }
-
-  private reindexSampleHorizons(): void {
-    if (!this.mappedSamples) return;
-    this.mappedSamples.horizon_id = this.mappedSamples.depths.map(
-      (_, i) => `H${String(i + 1).padStart(4, '0')}`
-    );
-  }
-
   public deleteTableRow(idx: number): void {
     if (!this.inspectionData || this.inspectionData.depths.length <= 2) {
       notifyError('年代模型至少需要保留 2 个层位。');
@@ -1711,7 +1475,40 @@ export class AgeDepthDatingTable {
     this.callbacks.onModelModified?.();
   }
 
+  public applyPointsTableEdits(): void {
+    if (this.tableMode !== 'points') return;
+    const tbody = this.container.querySelector('#ad-full-table-tbody');
+    if (!tbody) return;
+
+    const updates: Array<{ idx: number; age: number; depth: number }> = [];
+    tbody.querySelectorAll('tr').forEach((tr) => {
+      const depthInp = tr.querySelector('.ad-input-point-depth') as HTMLInputElement | null;
+      const ageInp = tr.querySelector('.ad-input-point-age') as HTMLInputElement | null;
+      if (!depthInp || !ageInp) return;
+      const realIdx = parseInt(depthInp.getAttribute('data-real-idx') || '-1', 10);
+      if (realIdx < 0 || !this.controlPoints[realIdx]) return;
+      const newD = parseFloat(depthInp.value);
+      const newA = parseFloat(ageInp.value);
+      if (Number.isFinite(newD) && Number.isFinite(newA)) {
+        updates.push({ idx: realIdx, age: newA, depth: newD });
+      }
+    });
+
+    if (updates.length === 0) {
+      notifyError('当前没有可应用的拐点数据，请先完成四点标定并采集拐点。');
+      return;
+    }
+
+    this.pointsHasPendingEdits = false;
+    this.callbacks.onControlPointsBatchModified?.(updates);
+    this.setSyncStatus(`已将 ${updates.length} 个拐点坐标应用到画布曲线，并同步更新共识层位对照表。`, 3000);
+  }
+
   public sortTableByDepth(): void {
+    if (this.tableMode === 'points' && this.controlPoints.length >= 2) {
+      this.callbacks.onControlPointsSorted?.();
+      return;
+    }
     if (!this.inspectionData || this.inspectionData.depths.length < 2) return;
     const indices = this.inspectionData.depths.map((_, i) => i);
     indices.sort((a, b) => this.inspectionData!.depths[a] - this.inspectionData!.depths[b]);
@@ -1748,29 +1545,51 @@ export class AgeDepthDatingTable {
   }
 
   public async copyTableTsv(): Promise<void> {
-    if (!this.inspectionData || this.inspectionData.depths.length === 0) {
-      notify('当前没有年代-深度数据可复制。', 'info');
-      return;
-    }
-    const d = this.inspectionData.depths;
-    const a = this.inspectionData.ages;
-    const mi = this.inspectionData.age_min || a;
-    const ma = this.inspectionData.age_max || a;
-
     const dUnit = this.getDepthUnit();
     const aUnit = this.getAgeUnit();
+    let tsv = '';
+    let rowCount = 0;
 
-    const sedRate = this.inspectionData.sed_rate || null;
-    const sedSe = this.inspectionData.sed_rate_se || null;
-    const hasRates = Boolean(sedRate && sedRate.length === d.length);
-    // Header names carry the units; TSV pasted into a spreadsheet must stay interpretable.
-    let tsv = hasRates
-      ? `Depth_${dUnit}\tAge_${aUnit}\tAge_Min_${aUnit}\tAge_Max_${aUnit}\tSed_rate_${dUnit}_per_yr\tSed_rate_se_${dUnit}_per_yr\n`
-      : `Depth_${dUnit}\tAge_${aUnit}\tAge_Min_${aUnit}\tAge_Max_${aUnit}\n`;
-    for (let i = 0; i < d.length; i++) {
-      tsv += hasRates
-        ? `${d[i]}\t${a[i]}\t${mi[i]}\t${ma[i]}\t${sedRate![i] ?? ''}\t${sedSe?.[i] ?? ''}\n`
-        : `${d[i]}\t${a[i]}\t${mi[i]}\t${ma[i]}\n`;
+    if (this.tableMode === 'samples' && this.mappedSamples?.depths?.length) {
+      const ms = this.mappedSamples;
+      const mi = ms.age_lower ?? ms.age_min ?? ms.age_est;
+      const ma = ms.age_upper ?? ms.age_max ?? ms.age_est;
+      tsv = `Horizon_ID\tDepth_${dUnit}\tAge_${aUnit}\tAge_Lower_${aUnit}\tAge_Upper_${aUnit}\n`;
+      for (let i = 0; i < ms.depths.length; i++) {
+        const hid = ms.horizon_id?.[i] || `H${String(i + 1).padStart(4, '0')}`;
+        tsv += `${hid}\t${ms.depths[i]}\t${ms.age_est[i]}\t${mi[i] ?? ''}\t${ma[i] ?? ''}\n`;
+      }
+      rowCount = ms.depths.length;
+    } else if (this.tableMode === 'points' && this.controlPoints.length > 0) {
+      tsv = `Line\tDepth_${dUnit}\tAge_${aUnit}\tPx_X\tPx_Y\n`;
+      for (const cp of this.controlPoints) {
+        const ad = this.pxToAgeDepth(cp.x, cp.y);
+        const normKind = cp.kind === 'min' ? 'lower' : cp.kind === 'max' ? 'upper' : cp.kind;
+        tsv += `${normKind}\t${ad ? ad.depth : ''}\t${ad ? ad.age : ''}\t${Math.round(cp.x)}\t${Math.round(cp.y)}\n`;
+      }
+      rowCount = this.controlPoints.length;
+    } else if (this.inspectionData && this.inspectionData.depths.length > 0) {
+      const d = this.inspectionData.depths;
+      const a = this.inspectionData.ages;
+      const mi = this.inspectionData.age_min || a;
+      const ma = this.inspectionData.age_max || a;
+
+      const sedRate = this.inspectionData.sed_rate || null;
+      const sedSe = this.inspectionData.sed_rate_se || null;
+      const hasRates = Boolean(sedRate && sedRate.length === d.length);
+      // Header names carry the units; TSV pasted into a spreadsheet must stay interpretable.
+      tsv = hasRates
+        ? `Depth_${dUnit}\tAge_${aUnit}\tAge_Min_${aUnit}\tAge_Max_${aUnit}\tSed_rate_${dUnit}_per_yr\tSed_rate_se_${dUnit}_per_yr\n`
+        : `Depth_${dUnit}\tAge_${aUnit}\tAge_Min_${aUnit}\tAge_Max_${aUnit}\n`;
+      for (let i = 0; i < d.length; i++) {
+        tsv += hasRates
+          ? `${d[i]}\t${a[i]}\t${mi[i]}\t${ma[i]}\t${sedRate![i] ?? ''}\t${sedSe?.[i] ?? ''}\n`
+          : `${d[i]}\t${a[i]}\t${mi[i]}\t${ma[i]}\n`;
+      }
+      rowCount = d.length;
+    } else {
+      notify('当前没有年代-深度数据可复制。', 'info');
+      return;
     }
 
     try {
@@ -1786,7 +1605,7 @@ export class AgeDepthDatingTable {
       }
       const statusEl = this.container.querySelector('#ad-table-sync-status');
       if (statusEl) {
-        statusEl.textContent = `已复制 ${d.length} 行数据到剪贴板（TSV 格式）。`;
+        statusEl.textContent = `已复制 ${rowCount} 行数据到剪贴板（TSV 格式）。`;
         setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 3000);
       }
     } catch {
@@ -1879,12 +1698,9 @@ export class AgeDepthDatingTable {
       this.callbacks.onSwitchTab?.('table');
     });
 
-    // 侧边栏表格切换数值点表 vs 花粉样品
+    // 侧边栏表格切换：拐点表 vs 花粉层位
     this.container.querySelector('#ad-btn-toggle-side-table')?.addEventListener('click', () => {
-      this.tableMode = this.tableMode === 'points' ? 'samples' : 'points';
-      const btn = this.container.querySelector('#ad-btn-toggle-side-table') as HTMLElement | null;
-      if (btn) btn.textContent = this.tableMode === 'points' ? '三线点表' : '花粉样品';
-      this.updateMappingTable();
+      this.setTableMode(this.tableMode === 'points' ? 'samples' : 'points');
     });
 
     this.container.querySelector('#ad-tbl-view-points')?.addEventListener('click', () => {
@@ -1892,7 +1708,63 @@ export class AgeDepthDatingTable {
     });
 
     this.container.querySelector('#ad-tbl-view-samples')?.addEventListener('click', () => {
-      this.setTableMode('samples');
+      if (this.tableMode === 'samples') return;
+      if (this.pointsDirtyForSamples && this.controlPoints.length >= 2) {
+        this.pointsDirtyForSamples = false;
+        this.tableMode = 'samples';
+        this.updateTableModeUI();
+        this.updateTableHeaders();
+        this.callbacks.onRefreshSamples?.();
+      } else {
+        this.setTableMode('samples');
+      }
+    });
+
+    // 事件委托：年代深度关系表输入框与删除按钮（避免每次渲染绑定数百个监听器导致切换卡顿）
+    const fullTbody = this.container.querySelector('#ad-full-table-tbody');
+    fullTbody?.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        (e as KeyboardEvent).key === 'Enter' &&
+        (target.classList.contains('ad-input-point-depth') || target.classList.contains('ad-input-point-age'))
+      ) {
+        target.blur();
+      }
+    });
+    fullTbody?.addEventListener('change', (e) => {
+      const target = e.target as HTMLInputElement | null;
+      if (!target) return;
+      if (!target.classList.contains('ad-input-point-depth') && !target.classList.contains('ad-input-point-age')) {
+        return;
+      }
+      const tr = target.closest('tr');
+      const realIdx = parseInt(target.getAttribute('data-real-idx') || '-1', 10);
+      if (!tr || realIdx < 0 || !this.controlPoints[realIdx]) return;
+      const depthInp = tr.querySelector('.ad-input-point-depth') as HTMLInputElement | null;
+      const ageInp = tr.querySelector('.ad-input-point-age') as HTMLInputElement | null;
+      const cp = this.controlPoints[realIdx];
+      const ad = this.pxToAgeDepth(cp.x, cp.y);
+      const dVal = depthInp ? parseFloat(depthInp.value) : NaN;
+      const aVal = ageInp ? parseFloat(ageInp.value) : NaN;
+      const newD = Number.isFinite(dVal) ? dVal : (ad ? ad.depth : 0);
+      const newA = Number.isFinite(aVal) ? aVal : (ad ? ad.age : 0);
+
+      this.pointsHasPendingEdits = true;
+      const pt = this.ageDepthToPx(newA, newD);
+      const pxCell = tr.querySelector('.ad-point-px-cell');
+      if (pxCell && pt) {
+        pxCell.textContent = `(${Math.round(pt.x)}, ${Math.round(pt.y)})`;
+      }
+      this.setSyncStatus('已修改表格坐标（点击「✓ 应用表修改」同步到画布与模型）。', 0);
+    });
+    fullTbody?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest('.ad-btn-del-point-row') as HTMLElement | null;
+      if (!btn) return;
+      const realIdx = parseInt(btn.getAttribute('data-real-idx') || '-1', 10);
+      if (realIdx >= 0) {
+        this.callbacks.onControlPointDeleted?.(realIdx);
+      }
     });
 
     this.container.querySelector('#ad-tbl-points-filter')?.addEventListener('change', (e) => {
@@ -1921,12 +1793,14 @@ export class AgeDepthDatingTable {
       this.callbacks.onControlPointAdded?.(defaultAge, defaultDepth, kind);
     });
 
-    this.container.querySelector('#ad-tbl-btn-add')?.addEventListener('click', () => this.addTableRow());
+    this.container.querySelector('#ad-tbl-btn-refresh-samples')?.addEventListener('click', () => {
+      this.callbacks.onRefreshSamples?.();
+    });
     this.container.querySelector('#ad-tbl-btn-sort')?.addEventListener('click', () => this.sortTableByDepth());
     this.container.querySelector('#ad-tbl-btn-copy')?.addEventListener('click', () => this.copyTableTsv());
     this.container.querySelector('#ad-tbl-btn-paste')?.addEventListener('click', () => this.openPasteDataModal());
-    this.container.querySelector('#ad-tbl-btn-sync')?.addEventListener('click', () => {
-      void this.callbacks.onRequestSyncModel?.();
+    this.container.querySelector('#ad-tbl-btn-apply-points')?.addEventListener('click', () => {
+      this.applyPointsTableEdits();
     });
 
     // 表头点击排序：these <th> live in the static template (only tbody is rebuilt by

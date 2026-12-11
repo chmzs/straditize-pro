@@ -998,6 +998,77 @@ class OcrTaxaRecognitionEngine:
             logger.debug("Transcribe crop error: %s", e)
             return ""
 
+    def recognize_sample_ids(
+        self,
+        diagram_image: Image.Image | np.ndarray,
+        bbox: tuple[int, int, int, int] | list[int],
+        sample_rows: list[int],
+        half_band_px: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Recognizes horizontal sample ID labels inside `bbox` aligned to `sample_rows`."""
+        if not sample_rows:
+            return []
+        if isinstance(diagram_image, np.ndarray):
+            full_img = Image.fromarray(diagram_image).convert("RGB")
+        else:
+            full_img = diagram_image.convert("RGB")
+
+        w_img, h_img = full_img.size
+        x0, y0, x1, y1 = (int(round(v)) for v in bbox)
+        cx0 = max(0, min(x0, x1))
+        cx1 = min(w_img, max(x0, x1))
+        cy0 = max(0, min(y0, y1))
+        cy1 = min(h_img, max(y0, y1))
+        if cx1 - cx0 < 8 or cy1 - cy0 < 8:
+            return [{"row_px": int(r), "raw_id": ""} for r in sample_rows]
+
+        sorted_rows = sorted(set(int(r) for r in sample_rows))
+        if half_band_px is not None:
+            tol = max(4, int(half_band_px))
+        elif len(sorted_rows) >= 2:
+            diffs = [sorted_rows[i + 1] - sorted_rows[i] for i in range(len(sorted_rows) - 1) if sorted_rows[i + 1] > sorted_rows[i]]
+            med = float(np.median(diffs)) if diffs else 20.0
+            tol = int(max(6, min(28, round(med * 0.48))))
+        else:
+            tol = 14
+
+        boxes: list[tuple[float, str]] = []
+        sub_img = full_img.crop((cx0, cy0, cx1, cy1))
+        if self.sess_det is not None:
+            seg_mask, scale_x, scale_y = self._run_dbnet_mask(sub_img)
+            lbl = label(seg_mask)
+            for prop in regionprops(lbl):
+                minr, minc, maxr, maxc = prop.bbox
+                bw = (maxc - minc) * scale_x
+                bh = (maxr - minr) * scale_y
+                if bw < 6 or bh < 5 or prop.area < 12:
+                    continue
+                bx0 = int(max(0, minc * scale_x - 3))
+                by0 = int(max(0, minr * scale_y - 3))
+                bx1 = int(min(cx1 - cx0, maxc * scale_x + 3))
+                by1 = int(min(cy1 - cy0, maxr * scale_y + 3))
+                text = self._transcribe_crop(np.array(sub_img.crop((bx0, by0, bx1, by1))))
+                if text:
+                    center_y = cy0 + (by0 + by1) * 0.5
+                    boxes.append((center_y, text))
+
+        results: list[dict[str, Any]] = []
+        for r in sample_rows:
+            best_text = ""
+            best_dist = float(tol) + 1e-6
+            for center_y, text in boxes:
+                d = abs(center_y - float(r))
+                if d <= best_dist:
+                    best_dist = d
+                    best_text = text
+            if not best_text:
+                sy0 = max(0, int(r) - tol)
+                sy1 = min(h_img, int(r) + tol)
+                if sy1 - sy0 >= 8:
+                    best_text = self._transcribe_crop(np.array(full_img.crop((cx0, sy0, cx1, sy1))))
+            results.append({"row_px": int(r), "raw_id": best_text.strip()})
+        return results
+
     def _snap_labels_to_columns(
         self,
         labels: list[dict[str, Any]],

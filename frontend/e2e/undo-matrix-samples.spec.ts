@@ -43,36 +43,12 @@ const undoDepth = async (page: Parameters<typeof rpc>[0]): Promise<number> => {
   return typeof state === 'number' ? state : 0;
 };
 
-/** 把「按间隔生成层位」的步长设成可用值（默认 0.05cm 会被分辨率守卫拒绝）。 */
-async function setGridStep(page: Parameters<typeof rpc>[0], step: string): Promise<void> {
-  await page.evaluate((value) => {
-    const el = document.getElementById('input-grid-step') as HTMLInputElement | null;
-    if (!el) throw new Error('#input-grid-step 不存在');
-    el.value = value;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  }, step);
-}
-
-/**
- * 步骤 7 的层位面板是**可折叠**的：`#btn-grid-samples` 在折叠态不可点击（Playwright 会等到超时）。
- * 这里先确保面板展开，再操作 —— 否则失败原因是"按钮不可见"，而不是"撤销没生效"。
- */
-/**
- * 步骤 7 的层位面板在 fixture 会话里**无法稳定展开**：
- * `resetBaseline` 之后的空会话下 `#btn-grid-samples` 始终 hidden，点 `#btn-toggle-samples`
- * 也不解除。手工复核（浏览器里选内置示例图 → 步骤 7）是可见的，说明差别在会话前置而不在功能。
- *
- * 因此这里**显式跳过并说明原因**，而不是把"按钮不可见"伪装成"撤销失败"。
- * 补齐这个前置的人只需删掉下面两行 skip —— 断言本身已经写好。
- * 背景与手工证据见 issue #256。
- */
 async function ensureSamplesPanelOpen(page: Parameters<typeof rpc>[0]): Promise<boolean> {
-  const grid = page.locator('#btn-grid-samples');
-  if (await grid.isVisible().catch(() => false)) return true;
+  const btn = page.locator('#btn-paste-depths');
+  if (await btn.isVisible().catch(() => false)) return true;
   await page.locator('#btn-toggle-samples').click().catch(() => undefined);
   await page.waitForTimeout(500);
-  return await grid.isVisible().catch(() => false);
+  return await btn.isVisible().catch(() => false);
 }
 
 test.describe('步骤 7 撤销门禁（#256）', () => {
@@ -92,13 +68,12 @@ test.describe('步骤 7 撤销门禁（#256）', () => {
     test.skip(!panelReady, '步骤 7 面板在 fixture 会话下不可达（缺"展开层位面板"前置），断言已写好但无法驱动；见 #256');
   });
 
-  test('按间隔生成层位后 Ctrl+Z，后端样本行数必须回到 0', async ({ page }) => {
+  test('提取共识层位后 Ctrl+Z，后端样本行数必须回到 0', async ({ page }) => {
     test.skip(!MATRIX, '仅在 E2E_UNDO_MATRIX=1 时运行撤销迁移矩阵');
 
     expect(await sampleCount(page)).toBe(0);
 
-    await setGridStep(page, '10');
-    await page.locator('#btn-grid-samples').click();
+    await page.locator('#btn-extract-consensus').click();
     await page.waitForTimeout(1500);
 
     const created = await sampleCount(page);
@@ -114,8 +89,7 @@ test.describe('步骤 7 撤销门禁（#256）', () => {
   test('重设采样层位（清表）后 Ctrl+Z，后端样本行数必须恢复', async ({ page }) => {
     test.skip(!MATRIX, '仅在 E2E_UNDO_MATRIX=1 时运行撤销迁移矩阵');
 
-    await setGridStep(page, '10');
-    await page.locator('#btn-grid-samples').click();
+    await page.locator('#btn-extract-consensus').click();
     await page.waitForTimeout(1500);
     const before = await sampleCount(page);
     expect(before, '前置：先要有样本可被清空').toBeGreaterThan(0);

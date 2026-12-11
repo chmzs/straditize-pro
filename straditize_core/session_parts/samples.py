@@ -194,6 +194,9 @@ class SamplesMixin:
             raw_hid = str(s.get("horizon_id") or "").strip()
             if raw_hid:
                 sample_dict["horizon_id"] = raw_hid
+            raw_id_val = str(s.get("raw_id") or "").strip()
+            if raw_id_val:
+                sample_dict["raw_id"] = raw_id_val
             if s.get("locked"):
                 sample_dict["locked"] = True
             if "age_est" in s and s["age_est"] is not None:

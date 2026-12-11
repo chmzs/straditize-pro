@@ -28,14 +28,6 @@ function resolveYAxisDisplayName(cal?: DiagramData['calibration']): string {
   return raw || '采样层位';
 }
 
-/**
- * 「等距网格层位」折叠区是否展开。
- *
- * 面板每次重渲染都重建 DOM，`<details>` 的展开态存进 DOM 就会被重置：用户点开 →
- * 生成 → 面板刷新 → 折叠区又合上，刚生成的结果直接看不见（issue #103）。
- */
-let gridFoldOpen = false;
-
 /** 自动共识提取参数状态缓存（默认按地学用户实测黄金组合：仅波峰 + 强共振(≥2列) + 自适应密度） */
 let consensusMode: 'dual' | 'peaks' = 'peaks';
 let consensusAdaptive: boolean = true;
@@ -91,23 +83,13 @@ export function render(data: DiagramData): string {
       ? `${(spanValue / spanPx).toFixed(3)} ${unitLabel}/px`
       : t('step7.resolutionUnknown');
 
-  // 默认步长：把标定区间切成约 200 层，取 3 位小数（用户可改）。
-  const defaultGridStep =
-    spanValue > 0 ? Number((spanValue / 200).toFixed(3)) : 0.05;
-
   return `
-    <div class="step-panel" data-step="7">
+    <div class="step-panel" data-step="7" style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
       <div class="step-title">${t('step7.title')}</div>
-      <div class="step-desc">
-        ${t('step7.desc')}
-      </div>
 
       <!-- 自动采样共识发现 -->
-      <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 10px; border: 1px solid var(--border-color);">
+      <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 8px; border: 1px solid var(--border-color);" title="${t('step7.consensusDesc')}">
         <div style="font-size: 11px; font-weight: 700; margin-bottom: 6px;">${t('step7.consensusTitle')}</div>
-        <p style="font-size: 10px; color: var(--text-muted); margin: 0 0 8px 0; line-height: 1.4;">
-          ${t('step7.consensusDesc')}
-        </p>
 
         <!-- 模式选择药丸 (双轨 / 仅波峰) -->
         <div style="margin-bottom: 8px;">
@@ -154,55 +136,31 @@ export function render(data: DiagramData): string {
       </div>
 
       <!-- 层位统计与快捷操作 -->
-      <div class="inspector-section" style="margin-bottom: 12px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+      <div class="inspector-section" style="margin-bottom: 8px; flex: 1; min-height: 0; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
           <span style="font-size: 11px; font-weight: 700;">${t('step7.listTitle', { count: samples.length })}</span>
-          <button id="btn-clear-horizons" class="icon-btn btn-subaction" style="font-size: 10px; padding: 1px 4px;" title="${t('step7.clearTitle')}">${t('step7.clear')}</button>
+          ${samples.some((s) => Boolean(s.raw_id)) ? '<button id="btn-edit-sample-ids" class="icon-btn btn-subaction" style="font-size: 10px; padding: 1px 6px; color: var(--accent-blue);" title="打开样本编号核对与批量编辑弹窗">核对编号</button>' : ''}
         </div>
-        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 6px;${legendHtml ? ' display: flex; flex-wrap: wrap; gap: 10px;' : ''}">
+        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 4px;${legendHtml ? ' display: flex; flex-wrap: wrap; gap: 8px;' : ''}" title="画布增删：Shift+点击添加 · Alt+点击删除">
           ${legendHtml ?? statsText}
         </div>
-        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 6px;">
-          画布手动增删层位：<code>Shift+点击</code> 添加 · <code>Alt+点击</code> 删除
-        </div>
 
-      <!-- 导入自定义采样层位：步骤 7 的职责是把「在哪些层位出数」定下来 -->
-      <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 10px; border: 1px solid var(--border-color);">
+      <!-- 导入自定义采样层位 & 样本编号 OCR -->
+      <div class="inspector-section" style="padding: 6px 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 6px; border: 1px solid var(--border-color);" title="从 Excel/文本粘贴真实${yAxisDisplayName}序列，或用内置 seq() 生成等差层位">
         <div style="display: flex; align-items: center; gap: 6px;">
-          <button id="btn-paste-depths" class="ui-btn ui-btn--secondary" style="flex: 1; font-size: 11px; padding: 5px;">
+          <button id="btn-paste-depths" class="ui-btn ui-btn--secondary" style="flex: 1; font-size: 11px; padding: 4px 8px;">
             粘贴${yAxisDisplayName}
           </button>
+          <button id="btn-ocr-sample-ids" class="ui-btn ui-btn--secondary" style="font-size: 10.5px; padding: 4px 8px;" ${samples.length === 0 ? 'disabled' : ''} title="在主图上框选样本编号列，按当前共识层位行号 OCR 识别原始样本编号 (raw_id)">
+            识别编号
+          </button>
           <span style="font-size: 9.5px; color: var(--text-muted); line-height: 1.3;">
-            层位分辨率: ${resolutionText}
+            ${resolutionText}
           </span>
         </div>
-        <p style="font-size: 10px; color: var(--text-muted); margin: 6px 0 0 0; line-height: 1.4;">
-          从 Excel 或文本粘贴真实${yAxisDisplayName}序列（每行一个数，也可用逗号/分号分隔），或用弹窗内置的 <code>seq()</code> 工具生成等差层位；每个数值按当前 Y 轴标定换算成像素行，取值使用该行实测读数。
-        </p>
       </div>
 
-      <!-- 等距网格层位：sample_grid 四个来源里唯一「用户已知取样间隔」的入口。
-           默认**折叠**（issue #103）：它是备选路径而非主干，无条件铺开等于替用户
-           宣称"等距取样是标准做法"。文案只描述它做什么，不评价钻孔怎么采样。 -->
-      <details id="fold-grid-samples" class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 10px; border: 1px solid var(--border-color);" ${gridFoldOpen ? 'open' : ''}>
-        <summary style="font-size: 11px; font-weight: 700; cursor: pointer;" title="${t('step7.gridDesc')}">${t('step7.gridTitle')}</summary>
-        <p id="grid-step-hint" style="font-size: 10px; color: var(--text-muted); margin: 6px 0; line-height: 1.4;">${t('step7.gridDesc')}</p>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <input id="input-grid-step" type="number" min="0" step="any" value="${defaultGridStep}"
-                 style="width: 84px; padding: 4px 6px; font-size: 11px; font-family: var(--font-mono); background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px;" />
-          <span style="font-size: 9.5px; color: var(--text-muted);">${unitLabel} / ${t('step7.gridStepSuffix')}</span>
-          <button id="btn-grid-samples" class="ui-btn ui-btn--secondary" style="flex: 1; font-size: 11px; padding: 5px;">
-            ${t('step7.gridBtn')}
-          </button>
-        </div>
-        <!-- 替换后果写死在按钮下方：samples.fromDepthGrid 是**静默替换**，用户点之前
-             必须知道会丢掉现有的哪一批层位（含共识层位、粘贴的深度）。N=0 时不提"替换"，
-             免得凭空吓一次。 -->
-        <p id="grid-replace-hint" style="font-size: 10px; color: var(--status-warning); margin: 6px 0 0 0; line-height: 1.4;">
-          ${samples.length > 0 ? t('step7.gridReplaceHint', { count: samples.length }) : t('step7.gridReplaceHintEmpty')}
-        </p>
-      </details>
-        <div id="horizons-list-container" style="max-height: 140px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 4px; padding: 4px; background: var(--bg-card); font-size: 10px; font-family: monospace;">
+        <div id="horizons-list-container" style="flex: 1; min-height: 280px; max-height: 480px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 4px; padding: 4px; background: var(--bg-card); font-size: 10px; font-family: monospace;">
           ${
             samples.length === 0
               ? '<div style="color: var(--text-muted); text-align: center; padding: 12px; font-family: sans-serif;">-- 暂无层位 --</div>'
@@ -223,22 +181,28 @@ export function render(data: DiagramData): string {
                           ? `<span style="font-size: 8.5px; color: var(--text-muted);">${s.support_columns}列</span>`
                           : '';
                       const ageBadge =
-                        (s.age_est !== undefined || s.age !== undefined)
-                          ? `<span style="font-size: 8.5px; color: var(--accent-amber); background: rgba(245, 158, 11, 0.1); padding: 0 3px; border-radius: 2px;" title="95% CI: ${s.age_lower ?? s.age_min ?? '--'} ~ ${s.age_upper ?? s.age_max ?? '--'} cal yrBP">≈ ${Math.round(s.age_est ?? s.age ?? 0)} cal yrBP</span>`
+                        cal?.primaryAxis !== 'age' && (s.age_est !== undefined || s.age !== undefined)
+                          ? `<span style="font-size: 8.5px; color: var(--accent-amber); background: rgba(245, 158, 11, 0.1); padding: 0 3px; border-radius: 2px; white-space: nowrap;" title="95% CI: ${s.age_lower ?? s.age_min ?? '--'} ~ ${s.age_upper ?? s.age_max ?? '--'} cal yrBP">≈ ${Math.round(s.age_est ?? s.age ?? 0)} cal yrBP</span>`
                           : '';
                       const hid = s.horizon_id || ('H' + String(idx + 1).padStart(4, '0'));
+                      const rawIdVal = (s.raw_id ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+                      const rawIdBadge = rawIdVal
+                        ? `<span class="sample-raw-id-tag" data-sample-idx="${idx}" title="原始编号: ${rawIdVal}（点击修改）" style="font-size: 8.5px; padding: 0 4px; border-radius: 2px; background: rgba(59, 130, 246, 0.12); color: var(--accent-blue); white-space: nowrap; max-width: 68px; overflow: hidden; text-overflow: ellipsis; cursor: pointer;">${rawIdVal}</span>`
+                        : '';
                       const isSel =
                         data.selectedSampleRowPx != null &&
                         Math.abs(s.row_px - data.selectedSampleRowPx) < 0.5;
                       return `
-                        <div class="sample-horizon-row" data-row-px="${s.row_px}" style="display: flex; justify-content: space-between; align-items: center; padding: 3px 6px; border-bottom: 1px solid rgba(0,0,0,0.04); cursor: pointer; ${isSel ? 'background: rgba(239, 68, 68, 0.12);' : ''}">
-                          <div style="display: flex; align-items: center; gap: 4px;">
-                            <span><strong style="color: var(--accent-blue);">${hid}</strong> Y=${s.row_px}px</span>
+                        <div class="sample-horizon-row" data-row-px="${s.row_px}" style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 6px; border-bottom: 1px solid rgba(0,0,0,0.04); cursor: pointer; ${isSel ? 'background: rgba(239, 68, 68, 0.12);' : ''}">
+                          <div style="display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap;">
+                            <strong style="color: var(--accent-blue); flex-shrink: 0;">${hid}</strong>
+                            ${rawIdBadge}
+                            <span style="color: var(--text-muted); flex-shrink: 0;">Y=${s.row_px}</span>
                             ${polarityBadge}
                             ${supportText}
                             ${ageBadge}
                           </div>
-                          <div style="display: flex; align-items: center; gap: 4px;">
+                          <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0; white-space: nowrap;">
                             <span>${s.depth !== null ? `<strong>${s.depth}</strong> ${unitLabel}` : '[--]'}</span>
                             <button class="icon-btn btn-toggle-lock-sample" data-sample-idx="${idx}" title="${s.locked ? '已锁定：重跑共识保留' : '未锁定：点击锁定保护'}" style="color: ${s.locked ? 'var(--status-warning)' : 'var(--text-muted)'}; display: inline-flex; align-items: center; padding: 0 2px; background: none; border: none; cursor: pointer;">
                               ${
@@ -336,21 +300,9 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     });
   });
 
-  root.querySelector('#btn-clear-horizons')?.addEventListener('click', () => {
-    ctx.onClearHorizons?.();
-  });
-
   // 导入自定义深度（步骤 7 的职责：决定「在哪些深度出数」）
   root.querySelector('#btn-paste-depths')?.addEventListener('click', () => {
     openPasteDepthsModal(ctx);
-  });
-
-  // 等距网格层位（samples.fromDepthGrid）：与共识层位并列的另一种行集。
-  // 后端默认 `replace=True` —— 生成即**替换**现有全部层位（共识层位、粘贴的深度都算），
-  // 所以这里先给一次明确确认，再调后端；旧实现是静默替换（issue #103）。
-  const gridFold = root.querySelector<HTMLDetailsElement>('#fold-grid-samples');
-  gridFold?.addEventListener('toggle', () => {
-    gridFoldOpen = gridFold.open;
   });
 
   const applySamplesSnapshot = (res?: {
@@ -377,55 +329,6 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     ctx.onDataChange?.();
   };
 
-  root.querySelector('#btn-grid-samples')?.addEventListener('click', async () => {
-    const input = root.querySelector('#input-grid-step') as HTMLInputElement | null;
-    const raw = input ? Number(input.value) : NaN;
-    if (!Number.isFinite(raw) || raw <= 0) {
-      notifyError(t('step7.gridInvalid'));
-      return;
-    }
-    if (!ctx.rpcClient) return;
-    const replacing = (cachedSamplesData?.samples ?? []).length;
-    if (replacing > 0) {
-      const ok = await showConfirmDialog(
-        t('step7.gridConfirmTitle'),
-        t('step7.gridConfirmBody', { count: replacing }),
-        { destructive: true, confirmText: t('step7.gridConfirmOk') },
-      );
-      if (!ok) return;
-    }
-    try {
-      const before = (await ctx.rpcClient.call('samples.list', {})) as {
-        samples?: SampleRowSnapshot[];
-      };
-      const prevSamples = (before?.samples || []).map((s) => ({ ...s }));
-      const res = (await ctx.rpcClient.call('samples.fromDepthGrid', { step: raw })) as {
-        count?: number;
-        row_step_px?: number;
-        samples?: DiagramData['samples'];
-        samples_epoch?: number;
-      };
-      const nextSamples = (res?.samples || []) as SampleRowSnapshot[];
-      syncSamplesToApp(nextSamples, res?.samples_epoch);
-      pushSamplesUndo(
-        `按等距网格生成层位（步长 ${raw}）`,
-        prevSamples,
-        nextSamples,
-        ctx.rpcClient,
-        syncSamplesToApp
-      );
-      notify(
-        t('step7.gridDone', {
-          count: String(res?.count ?? '?'),
-          px: String(res?.row_step_px ?? '?'),
-        }),
-        'info',
-      );
-    } catch (err) {
-      notifyError(err instanceof Error ? err.message : String(err));
-    }
-  });
-
   const syncSamplesFromBackend = async (): Promise<void> => {
     if (!ctx.rpcClient) return;
     const latest = (await ctx.rpcClient.call('samples.list', {})) as {
@@ -435,10 +338,60 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     applySamplesSnapshot(latest);
   };
 
+  // 样本编号 OCR：在主图上框选编号列，按共识层位行号识别并写入 raw_id
+  root.querySelector('#btn-ocr-sample-ids')?.addEventListener('click', () => {
+    const samples = cachedSamplesData?.samples;
+    if (!samples || samples.length === 0) {
+      notifyError('请先提取或导入共识层位，再识别样本编号。');
+      return;
+    }
+    if (!ctx.onStartSampleIdOcr || !ctx.rpcClient) return;
+    notify('请在主图上拖拽框选样本编号所在列区域。', 'info', 4000);
+    ctx.onStartSampleIdOcr(async (bbox) => {
+      if (!ctx.rpcClient) return;
+      try {
+        if (cachedSamplesEpoch === null) {
+          await syncSamplesFromBackend();
+        }
+        const prevSamples = (cachedSamplesData?.samples || []).map((s) => ({ ...s })) as SampleRowSnapshot[];
+        const res = (await ctx.rpcClient.call('ocr.recognizeSampleIds', { bbox })) as {
+          matched_count?: number;
+          samples?: SampleRowSnapshot[];
+          samples_epoch?: number;
+        };
+        const nextSamples = (res?.samples || []).map((s) => ({ ...s }));
+        syncSamplesToApp(nextSamples, res?.samples_epoch);
+        pushSamplesUndo(
+          `OCR 识别样本编号（匹配 ${res?.matched_count ?? 0} 条）`,
+          prevSamples,
+          nextSamples,
+          ctx.rpcClient,
+          syncSamplesToApp
+        );
+        notify(`已完成样本编号 OCR：匹配 ${res?.matched_count ?? 0}/${nextSamples.length} 个层位。`, 'success');
+        openSampleRawIdModal(ctx, syncSamplesFromBackend, syncSamplesToApp);
+      } catch (err) {
+        notifyError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  });
+
+  root.querySelector('#btn-edit-sample-ids')?.addEventListener('click', () => {
+    openSampleRawIdModal(ctx, syncSamplesFromBackend, syncSamplesToApp);
+  });
+
+  root.querySelectorAll('.sample-raw-id-tag').forEach((tagEl) => {
+    tagEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = parseInt(tagEl.getAttribute('data-sample-idx') || '-1', 10);
+      openSampleRawIdModal(ctx, syncSamplesFromBackend, syncSamplesToApp, idx >= 0 ? idx : undefined);
+    });
+  });
+
   // 点击层位列表行：在画布上以鲜红实线突出显示并垂直居中
   root.querySelectorAll('.sample-horizon-row').forEach((rowEl) => {
     rowEl.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement)?.closest('button')) return;
+      if ((e.target as HTMLElement)?.closest('button, input, .sample-raw-id-tag')) return;
       const rowPx = Number(rowEl.getAttribute('data-row-px'));
       if (!Number.isFinite(rowPx)) return;
       root.querySelectorAll('.sample-horizon-row').forEach((el) => {
@@ -696,6 +649,131 @@ function openPasteDepthsModal(ctx: StepContext): void {
       fb.textContent = message;
       notifyError(message);
       confirmBtn.disabled = false;
+    }
+  });
+}
+
+function openSampleRawIdModal(
+  ctx: StepContext,
+  syncSamplesFromBackend: () => Promise<void>,
+  syncSamplesToApp: (samples?: SampleRowSnapshot[], epoch?: number) => void,
+  focusIdx?: number
+): void {
+  if (document.querySelector('#modal-sample-raw-ids')) return;
+  const samples = cachedSamplesData?.samples || [];
+  if (samples.length === 0) {
+    notifyError('当前没有采样层位可核对编号。');
+    return;
+  }
+  const cal = cachedSamplesData?.calibration;
+  const axisLabel = resolveYAxisDisplayName(cal);
+  const unitLabel = cal?.primaryAxis === 'code' ? '号' : calUnitLabel(cal);
+
+  const escHtml = (val: string) =>
+    val.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const rowsHtml = samples
+    .map((s, idx) => {
+      const hid = s.horizon_id || `H${String(idx + 1).padStart(4, '0')}`;
+      const axisVal = s.depth !== null ? `${s.depth} ${unitLabel}` : `Y=${s.row_px}`;
+      const rawVal = escHtml(s.raw_id ?? '');
+      return `
+        <tr>
+          <td style="padding: 4px 8px; font-family: var(--font-mono); font-weight: 700; color: var(--accent-blue);">${hid}</td>
+          <td style="padding: 4px 8px; font-family: var(--font-mono); color: var(--text-muted);">${axisVal}</td>
+          <td style="padding: 3px 8px;">
+            <input type="text" class="modal-raw-id-inp" data-sample-idx="${idx}" value="${rawVal}" placeholder="可选原始编号" style="width: 100%; padding: 3px 6px; font-size: 11px; font-family: var(--font-mono); border: 1px solid var(--border-color); border-radius: 3px; background: var(--bg-tertiary); color: var(--text-primary);" />
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const modal = document.createElement('div');
+  modal.id = 'modal-sample-raw-ids';
+  modal.className = 'modal-backdrop';
+  modal.innerHTML = `
+    <div class="modal-dialog" style="--modal-width: 520px;">
+      <div class="ui-modal__header">
+        <h3 class="ui-modal__title">样本原始编号 (raw_id) 核对 (${samples.length} 行)</h3>
+        <button class="ui-icon-btn" id="modal-close-raw-ids" aria-label="关闭">&times;</button>
+      </div>
+      <div class="ui-modal__body" style="padding: 12px;">
+        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">
+          <code>raw_id</code> 仅用于记录图谱中标注的原始样本号，随导出表输出，不影响系统 <code>horizon_id</code> 与 ${axisLabel} 数值。
+        </div>
+        <div style="max-height: 360px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 4px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+            <thead style="position: sticky; top: 0; background: var(--bg-tertiary); border-bottom: 1px solid var(--border-color);">
+              <tr>
+                <th style="padding: 5px 8px; text-align: left; width: 84px;">层位 ID</th>
+                <th style="padding: 5px 8px; text-align: left; width: 130px;">${axisLabel}</th>
+                <th style="padding: 5px 8px; text-align: left;">原始样本编号 (raw_id)</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
+          <button type="button" id="btn-clear-all-raw-ids" class="ui-btn ui-btn--quiet ui-btn--sm" style="color: var(--accent-red);">清空全部编号</button>
+          <div style="margin-left: auto; display: flex; gap: 8px;">
+            <button type="button" id="btn-cancel-raw-ids" class="ui-btn ui-btn--quiet ui-btn--sm">取消</button>
+            <button type="button" id="btn-save-raw-ids" class="ui-btn ui-btn--primary ui-btn--sm">保存编号</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const closeModal = () => modal.remove();
+  modal.querySelector('#modal-close-raw-ids')?.addEventListener('click', closeModal);
+  modal.querySelector('#btn-cancel-raw-ids')?.addEventListener('click', closeModal);
+
+  if (focusIdx !== undefined) {
+    const inp = modal.querySelector(`.modal-raw-id-inp[data-sample-idx="${focusIdx}"]`) as HTMLInputElement | null;
+    inp?.focus();
+    inp?.scrollIntoView({ block: 'center' });
+  }
+
+  modal.querySelector('#btn-clear-all-raw-ids')?.addEventListener('click', () => {
+    modal.querySelectorAll<HTMLInputElement>('.modal-raw-id-inp').forEach((el) => {
+      el.value = '';
+    });
+  });
+
+  modal.querySelector('#btn-save-raw-ids')?.addEventListener('click', async () => {
+    if (!ctx.rpcClient) return;
+    try {
+      if (cachedSamplesEpoch === null) {
+        await syncSamplesFromBackend();
+      }
+      const curSamples = cachedSamplesData?.samples;
+      if (!curSamples?.length) return;
+      const prevSamples = curSamples.map((s) => ({ ...s })) as SampleRowSnapshot[];
+      const valByIdx = new Map<number, string>();
+      modal.querySelectorAll<HTMLInputElement>('.modal-raw-id-inp').forEach((el) => {
+        const idx = parseInt(el.getAttribute('data-sample-idx') || '-1', 10);
+        if (idx >= 0) valByIdx.set(idx, el.value.trim());
+      });
+      const nextSamples = curSamples.map((s, i) => {
+        const copy = { ...s };
+        const val = valByIdx.get(i) ?? '';
+        if (val) copy.raw_id = val;
+        else delete copy.raw_id;
+        return copy;
+      }) as SampleRowSnapshot[];
+      const res = (await ctx.rpcClient.call('samples.set', {
+        samples: nextSamples,
+        expected_epoch: cachedSamplesEpoch ?? undefined,
+      })) as { samples?: SampleRowSnapshot[]; samples_epoch?: number };
+      const saved = (res?.samples || nextSamples).map((s) => ({ ...s }));
+      syncSamplesToApp(saved, res?.samples_epoch);
+      pushSamplesUndo('核对修改样本编号 (raw_id)', prevSamples, saved, ctx.rpcClient, syncSamplesToApp);
+      closeModal();
+      notify('已保存样本编号 (raw_id)。', 'success');
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : String(err));
     }
   });
 }

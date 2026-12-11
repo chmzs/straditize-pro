@@ -219,6 +219,7 @@ ALL_RPC_METHODS: tuple[str, ...] = (
     "ocr.getTaxaDict",
     "ocr.parseTaxaText",
     "ocr.recognizeLabels",
+    "ocr.recognizeSampleIds",
     "ocr.rescanColumn",
     "ocr.saveCustomTaxa",
     "ping",

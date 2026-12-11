@@ -342,7 +342,7 @@ txt <- function(key, default) {
 }
 
 raw <- utils::read.csv(csv_path, check.names = FALSE, na.strings = c("NA", "", "NaN"))
-if (identical(names(raw)[[1]], "horizon_id")) raw <- raw[, -1, drop = FALSE]
+raw <- raw[, setdiff(names(raw), c("horizon_id", "raw_id")), drop = FALSE]
 if (ncol(raw) < 2) stop("STRADITIZE_ERROR: 导出的表只有 Y 轴列，没有可画的属种列。")
 depth <- suppressWarnings(as.numeric(raw[[1]]))
 # Y 轴标题的**兜底值**就是首列的列名。首列名由 Python 侧的 `_y_column_label` 按
@@ -350,7 +350,7 @@ depth <- suppressWarnings(as.numeric(raw[[1]]))
 # `tests/unit/test_y_axis_column_label.py` 断言本脚本里不出现轴名字面量。
 y_var_name <- names(raw)[[1]]
 # 排除非属种的坐标/元数据列，防止将年代或样本编号作为属种绘制
-non_taxa <- tolower(names(raw)) %in% c("age", "age_min", "age_max", "sample_code", "sample_id", "row_px")
+non_taxa <- tolower(names(raw)) %in% c("age", "age_min", "age_max", "sample_code", "sample_id", "raw_id", "row_px")
 taxa_cols <- setdiff(names(raw)[-1], names(raw)[non_taxa])
 if (length(taxa_cols) == 0) {
   taxa_cols <- names(raw)[-1]

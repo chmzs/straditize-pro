@@ -19,6 +19,8 @@ export interface InspectorCallbacks {
   onOpenDataViewer?: () => void;
   /** 打开 OCR 复核模态；由步骤 5 面板的【自动识别属种名】按钮调用。 */
   onOpenOcrReviewModal?: () => void;
+  /** 步骤 7：进入画布框选模式，按共识层位行号 OCR 识别样本编号 (raw_id)。 */
+  onStartSampleIdOcr?: (onPicked: (bbox: [number, number, number, number]) => void) => void;
   /** 步骤 6：两点式 X 轴（列标度）标定；像素取自列几何，用户只填两个读数（原始字符串）。 */
   onCalibrateXTicks?: (
     colIndex: number,

@@ -162,6 +162,7 @@ class AgeDepthModel:
         analysis_age_min: np.ndarray | None = None,
         analysis_age_max: np.ndarray | None = None,
         axis_orientation: str = "x_age_y_depth",
+        control_points: list[dict[str, Any]] | None = None,
         **kwargs: Any,
     ):
         """Builds a model over ``depths``/``ages``, with 95% confidence bounds ``age_lower``/``age_upper``.
@@ -213,6 +214,9 @@ class AgeDepthModel:
                 f"axis_orientation must be 'x_age_y_depth' or 'x_depth_y_age', got {axis_orientation!r}."
             )
         self.axis_orientation = axis_orientation
+        self.control_points: list[dict[str, Any]] | None = (
+            [dict(p) for p in control_points] if control_points is not None else None
+        )
         self.px_y: np.ndarray | None = None
         self.px_x_curve: np.ndarray | None = None
         self._px_x_lower: np.ndarray | None = None
@@ -389,7 +393,7 @@ class AgeDepthModel:
             # placeholder numbers; the frontend renders the columns as "—".
             sed_rate, sed_rate_se = [], []
 
-        return {
+        payload = {
             "depths": _report_list(self.depths[::step]),
             "ages": _report_list(self.ages[::step]),
             "age_lower": _report_list(self.age_lower[::step]),
@@ -417,6 +421,9 @@ class AgeDepthModel:
                 "axis_orientation": self.axis_orientation,
             },
         }
+        if self.control_points is not None:
+            payload["control_points"] = self.control_points
+        return payload
 
     def estimate_sedimentation_rate(
         self,
@@ -1582,8 +1589,10 @@ class AgeDepthModel:
         extrapolated = (d_arr < observed_lo) | (d_arr > observed_hi)
 
         # Finite difference derivative for piecewise linear interpolation
-        if d_arr.size >= 2:
-            slope = np.abs(np.gradient(age_est, d_arr))
+        u_d, u_idx, inv = np.unique(d_arr, return_index=True, return_inverse=True)
+        if u_d.size >= 2:
+            u_slope = np.abs(np.gradient(age_est[u_idx], u_d))
+            slope = u_slope[inv]
         elif len(self.analysis_depths) >= 2:
             idx = np.searchsorted(self.analysis_depths, d_arr[0])
             i0 = max(0, min(idx - 1, len(self.analysis_depths) - 2))

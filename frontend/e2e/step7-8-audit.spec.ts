@@ -57,8 +57,9 @@ test.describe('步骤 7 & 8 逐动作可用性排查', () => {
       })
       .toBe(initialDomCount - 1);
 
-    // 3. 点击【清空层位】
-    await page.locator('#btn-clear-horizons').click();
+    // 3. 点击【重设采样层位】并确认清空
+    await page.locator('#btn-reset-step7-samples').click();
+    await page.locator('.ui-modal__footer .ui-btn--danger').click();
     await expect
       .poll(async () => (await rpc<{ count: number }>(page, 'samples.list')).count, {
         timeout: 5000,

@@ -428,6 +428,9 @@ export class AgeDepthController {
         age_max: inspectionData.age_max ?? inspectionData.age_upper,
         metadata: inspectionData.metadata,
       };
+      if (Array.isArray(inspectionData.control_points) && inspectionData.control_points.length >= 2) {
+        payload.control_points = inspectionData.control_points;
+      }
       if (calibState) {
         payload.calib_state = calibState;
       }

@@ -810,17 +810,21 @@ export const ACTIONS = {
   },
 
   async clear_horizons(ctx) {
-    await (await must(ctx.page, '#btn-clear-horizons', { label: '「清空」层位按钮' })).click();
+    await (await must(ctx.page, '#btn-reset-step7-samples', { label: '「重设采样层位」按钮' })).click();
+    const confirmBtn = ctx.page.locator('.ui-modal__footer .ui-btn--danger');
+    if ((await confirmBtn.count()) > 0 && (await confirmBtn.first().isVisible())) {
+      await confirmBtn.first().click();
+    }
     await waitFor(
       async () => Number((await ctx.readSamples()).count ?? 0) === 0,
-      { timeout: 25_000, message: '点「清空」后后端层位数必须归零' }
+      { timeout: 25_000, message: '点「重设采样层位」后后端层位数必须归零' }
     );
     return { detail: { count: 0 } };
   },
 
   async ready_clear_horizons(ctx) {
     if (Number((await ctx.readSamples()).count ?? 0) === 0) return false;
-    return (await ctx.page.locator('#btn-clear-horizons').count()) > 0;
+    return (await ctx.page.locator('#btn-reset-step7-samples').count()) > 0;
   },
 
   async apply_samples_next(ctx) {

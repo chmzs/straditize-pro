@@ -235,15 +235,25 @@ class AgeDepthSessionMixin:
                             "is loaded to invert, so sample depths cannot be recovered.",
                         )
                     inverse = model.predict_depth(readings)
-                    return [round(float(d), 2) for d in inverse["depth_est"]], {
+                    raw_depths = [round(float(d), 2) for d in inverse["depth_est"]]
+                    clamped_depths = [max(0.0, d) for d in raw_depths]
+                    known_ages = [round(float(v), 4) for v in readings]
+                    if any(d < 0.0 for d in raw_depths):
+                        zero_age = model.predict_age([0.0]).get("age_est", [None])[0]
+                        if zero_age is not None:
+                            known_ages = [
+                                round(float(zero_age), 4) if raw_depths[i] < 0.0 else known_ages[i]
+                                for i in range(len(raw_depths))
+                            ]
+                    return clamped_depths, {
                         "primary_axis": "age",
                         "depth_source": "sample horizons read as age; depths inverted from the model",
                         "inverse_extrapolated_count": int(sum(inverse["extrapolated"])),
                         "observed_age_range": inverse["observed_age_range"],
-                        "known_ages": [round(float(v), 4) for v in readings],
+                        "known_ages": known_ages,
                     }
                 elif axis == "depth":
-                    return [round(float(v), 2) for v in readings], {
+                    return [max(0.0, round(float(v), 2)) for v in readings], {
                         "primary_axis": "depth",
                         "depth_source": "sample horizons read as depth",
                     }
@@ -274,14 +284,14 @@ class AgeDepthSessionMixin:
                         "is loaded to invert, so sample depths cannot be recovered.",
                     )
                 inverse = model.predict_depth(readings)
-                return [round(float(d), 2) for d in inverse["depth_est"]], {
+                return [max(0.0, round(float(d), 2)) for d in inverse["depth_est"]], {
                     "primary_axis": "age",
                     "depth_source": "Y axis read as age; depths inverted from the model",
                     "inverse_extrapolated_count": int(sum(inverse["extrapolated"])),
                     "observed_age_range": inverse["observed_age_range"],
                 }
             elif axis == "depth":
-                return [round(float(v), 2) for v in readings], {
+                return [max(0.0, round(float(v), 2)) for v in readings], {
                     "primary_axis": "depth",
                     "depth_source": "Y axis read as depth",
                 }
@@ -626,6 +636,7 @@ class AgeDepthSessionMixin:
         age_max: list[float] | None = None,
         metadata: dict[str, Any] | None = None,
         calib_state: dict[str, Any] | None = None,
+        control_points: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Updates the session age-depth model from user-edited tabular or manual data."""
         if len(depths) < 2 or len(ages) < 2:
@@ -707,6 +718,11 @@ class AgeDepthSessionMixin:
             cal_curve=cal_curve,
             notes=notes,
             axis_orientation=axis_orientation,
+            control_points=(
+                control_points
+                if control_points is not None
+                else prev_insp.get("control_points")
+            ),
         )
 
         if (

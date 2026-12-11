@@ -181,6 +181,7 @@ export interface SampleRowSnapshot {
   age_lower?: number | null;
   age_upper?: number | null;
   horizon_id?: string;
+  raw_id?: string;
   [k: string]: unknown;
 }
 
@@ -197,7 +198,8 @@ function sameSamples(a: readonly SampleRowSnapshot[], b: readonly SampleRowSnaps
       (item.age_est ?? null) === (other.age_est ?? null) &&
       (item.age_lower ?? null) === (other.age_lower ?? null) &&
       (item.age_upper ?? null) === (other.age_upper ?? null) &&
-      (item.horizon_id ?? '') === (other.horizon_id ?? '')
+      (item.horizon_id ?? '') === (other.horizon_id ?? '') &&
+      (item.raw_id ?? '') === (other.raw_id ?? '')
     );
   });
 }

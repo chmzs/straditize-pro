@@ -25,6 +25,7 @@ export interface AgeDepthCanvasCallbacks {
   onDatingPointPicked?: (point: DatingPoint) => void;
   onExcludeBoxesChanged?: () => void;
   onControlPointsChanged?: (points: ControlPoint[]) => void;
+  onSelectedControlPointChanged?: (idx: number | null, cp: ControlPoint | null) => void;
 }
 
 export class AgeDepthCanvas {
@@ -221,13 +222,32 @@ export class AgeDepthCanvas {
     const isNewModel = data !== this.inspectionData;
     this.inspectionData = data;
     if (isNewModel) {
-      if (data?.px_points && (data.px_points.x_curve || data.px_points.y_curve)) {
+      if (Array.isArray(data?.control_points) && data.control_points.length >= 2) {
+        this.controlPoints = data.control_points.map((cp, idx) => ({
+          id: cp.id || `cp_${idx}`,
+          x: Number(cp.x),
+          y: Number(cp.y),
+          kind: cp.kind,
+        }));
+      } else if (data?.px_points && (data.px_points.x_curve || data.px_points.y_curve)) {
         this.initControlPointsFromPx(data.px_points);
       } else {
         this.controlPoints = [];
       }
+      this.selectedControlPointIndex = null;
       this.history.clear();
+      this.notifySelectedControlPoint();
     }
+  }
+
+  private notifySelectedControlPoint(): void {
+    const idx = this.selectedControlPointIndex;
+    const cp = idx !== null && this.controlPoints[idx] ? this.controlPoints[idx] : null;
+    this.callbacks.onSelectedControlPointChanged?.(cp ? idx : null, cp);
+  }
+
+  public getSelectedControlPointIndex(): number | null {
+    return this.selectedControlPointIndex;
   }
 
   public getMappedSamples(): MappedSamplesData | null {
@@ -333,6 +353,31 @@ export class AgeDepthCanvas {
     this.refitCurveFromControlPoints(true);
     this.renderCanvas();
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
+    this.notifySelectedControlPoint();
+  }
+
+  public updateControlPointsBatch(
+    updates: Array<{ idx: number; age: number; depth: number }>
+  ): boolean {
+    if (!updates.length) return false;
+    const mapped: Array<{ idx: number; x: number; y: number }> = [];
+    for (const u of updates) {
+      if (!this.controlPoints[u.idx]) continue;
+      const pt = this.ageDepthToPx(u.age, u.depth);
+      if (!pt) continue;
+      mapped.push({ idx: u.idx, x: pt.x, y: pt.y });
+    }
+    if (!mapped.length) return false;
+    this.history.push('批量应用表格拐点修改', this.captureState());
+    for (const m of mapped) {
+      this.controlPoints[m.idx].x = m.x;
+      this.controlPoints[m.idx].y = m.y;
+    }
+    this.refitCurveFromControlPoints(true);
+    this.renderCanvas();
+    this.callbacks.onControlPointsChanged?.(this.controlPoints);
+    this.notifySelectedControlPoint();
+    return true;
   }
 
   public deleteControlPointByIndex(idx: number): void {
@@ -343,6 +388,7 @@ export class AgeDepthCanvas {
     this.refitCurveFromControlPoints(true);
     this.renderCanvas();
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
+    this.notifySelectedControlPoint();
   }
 
   public addControlPointAgeDepth(age: number, depth: number, kind: 'curve' | 'lower' | 'upper' = 'curve'): void {
@@ -357,6 +403,21 @@ export class AgeDepthCanvas {
     };
     this.controlPoints.push(newCp);
     this.controlPoints.sort((a, b) => a.y - b.y);
+    this.refitCurveFromControlPoints(true);
+    this.renderCanvas();
+    this.callbacks.onControlPointsChanged?.(this.controlPoints);
+  }
+
+  public sortControlPointsByDepth(): void {
+    if (this.controlPoints.length < 2) return;
+    this.history.push('按深度排序控制点', this.captureState());
+    this.controlPoints.sort((a, b) => {
+      const adA = this.pxToAgeDepth(a.x, a.y);
+      const adB = this.pxToAgeDepth(b.x, b.y);
+      const da = adA ? adA.depth : a.y;
+      const db = adB ? adB.depth : b.y;
+      return da - db;
+    });
     this.refitCurveFromControlPoints(true);
     this.renderCanvas();
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
@@ -436,6 +497,7 @@ export class AgeDepthCanvas {
     this.refitCurveFromControlPoints(true);
     this.renderCanvas();
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
+    this.notifySelectedControlPoint();
   }
 
   public undo(): boolean {
@@ -746,13 +808,14 @@ export class AgeDepthCanvas {
       }
     };
 
-    // 1. 均值代表线控制点 (kind: 'curve')：按 RDP 几何拐点采样（直段均匀稀疏、真拐角保留）
-    const curveMaxSpan = Math.max(55, Math.floor(depArr.length / 8));
+    // 1. 均值代表线控制点 (kind: 'curve')：按像素跨度做 RDP 几何拐点采样（直段不再按数组下标乱切）
+    const pxSpan = depArr.length >= 2 ? Math.abs(depArr[depArr.length - 1] - depArr[0]) : 0;
+    const curveMaxSpan = Math.max(80, pxSpan / 6);
     const curveIndices = this.rdpVerticalIndices(depArr, curveArr, 2.5, curveMaxSpan);
     pushPts(curveIndices, curveArr, 'curve', 'cp_curve');
 
     // 2. 置信区间下界 (kind: 'lower')：按 RDP 几何拐点采样
-    const envMaxSpan = Math.max(70, Math.floor(depArr.length / 6));
+    const envMaxSpan = Math.max(100, pxSpan / 5);
     if (lowerArr && lowerArr.length === depArr.length) {
       pushPts(this.rdpVerticalIndices(depArr, lowerArr, 3.0, envMaxSpan), lowerArr, 'lower', 'cp_lower');
     }
@@ -762,6 +825,53 @@ export class AgeDepthCanvas {
       pushPts(this.rdpVerticalIndices(depArr, upperArr, 3.0, envMaxSpan), upperArr, 'upper', 'cp_upper');
     }
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
+  }
+
+  public simplifyControlPoints(epsilonPx: number = 4.0): { before: number; after: number } {
+    const before = this.controlPoints.length;
+    if (before < 3) {
+      return { before, after: before };
+    }
+    const px = this.inspectionData?.px_points;
+    const isHorizDepth = Boolean(
+      px?.x !== undefined ||
+        this.inspectionData?.metadata?.axis_orientation === 'x_depth_y_age' ||
+        !this.isUiStdOrientation()
+    );
+    const getDep = (p: ControlPoint) => (isHorizDepth ? p.x : p.y);
+    const getVal = (p: ControlPoint) => (isHorizDepth ? p.y : p.x);
+
+    const curvePts = this.controlPoints.filter((p) => p.kind === 'curve');
+    const lowerPts = this.controlPoints.filter((p) => p.kind === 'lower' || p.kind === 'min');
+    const upperPts = this.controlPoints.filter((p) => p.kind === 'upper' || p.kind === 'max');
+
+    const simplifyGroup = (pts: ControlPoint[]): ControlPoint[] => {
+      if (pts.length <= 2) return pts.map((p) => ({ ...p }));
+      const sorted = [...pts].sort((a, b) => getDep(a) - getDep(b));
+      const deps = sorted.map(getDep);
+      const vals = sorted.map(getVal);
+      const keepIdx = this.rdpVerticalIndices(deps, vals, epsilonPx, Infinity);
+      return keepIdx.map((i) => ({ ...sorted[i] }));
+    };
+
+    const nextPoints = [
+      ...simplifyGroup(curvePts),
+      ...simplifyGroup(lowerPts),
+      ...simplifyGroup(upperPts),
+    ];
+    if (nextPoints.length >= before) {
+      return { before, after: before };
+    }
+
+    this.history.push('精简拐点', this.captureState());
+    this.controlPoints = nextPoints;
+    this.selectedControlPointIndex = null;
+    this.hoveredControlPointIndex = null;
+    this.refitCurveFromControlPoints(true);
+    this.renderCanvas();
+    this.callbacks.onControlPointsChanged?.(this.controlPoints);
+    this.notifySelectedControlPoint();
+    return { before, after: nextPoints.length };
   }
 
   public findControlPointAt(
@@ -881,12 +991,19 @@ export class AgeDepthCanvas {
     }
     if (!Number.isFinite(minDep) || !Number.isFinite(maxDep) || minDep >= maxDep) return;
 
-    const startDep = Math.round(minDep);
-    const endDep = Math.round(maxDep);
-    const newDeps: number[] = [];
-    for (let d = startDep; d <= endDep; d++) {
-      newDeps.push(d);
+    // 保留精确浮点端点 [minDep, ...整数像素..., maxDep]，避免 Math.floor/ceil 把 0 cm 截断成负像素偏移
+    const newDeps: number[] = [minDep];
+    const firstInt = Math.floor(minDep) + 1;
+    const lastInt = Math.ceil(maxDep) - 1;
+    for (let d = firstInt; d <= lastInt; d++) {
+      if (d > minDep + 1e-6 && d < maxDep - 1e-6) {
+        newDeps.push(d);
+      }
     }
+    if (maxDep > minDep + 1e-6) {
+      newDeps.push(maxDep);
+    }
+    this.inspectionData.control_points = this.controlPoints.map((cp) => ({ ...cp }));
 
     const valsCurve = new Array(newDeps.length).fill(0);
     const valsLower = lowerCps.length >= 2 ? new Array(newDeps.length).fill(0) : null;
@@ -1576,6 +1693,7 @@ export class AgeDepthCanvas {
         this.refitCurveFromControlPoints();
         this.renderCanvas();
         this.callbacks.onControlPointsChanged?.(this.controlPoints);
+        this.notifySelectedControlPoint();
         const targetName = this.editTarget === 'curve' ? '均值线' : this.editTarget === 'lower' ? '下界线' : '上界线';
         this.showHudNotice(`已在${targetName}添加控制点 (可按 Ctrl+Z 撤销)`);
         return;
@@ -1603,6 +1721,7 @@ export class AgeDepthCanvas {
           this.refitCurveFromControlPoints();
           this.renderCanvas();
           this.callbacks.onControlPointsChanged?.(this.controlPoints);
+          this.notifySelectedControlPoint();
           this.showHudNotice('已删除控制点 (可按 Ctrl+Z 撤销)');
           return;
         }
@@ -1625,10 +1744,12 @@ export class AgeDepthCanvas {
           this.dragStartSnapshot = this.captureState('移动控制点');
           e.preventDefault();
           this.renderCanvas();
+          this.notifySelectedControlPoint();
           return;
         } else {
           this.selectedControlPointIndex = null;
           this.renderCanvas();
+          this.notifySelectedControlPoint();
         }
       }
 
@@ -1719,6 +1840,7 @@ export class AgeDepthCanvas {
         this.dragStartSnapshot = null;
         this.callbacks.onModelRefitted?.();
         this.callbacks.onControlPointsChanged?.(this.controlPoints);
+        this.notifySelectedControlPoint();
         return;
       }
       if (this.panning) {
@@ -1936,6 +2058,7 @@ export class AgeDepthCanvas {
           this.selectedControlPointIndex = null;
           this.refitCurveFromControlPoints();
           this.renderCanvas();
+          this.notifySelectedControlPoint();
           this.showHudNotice('已删除控制点 (可按 Ctrl+Z 撤销)');
           e.preventDefault();
           return;
@@ -1981,6 +2104,7 @@ export class AgeDepthCanvas {
 
             this.refitCurveFromControlPoints(false);
             this.renderCanvas();
+            this.notifySelectedControlPoint();
             e.preventDefault();
             return;
           }

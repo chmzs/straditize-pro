@@ -75,6 +75,7 @@ export function createAgeDepthModalHtml(): string {
                 <div style="display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--border-color);">
                   <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-undo" title="撤销操作 (快捷键 Ctrl+Z)" disabled style="padding: 1px 6px; opacity: 0.45; cursor: not-allowed;">撤销 (Ctrl+Z)</button>
                   <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-redo" title="重做操作 (快捷键 Ctrl+Y / Ctrl+Shift+Z)" disabled style="padding: 1px 6px; opacity: 0.45; cursor: not-allowed;">重做 (Ctrl+Y)</button>
+                  <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-simplify-cps" title="合并近似直线上的冗余拐点，仅保留端点与转折点（支持 Ctrl+Z 撤销）" style="padding: 1px 6px;">精简拐点</button>
                 </div>
                 <div style="display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--border-color);">
                   <span style="font-size: 10px; color: var(--text-muted);">编辑目标:</span>
@@ -89,6 +90,16 @@ export function createAgeDepthModalHtml(): string {
                     <option value="upper">置信区间上界 (Upper)</option>
                   </select>
                 </div>
+              </div>
+              <div id="ad-selected-cp-bar" style="display: none; position: absolute; top: 44px; left: 8px; z-index: 16; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 5px; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 2px 8px rgba(0,0,0,0.18); font-size: 10.5px;">
+                <span id="ad-sel-cp-kind" style="font-weight: 700; color: var(--accent-blue); white-space: nowrap;">均值线</span>
+                <label style="color: var(--text-muted); display: inline-flex; align-items: center; gap: 3px;">深度
+                  <input type="number" step="any" id="ad-sel-cp-depth" style="width: 74px; padding: 1px 4px; font-size: 11px; font-family: var(--font-mono); border: 1px solid var(--border-color); border-radius: 3px; background: var(--bg-tertiary); color: var(--text-primary);" />
+                </label>
+                <label style="color: var(--text-muted); display: inline-flex; align-items: center; gap: 3px;">年代
+                  <input type="number" step="any" id="ad-sel-cp-age" style="width: 82px; padding: 1px 4px; font-size: 11px; font-family: var(--font-mono); border: 1px solid var(--border-color); border-radius: 3px; background: var(--bg-tertiary); color: var(--text-primary);" />
+                </label>
+                <button type="button" class="ui-btn ui-btn--primary ui-btn--xs" id="ad-sel-cp-apply" style="padding: 2px 8px; font-size: 10.5px;">更新点</button>
               </div>
               <canvas id="ad-inspection-canvas" style="position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; display: none;"></canvas>
               <div id="ad-loading-zone" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg-card); z-index: 12; padding: 24px; text-align: center;">
@@ -294,9 +305,9 @@ export function createAgeDepthModalHtml(): string {
             <!-- 年代-深度提取值表格呈现与层位预览 -->
             <div style="flex: 1; min-height: 140px; display: flex; flex-direction: column;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                <span style="font-size: 10.5px; font-weight: bold; color: var(--text-primary);">年代-深度提取值表:</span>
+                <span style="font-size: 10.5px; font-weight: bold; color: var(--text-primary);">提取结果预览:</span>
                 <div style="display: flex; gap: 4px; align-items: center;">
-                  <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-toggle-side-table" style="font-size: 9px; padding: 1px 6px;" title="在全量提取模型与花粉样品层位之间切换">全量模型</button>
+                  <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-toggle-side-table" style="font-size: 9px; padding: 1px 6px;" title="在年代深度关系表与共识层位对照表之间切换">年代深度关系表</button>
                   <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-btn-expand-full-table" style="font-size: 9px; padding: 1px 6px; color: var(--accent-blue);" title="展开为全屏大表格进行批量编辑与导入导出">⛶ 展开大表</button>
                 </div>
               </div>
@@ -340,9 +351,9 @@ export function createAgeDepthModalHtml(): string {
           <!-- 表格顶部工具栏 -->
           <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-tertiary); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-color); flex-wrap: wrap; gap: 8px;">
             <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-              <span style="font-size: 11px; font-weight: 700; color: var(--accent-blue); margin-right: 4px;">数据视图:</span>
-              <button class="ui-btn ui-btn--quiet ui-btn--xs ad-table-view-btn active" id="ad-tbl-view-points" style="font-size: 10.5px; padding: 3px 8px;">① 年代深度图数值化点表 (三线控制点)</button>
-              <button class="ui-btn ui-btn--quiet ui-btn--xs ad-table-view-btn" id="ad-tbl-view-samples" style="font-size: 10.5px; padding: 3px 8px;">② 花粉样品层位表 (共识层位)</button>
+              <span style="font-size: 11px; font-weight: 700; color: var(--accent-blue); margin-right: 4px;">视图:</span>
+              <button class="ui-btn ui-btn--quiet ui-btn--xs ad-table-view-btn active" id="ad-tbl-view-points" style="font-size: 10.5px; padding: 3px 8px;" title="画布采集的均值线与 95% 置信界拐点（与画布双向联动）">年代深度关系表</button>
+              <button class="ui-btn ui-btn--quiet ui-btn--xs ad-table-view-btn" id="ad-tbl-view-samples" style="font-size: 10.5px; padding: 3px 8px;" title="由年代深度关系表换算的共识层位对照表（只读）">共识层位对照表</button>
               <span style="border-left: 1px solid var(--border-color); height: 16px; margin: 0 4px;"></span>
               <select id="ad-tbl-points-filter" class="sample-select" style="font-size: 10.5px; padding: 2px 4px;">
                 <option value="all" selected>全部线轨 (三条线)</option>
@@ -350,11 +361,12 @@ export function createAgeDepthModalHtml(): string {
                 <option value="lower">95% 下界 (Lower)</option>
                 <option value="upper">95% 上界 (Upper)</option>
               </select>
-              <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-tbl-btn-add-point" style="font-size: 10.5px; padding: 3px 8px; color: var(--accent-blue);">＋ 添加控制点</button>
-              <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-tbl-btn-add" style="font-size: 10.5px; padding: 3px 8px; color: var(--status-success); display: none;">添加层位</button>
+              <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-tbl-btn-add-point" style="font-size: 10.5px; padding: 3px 8px; color: var(--accent-blue);">＋ 添加拐点</button>
+              <button class="ui-btn ui-btn--secondary ui-btn--xs" id="ad-tbl-btn-refresh-samples" style="font-size: 10.5px; padding: 3px 8px; display: none;" title="根据当前年代深度关系表重新换算共识层位的深度或年代（边界钳位，不外推）">↻ 刷新对照表</button>
               <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-tbl-btn-sort" style="font-size: 10.5px; padding: 3px 8px;">按深度升序排序</button>
               <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-tbl-btn-copy" style="font-size: 10.5px; padding: 3px 8px;">复制全部 (TSV)</button>
               <button class="ui-btn ui-btn--quiet ui-btn--xs" id="ad-tbl-btn-paste" style="font-size: 10.5px; padding: 3px 8px;">粘贴导入 (Excel/TSV)</button>
+              <button class="ui-btn ui-btn--primary ui-btn--xs" id="ad-tbl-btn-apply-points" style="font-size: 10.5px; padding: 3px 10px;" title="将表格中修改的拐点坐标应用到画布曲线，并同步更新共识层位对照表">✓ 应用表修改</button>
               <label style="display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-muted);"
                      title="只影响表格显示位数；数据本身、同步与导出仍是全精度原始值。悬停单元格可看原值。">
                 浮点精度
@@ -369,8 +381,6 @@ export function createAgeDepthModalHtml(): string {
                   <option value="8">8 位小数</option>
                 </select>
               </label>
-              <button class="ui-btn ui-btn--primary" id="ad-tbl-btn-sync" style="font-size: 10.5px; padding: 3px 12px;">保存同步至模型</button>
-              <button class="ui-btn ui-btn--secondary" id="btn-ad-writeback-samples" style="font-size: 10.5px; padding: 3px 10px; color: var(--status-success); border-color: rgba(16,185,129,0.3);" title="将当前估算年代与 95% 置信区间直接回写至 Step 7 的花粉采样层位">回写至采样层位 (Step 7)</button>
             </div>
             <div id="ad-table-summary-badge" style="font-size: 10.5px; font-family: var(--font-mono); color: var(--text-secondary);">
               共 0 个层位
@@ -424,7 +434,7 @@ export function createAgeDepthModalHtml(): string {
           </div>
 
           <div style="display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: var(--text-muted);">
-            <span>提示：所有数值支持就地直接点击修改；修改年代将实时联动更新左侧图谱画布与 95% 置信带。深层比浅层年龄小处会自动标红提示倒置。</span>
+            <span id="ad-table-footer-hint">提示：年代深度关系表与画布双向联动；全部确认后点击右下角「应用年代模型」保存并生效。</span>
             <span id="ad-table-sync-status" style="color: var(--status-success); font-weight: 600;"></span>
           </div>
         </div>

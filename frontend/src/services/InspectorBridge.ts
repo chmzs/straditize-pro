@@ -133,6 +133,9 @@ export function createInspectorCallbacks(
     onFocusSampleRow: (rowPx: number) => {
       canvasComponent.scrollToSampleRow(rowPx);
     },
+    onStartSampleIdOcr: (onPicked: (bbox: [number, number, number, number]) => void) => {
+      canvasComponent.startSampleIdOcrPick(onPicked);
+    },
     onFitToScreen: () => {
       canvasComponent.fitToScreen();
     },

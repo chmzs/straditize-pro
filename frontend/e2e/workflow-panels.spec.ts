@@ -273,7 +273,7 @@ test.describe('步骤面板与阶段工具门禁', () => {
   test('步骤 7 采样：提取 → 清空的往返都能在后端看到', async ({ page }) => {
     await gotoStage(page, 7);
     await expect(page.locator('.step-panel[data-step="7"]')).toBeVisible();
-    for (const id of ['#btn-extract-consensus', '#btn-clear-horizons', '#btn-apply-samples-next']) {
+    for (const id of ['#btn-extract-consensus', '#btn-reset-step7-samples', '#btn-apply-samples-next']) {
       await expect(page.locator(id), `${id} 应存在于步骤 7`).toBeVisible();
     }
 
@@ -289,7 +289,8 @@ test.describe('步骤面板与阶段工具门禁', () => {
       .toBeGreaterThan(0);
 
     // 真实按钮 → 后端真的被清空（单向断言看不出"清不掉"）
-    await page.click('#btn-clear-horizons');
+    await page.click('#btn-reset-step7-samples');
+    await page.locator('.ui-modal__footer .ui-btn--danger').click();
     await expect
       .poll(async () => (await rpc<SamplesList>(page, 'samples.list')).count, {
         message: '清空按钮应把后端层位清回 0',

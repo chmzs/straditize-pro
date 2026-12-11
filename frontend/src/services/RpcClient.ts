@@ -597,7 +597,10 @@ export class RpcClient {
       // ---- 5. 跨标签同步与标度变更广播 ----
       const resObj = rpcRes.result as { session_epoch?: unknown } | null | undefined;
       if (resObj && typeof resObj === 'object' && typeof resObj.session_epoch === 'number') {
-        this.knownSessionEpoch = resObj.session_epoch;
+        this.knownSessionEpoch =
+          isMutating || this.knownSessionEpoch === null
+            ? resObj.session_epoch
+            : Math.max(this.knownSessionEpoch, resObj.session_epoch);
       } else if (isMutating) {
         this.knownSessionEpoch = (this.knownSessionEpoch ?? 0) + 1;
       }

@@ -29,6 +29,7 @@ export interface AgeDepthModelInspectionData {
     y_min?: number[];
     y_max?: number[];
   };
+  control_points?: ControlPoint[] | null;
   metadata: {
     curve_type: string;
     envelope_type: string;

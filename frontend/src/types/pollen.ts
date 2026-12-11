@@ -382,6 +382,7 @@ export interface ExclusionRegion {
 
 export interface SampleHorizon {
   horizon_id?: string; // 规范化 4 位定长层位主键 (H0001, H0002, ...)
+  raw_id?: string; // 图谱上 OCR 识别或手工标注的原始样本编号
   row_px: number;
   depth: number | null; // 未标定必须是 null，不得填 0
   // `grid` = samples.fromDepthGrid 生成的等距网格层位（与拐点共识 / 粘贴 / 手工并列）。

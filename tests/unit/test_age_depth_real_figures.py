@@ -1194,7 +1194,9 @@ class TestMultiPanelAndAgeAxisRecovery(unittest.TestCase):
         )
         mapped = res["mapped_samples"]
         self.assertIsNotNone(mapped)
-        self.assertEqual(mapped["age_est"][0], -500.0)
+        # depth < 0 钳位至 0 cm，年代同步钳位至 0 cm 处的模型年代（不越过 0 cm 外推）
+        self.assertEqual(mapped["depths"][0], 0.0)
+        self.assertAlmostEqual(mapped["age_est"][0], res["inspection"]["ages"][0], places=2)
         self.assertIsNotNone(mapped["age_est"][1])
 
 

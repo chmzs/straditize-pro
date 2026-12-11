@@ -55,11 +55,12 @@ test.describe('顶栏与设置弹窗', () => {
     for (const id of [
       'btn-settings',
       'btn-export-csv',
-      'btn-ocr-review-modal',
       'btn-age-depth-modal',
     ]) {
       await expect(page.locator(`#${id}`), `${id} 必须常驻顶栏`).toBeVisible();
     }
+    // #btn-ocr-review-modal 仅在 step >= 5（完成分列）后显示并启用
+    await expect(page.locator('#btn-ocr-review-modal')).toBeHidden();
   });
 
   test('设置弹窗：切英文 + 暗色 + 开远程白名单，保存后浏览器与后端两侧都要生效', async ({

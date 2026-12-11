@@ -2,6 +2,7 @@ import { DiagramData } from '../types/pollen';
 import { RpcClient } from '../services/RpcClient';
 import {
   AgeDepthModelInspectionData,
+  ControlPoint,
   DatingPoint,
   CalibKind,
   CalibMarker,
@@ -12,6 +13,7 @@ import { AgeDepthDatingTable } from './agedepth/AgeDepthDatingTable';
 import { AgeDepthController } from './agedepth/AgeDepthController';
 import { createAgeDepthModalHtml } from './agedepth/AgeDepthTemplate';
 import { notifyError } from '../ui/feedback';
+import { showConfirmDialog } from '../ui/confirm';
 
 export type {
   AgeDepthModelInspectionData,
@@ -42,6 +44,8 @@ export class AgeDepthModal {
   private controller: AgeDepthController | null = null;
   private disposers: Array<() => void> = [];
   private rangeManualOverride: boolean = false;
+  private hasUnsavedModelChanges: boolean = false;
+  private suppressDirtyMark: boolean = false;
 
   constructor(
     container: HTMLElement,
@@ -62,6 +66,8 @@ export class AgeDepthModal {
       this.pollenData = latestData;
     }
     this.close();
+    this.hasUnsavedModelChanges = false;
+    this.suppressDirtyMark = false;
 
     const modal = document.createElement('div');
     modal.className = 'modal-backdrop';
@@ -76,7 +82,7 @@ export class AgeDepthModal {
       onModelRefitted: () => {
         const insp = this.canvasComp?.getInspectionData() || null;
         this.tableComp?.setInspectionData(insp);
-        void this.syncCurrentModel(insp);
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
       },
       onCalibMarkersChanged: () => {
         this.canvasComp?.updateCalibReadout();
@@ -92,6 +98,11 @@ export class AgeDepthModal {
       onControlPointsChanged: (points) => {
         this.tableComp?.setControlPoints(points);
         this.deriveAndSetMappedSamples();
+        this.canvasComp?.renderCanvas();
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
+      },
+      onSelectedControlPointChanged: (_idx, cp) => {
+        this.updateSelectedCpBar(cp);
       },
     });
 
@@ -100,8 +111,7 @@ export class AgeDepthModal {
         this.canvasComp?.syncPxPointsFromModel();
         this.canvasComp?.renderCanvas();
         this.deriveAndSetMappedSamples();
-        const insp = this.canvasComp?.getInspectionData();
-        void this.syncCurrentModel(insp);
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
       },
       onDatingPointsChanged: (points) => {
         this.canvasComp?.setDatingPoints(points);
@@ -110,21 +120,49 @@ export class AgeDepthModal {
       onControlPointModified: (idx, age, depth) => {
         this.canvasComp?.updateControlPointAgeDepth(idx, age, depth);
         this.deriveAndSetMappedSamples();
-        void this.syncCurrentModel(this.canvasComp?.getInspectionData());
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
+      },
+      onControlPointsBatchModified: (updates) => {
+        const ok = this.canvasComp?.updateControlPointsBatch(updates);
+        if (ok) {
+          this.deriveAndSetMappedSamples();
+          this.canvasComp?.renderCanvas();
+          if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
+        }
       },
       onControlPointDeleted: (idx) => {
         this.canvasComp?.deleteControlPointByIndex(idx);
         this.deriveAndSetMappedSamples();
-        void this.syncCurrentModel(this.canvasComp?.getInspectionData());
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
       },
       onControlPointAdded: (age, depth, kind) => {
         this.canvasComp?.addControlPointAgeDepth(age, depth, kind);
         this.deriveAndSetMappedSamples();
-        void this.syncCurrentModel(this.canvasComp?.getInspectionData());
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
       },
-      onRequestSyncModel: async () => {
-        const insp = this.tableComp?.getInspectionData() || this.canvasComp?.getInspectionData();
-        await this.syncCurrentModel(insp);
+      onControlPointsSorted: () => {
+        this.canvasComp?.sortControlPointsByDepth();
+        this.deriveAndSetMappedSamples();
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
+      },
+      onRefreshSamples: () => {
+        this.canvasComp?.refitCurveFromControlPoints(false);
+        const insp = this.canvasComp?.getInspectionData() || null;
+        if (insp && insp !== this.tableComp?.getInspectionData()) {
+          this.tableComp?.setInspectionData(insp);
+        }
+        if (!insp || !insp.depths || insp.depths.length < 2) {
+          this.tableComp?.setSyncStatus('请先采集至少 2 个拐点或运行识别提取，再刷新换算。', 3000);
+          return;
+        }
+        const ok = this.deriveAndSetMappedSamples();
+        this.canvasComp?.renderCanvas();
+        if (!ok) {
+          this.tableComp?.setSyncStatus('主图当前未检测到共识层位（Step 7），无法换算。', 3000);
+          return;
+        }
+        const count = this.tableComp?.getMappedSamples()?.depths?.length ?? 0;
+        this.tableComp?.setSyncStatus(`已根据当前年代深度关系刷新 ${count} 个共识层位的换算结果。`, 3000);
       },
       onSwitchTab: (tab) => this.switchTab(tab),
       onSamplesModified: async (mappedSamples) => {
@@ -340,49 +378,63 @@ export class AgeDepthModal {
         }
 
         if (payload.inspection) {
-          this.canvasComp.setInspectionData(payload.inspection);
-          this.tableComp.setInspectionData(payload.inspection);
-          this.tableComp.setControlPoints(this.canvasComp.getControlPoints());
-          if (payload.mapped_samples) {
-            this.canvasComp.setMappedSamples(payload.mapped_samples);
-            this.tableComp.setMappedSamples(payload.mapped_samples);
-          } else if (this.pollenData?.samples?.length) {
-            this.deriveAndSetMappedSamples();
+          this.suppressDirtyMark = true;
+          try {
+            this.canvasComp.setInspectionData(payload.inspection);
+            this.tableComp.setInspectionData(payload.inspection);
+            this.tableComp.setControlPoints(this.canvasComp.getControlPoints());
+            if (payload.mapped_samples) {
+              this.canvasComp.setMappedSamples(payload.mapped_samples);
+              this.tableComp.setMappedSamples(payload.mapped_samples);
+            } else if (this.pollenData?.samples?.length) {
+              this.deriveAndSetMappedSamples();
+            }
+            if (this.pollenData?.samples?.length) {
+              this.tableComp.setTableMode('samples');
+            }
+            const statusEl = modal.querySelector('#ad-status-msg');
+            if (statusEl) {
+              statusEl.textContent = `已从工程还原年代模型（${(payload.inspection.depths || []).length} 个深度层位）`;
+            }
+          } finally {
+            this.suppressDirtyMark = false;
           }
-          if (this.pollenData?.samples?.length) {
-            this.tableComp.setTableMode('samples');
-          }
-          const statusEl = modal.querySelector('#ad-status-msg');
-          if (statusEl) {
-            statusEl.textContent = `已从工程还原年代模型（${(payload.inspection.depths || []).length} 个深度层位）`;
-          }
+          this.setUnsavedModelChanges(false);
         }
         this.canvasComp.fitViewport();
         this.canvasComp.renderCanvas();
       },
       onExtractionSuccess: (res) => {
         if (!this.canvasComp || !this.tableComp) return;
-        this.canvasComp.setInspectionData(res.inspection);
-        this.canvasComp.setMappedSamples(res.mapped_samples);
-        this.tableComp.setInspectionData(res.inspection);
-        this.tableComp.setMappedSamples(res.mapped_samples);
-        this.tableComp.setControlPoints(this.canvasComp.getControlPoints());
-        // 提取成功后表格应落在「花粉样品层位表」（9 列，含速率±SE）——
-        // 这是用户此刻要看的东西；控制点表（7 列）是"三线点"阶段的视图。
-        // 与「从工程还原」路径同口径（下方 payload.inspection 分支早就是这么做的），
-        // 此前漏了这一步，导致 #205 里提取后仍停在 7 列控制点表。
-        if (res.mapped_samples?.depths?.length) {
-          this.tableComp.setTableMode('samples');
+        this.suppressDirtyMark = true;
+        try {
+          this.canvasComp.setInspectionData(res.inspection);
+          this.canvasComp.setMappedSamples(res.mapped_samples);
+          this.tableComp.setInspectionData(res.inspection);
+          this.tableComp.setMappedSamples(res.mapped_samples);
+          this.tableComp.setControlPoints(this.canvasComp.getControlPoints());
+          if (res.mapped_samples?.depths?.length) {
+            this.tableComp.setTableMode('samples');
+          }
+        } finally {
+          this.suppressDirtyMark = false;
         }
+        this.setUnsavedModelChanges(false);
         this.canvasComp.renderCanvas();
       },
       onLocalBaconSuccess: (res) => {
         if (!this.canvasComp || !this.tableComp) return;
-        this.canvasComp.setInspectionData(res.inspection);
-        this.canvasComp.setMappedSamples(res.mapped_samples);
-        this.tableComp.setInspectionData(res.inspection);
-        this.tableComp.setMappedSamples(res.mapped_samples);
-        this.tableComp.setControlPoints(this.canvasComp.getControlPoints());
+        this.suppressDirtyMark = true;
+        try {
+          this.canvasComp.setInspectionData(res.inspection);
+          this.canvasComp.setMappedSamples(res.mapped_samples);
+          this.tableComp.setInspectionData(res.inspection);
+          this.tableComp.setMappedSamples(res.mapped_samples);
+          this.tableComp.setControlPoints(this.canvasComp.getControlPoints());
+        } finally {
+          this.suppressDirtyMark = false;
+        }
+        this.setUnsavedModelChanges(false);
         this.canvasComp.renderCanvas();
         this.switchTab('visual');
       },
@@ -487,8 +539,6 @@ export class AgeDepthModal {
     if (this.pollenData.samples?.length && this.tableComp?.getInspectionData()) {
       this.deriveAndSetMappedSamples();
       this.tableComp.setTableMode('points');
-      modal.querySelector('#ad-tbl-view-points')?.classList.add('active');
-      modal.querySelector('#ad-tbl-view-samples')?.classList.remove('active');
     }
 
     this.tableComp?.updateTableHeaders();
@@ -496,16 +546,22 @@ export class AgeDepthModal {
   }
 
   /**
-   * 从主图谱共识层位与当前年代模型中自动派生 MappedSamplesData，
-   * 确保图 2（花粉样品层位）与图 1（年代深度点表）无缝打通
+   * 从主图谱共识层位（或已映射层位）与当前年代模型中自动派生 MappedSamplesData，
+   * 确保花粉层位表与拐点表/画布模型同步
    */
-  private deriveAndSetMappedSamples(): void {
-    if (!this.pollenData?.samples?.length || !this.tableComp) return;
+  private deriveAndSetMappedSamples(): boolean {
+    if (!this.tableComp) return false;
     const insp = this.tableComp.getInspectionData();
-    if (!insp || !insp.depths || insp.depths.length < 2) return;
+    if (!insp || !insp.depths || insp.depths.length < 2) return false;
 
-    const rawAxis = (this.pollenData.calibration?.primaryAxis ?? 'age').trim().toLowerCase();
-    const isAgeAxis = rawAxis === 'age';
+    const sourceSamples = this.pollenData?.samples?.length ? this.pollenData.samples : null;
+    const existingMapped = this.tableComp.getMappedSamples();
+    if (!sourceSamples && (!existingMapped?.depths || existingMapped.depths.length === 0)) {
+      return false;
+    }
+
+    const isAgeAxis = this.tableComp.getPrimaryAxis() === 'age';
+    const count = sourceSamples ? sourceSamples.length : existingMapped!.depths.length;
 
     const depths: number[] = [];
     const ageEst: number[] = [];
@@ -513,25 +569,33 @@ export class AgeDepthModal {
     const ageUpper: number[] = [];
     const horizonIds: string[] = [];
 
-    for (let i = 0; i < this.pollenData.samples.length; i++) {
-      const s = this.pollenData.samples[i];
-      const hid = s.horizon_id || ('H' + String(i + 1).padStart(4, '0'));
+    for (let i = 0; i < count; i++) {
+      const hid = sourceSamples
+        ? sourceSamples[i].horizon_id || 'H' + String(i + 1).padStart(4, '0')
+        : existingMapped!.horizon_id?.[i] || 'H' + String(i + 1).padStart(4, '0');
       horizonIds.push(hid);
 
-      let a = s.age_est ?? s.age;
-      let d = s.depth;
+      let a = sourceSamples
+        ? sourceSamples[i].age_est ?? sourceSamples[i].age
+        : existingMapped!.age_est?.[i];
+      let d = sourceSamples ? sourceSamples[i].depth : existingMapped!.depths[i];
 
       if (isAgeAxis) {
-        if (a === null || a === undefined) a = d ?? 0;
-        const estD = this.tableComp.invertDepthFromAge(a);
+        if (a === null || a === undefined || !Number.isFinite(a)) a = d ?? 0;
+        let estD = this.tableComp.invertDepthFromAge(a);
+        if (estD <= 0) {
+          estD = 0;
+          a = this.tableComp.interpAgeAtDepth(0, 'mean');
+        }
         depths.push(Math.round(estD * 1000) / 1000);
-        ageEst.push(a);
+        ageEst.push(Math.round(a * 1000) / 1000);
         const estLower = this.tableComp.interpAgeAtDepth(estD, 'lower');
         const estUpper = this.tableComp.interpAgeAtDepth(estD, 'upper');
         ageLower.push(Math.round(estLower * 1000) / 1000);
         ageUpper.push(Math.round(estUpper * 1000) / 1000);
       } else {
-        if (d === null || d === undefined) d = 0;
+        if (d === null || d === undefined || !Number.isFinite(d)) d = 0;
+        if (d < 0) d = 0;
         const estA = this.tableComp.interpAgeAtDepth(d, 'mean');
         const estLower = this.tableComp.interpAgeAtDepth(d, 'lower');
         const estUpper = this.tableComp.interpAgeAtDepth(d, 'upper');
@@ -550,8 +614,8 @@ export class AgeDepthModal {
       horizon_id: horizonIds,
     };
     this.canvasComp?.setMappedSamples(mapped);
-    this.tableComp?.setMappedSamples(mapped);
     this.tableComp.setMappedSamples(mapped);
+    return true;
   }
 
   private async syncCurrentModel(
@@ -567,10 +631,57 @@ export class AgeDepthModal {
     await this.controller.syncModelToBackend(insp, calibState);
   }
 
-  public close(): void {
-    const insp = this.canvasComp?.getInspectionData();
-    void this.syncCurrentModel(insp);
+  private setUnsavedModelChanges(dirty: boolean): void {
+    this.hasUnsavedModelChanges = dirty;
+    const applyBtn = this.modalEl?.querySelector('#ad-btn-apply') as HTMLButtonElement | null;
+    if (applyBtn) {
+      applyBtn.textContent = dirty ? '应用年代模型 *' : '应用年代模型';
+    }
+  }
 
+  private updateSelectedCpBar(cp: ControlPoint | null): void {
+    const bar = this.modalEl?.querySelector('#ad-selected-cp-bar') as HTMLElement | null;
+    if (!bar) return;
+    if (!cp || !this.canvasComp) {
+      bar.style.display = 'none';
+      return;
+    }
+    const ad = this.canvasComp.pxToAgeDepth(cp.x, cp.y);
+    if (!ad) {
+      bar.style.display = 'none';
+      return;
+    }
+    bar.style.display = 'flex';
+    const kindEl = bar.querySelector('#ad-sel-cp-kind') as HTMLElement | null;
+    const depthInp = bar.querySelector('#ad-sel-cp-depth') as HTMLInputElement | null;
+    const ageInp = bar.querySelector('#ad-sel-cp-age') as HTMLInputElement | null;
+    const normKind = cp.kind === 'min' ? 'lower' : cp.kind === 'max' ? 'upper' : cp.kind;
+    if (kindEl) {
+      kindEl.textContent = normKind === 'curve' ? '均值线' : normKind === 'lower' ? '95%下界' : '95%上界';
+      kindEl.style.color =
+        normKind === 'curve' ? 'var(--accent-blue)' : normKind === 'lower' ? 'var(--status-success)' : 'var(--accent-red)';
+    }
+    if (depthInp && document.activeElement !== depthInp) {
+      depthInp.value = String(Number(ad.depth.toFixed(3)));
+    }
+    if (ageInp && document.activeElement !== ageInp) {
+      ageInp.value = String(Number(ad.age.toFixed(3)));
+    }
+  }
+
+  private async requestClose(): Promise<void> {
+    if (this.hasUnsavedModelChanges || this.tableComp?.hasPendingPointEdits()) {
+      const ok = await showConfirmDialog(
+        '放弃未应用的年代模型修改？',
+        '当前有尚未点击「应用年代模型」的改动，直接关闭将丢失这些修改。',
+        { destructive: true, confirmText: '放弃并关闭', cancelText: '继续编辑' }
+      );
+      if (!ok) return;
+    }
+    this.close();
+  }
+
+  public close(): void {
     this.disposers.forEach((fn) => {
       try {
         fn();
@@ -636,8 +747,52 @@ export class AgeDepthModal {
     const modal = this.modalEl;
 
     // 关闭与取消
-    modal.querySelector('#ad-close-btn')?.addEventListener('click', () => this.close());
-    modal.querySelector('#ad-btn-cancel')?.addEventListener('click', () => this.close());
+    modal.querySelector('#ad-close-btn')?.addEventListener('click', () => {
+      void this.requestClose();
+    });
+    modal.querySelector('#ad-btn-cancel')?.addEventListener('click', () => {
+      void this.requestClose();
+    });
+
+    // Tab 1 精简拐点（按 4 px 容差做 RDP 折线简化，支持 Ctrl+Z 撤销）
+    modal.querySelector('#ad-btn-simplify-cps')?.addEventListener('click', () => {
+      if (!this.canvasComp) return;
+      const res = this.canvasComp.simplifyControlPoints(4.0);
+      if (res.after < res.before) {
+        this.deriveAndSetMappedSamples();
+        this.setUnsavedModelChanges(true);
+        this.canvasComp.showHudNotice(`已精简拐点：${res.before} → ${res.after} 个（可按 Ctrl+Z 撤销）`);
+      } else {
+        this.canvasComp.showHudNotice(`当前拐点已足够精简（${res.after} 个）`);
+      }
+    });
+
+    // Tab 1 选中拐点精确微调栏（不切 Tab 即可改 0 / -58 等精确数值）
+    const applySelectedCpEdit = () => {
+      const idx = this.canvasComp?.getSelectedControlPointIndex() ?? null;
+      if (idx === null || !this.canvasComp) return;
+      const dInp = modal.querySelector('#ad-sel-cp-depth') as HTMLInputElement | null;
+      const aInp = modal.querySelector('#ad-sel-cp-age') as HTMLInputElement | null;
+      const depth = dInp ? parseFloat(dInp.value) : NaN;
+      const age = aInp ? parseFloat(aInp.value) : NaN;
+      if (!Number.isFinite(depth) || !Number.isFinite(age)) {
+        notifyError('请输入有效的深度与年代数值。');
+        return;
+      }
+      this.canvasComp.updateControlPointAgeDepth(idx, age, depth);
+      this.deriveAndSetMappedSamples();
+      this.setUnsavedModelChanges(true);
+      this.canvasComp.showHudNotice(`已更新拐点：深度 ${depth}，年代 ${age}`);
+    };
+    modal.querySelector('#ad-sel-cp-apply')?.addEventListener('click', applySelectedCpEdit);
+    (['#ad-sel-cp-depth', '#ad-sel-cp-age'] as const).forEach((sel) => {
+      modal.querySelector(sel)?.addEventListener('keydown', (e) => {
+        if ((e as KeyboardEvent).key === 'Enter') {
+          e.preventDefault();
+          applySelectedCpEdit();
+        }
+      });
+    });
 
     // 选项卡切换
     modal.querySelector('#ad-tab-btn-visual')?.addEventListener('click', () => this.switchTab('visual'));
@@ -856,8 +1011,11 @@ export class AgeDepthModal {
       }
     });
 
-    // 确认应用
+    // 确认应用（唯一总提交：先提交未应用的表修改 + 保存模型 + 回写层位 + 应用并关闭）
     modal.querySelector('#ad-btn-apply')?.addEventListener('click', async () => {
+      if (this.tableComp?.hasPendingPointEdits()) {
+        this.tableComp.applyPointsTableEdits();
+      }
       const inspection = this.canvasComp?.getInspectionData();
       if (!inspection || !inspection.depths || inspection.depths.length < 2) {
         notifyError('请先运行提取，或在手动描点模式下添加至少 2 个控制点。');
@@ -865,9 +1023,14 @@ export class AgeDepthModal {
       }
       try {
         await this.syncCurrentModel(inspection);
+        const mappedSamples = this.tableComp?.getMappedSamples();
+        if (mappedSamples?.depths?.length && this.controller) {
+          await this.controller.handleSyncToSamples(mappedSamples);
+        }
       } catch (err) {
         console.warn('Sync age model to backend warning:', err);
       }
+      this.setUnsavedModelChanges(false);
       this.onApplyAgeModel(inspection);
       this.close();
     });
@@ -899,12 +1062,6 @@ export class AgeDepthModal {
         deltaR: this.tableComp.getDeltaR() ?? null,
         deltaRStd: this.tableComp.getDeltaRStd() ?? null,
       });
-    });
-
-    // 回写至采样层位
-    modal.querySelector('#btn-ad-writeback-samples')?.addEventListener('click', () => {
-      if (!this.controller || !this.tableComp) return;
-      void this.controller.handleSyncToSamples(this.tableComp.getMappedSamples());
     });
 
     // WebR 组件安装与离线导入
