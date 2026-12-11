@@ -14,12 +14,54 @@ export function clampToZeroPoint(x: number, zeroX: number): number {
   return x < zeroX ? zeroX : x;
 }
 
-/** 整列写回的载荷：行取整、x 钳到当前 0 点、manual 缺省为 true，可选携带 source。 */
+/**
+ * 同一整数行（row = Math.round(y)）只保留唯一控制点：
+ *   1. 若指定 `preferredId` 且命中同 row，则其绝对胜出；
+ *   2. 否则人工点（`isManual === true`）优先于非人工/自动点；
+ *   3. 同级别碰撞时较晚出现者胜出。
+ * 结果按整数行升序排列，与后端 `set_control_points` 的 `ctrls[row]` 严格同构。
+ */
+export function deduplicateControlPointsByRow<
+  T extends { id?: string; x: number; y: number; isManual?: boolean }
+>(points: T[], preferredId?: string | null): T[] {
+  const byRow = new Map<number, T>();
+  for (const pt of points) {
+    const row = Math.round(pt.y);
+    const existing = byRow.get(row);
+    if (!existing) {
+      byRow.set(row, pt);
+      continue;
+    }
+    if (preferredId && existing.id === preferredId && pt.id !== preferredId) {
+      continue;
+    }
+    if (preferredId && pt.id === preferredId) {
+      byRow.set(row, pt);
+      continue;
+    }
+    const existingManual = existing.isManual === true;
+    const nextManual = pt.isManual === true;
+    if (existingManual && !nextManual) {
+      continue;
+    }
+    byRow.set(row, pt);
+  }
+  return Array.from(byRow.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, pt]) => pt);
+}
+
+/** 整列写回的载荷：先按整数行唯一去重，再行取整、x 钳到当前 0 点、manual 缺省为 true，可选携带 source。 */
 export function controlPointsForWriteback(
-  points: Array<{ x: number; y: number; isManual?: boolean; source?: string }>,
-  zeroX: number
+  points: Array<{ id?: string; x: number; y: number; isManual?: boolean; source?: string }>,
+  zeroX: number,
+  preferredId?: string | null
 ): Array<{ row: number; x: number; manual: boolean; source?: string }> {
-  return points.map((p) => {
+  const normalized = deduplicateControlPointsByRow(
+    points.map((p) => ({ ...p, isManual: p.isManual !== false })),
+    preferredId
+  );
+  return normalized.map((p) => {
     const entry: { row: number; x: number; manual: boolean; source?: string } = {
       row: Math.round(p.y),
       x: clampToZeroPoint(p.x, zeroX),

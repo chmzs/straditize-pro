@@ -2078,7 +2078,18 @@ class DigitizeSessionMixin:
                     f"Column {c_idx} has not been digitized yet. Call core.digitize first.",
                 )
 
+        ylim = getattr(self, "data_ylim", None)
+        has_ylim = bool(
+            ylim and len(ylim) >= 2 and ylim[0] is not None and ylim[1] is not None
+        )
+        if has_ylim:
+            y0, y1 = sorted((round(float(ylim[0])), round(float(ylim[1]))))
+            last_row = max(int(y0), int(y1) - 1)
+        else:
+            y0 = y1 = last_row = None
+
         ctrls: dict[int, float] = {}
+        row_is_manual: dict[int, bool] = {}
         explicit_sources: dict[int, str] = {}
         manual = dict(self._manual_store().get(c_idx, {}))
         for point in points or []:
@@ -2090,13 +2101,21 @@ class DigitizeSessionMixin:
                     "控制点必须同时带 row 与 x：收到 " + repr(point),
                 )
             row = int(round(float(row_raw)))
+            if has_ylim and y1 is not None and last_row is not None and row == int(y1):
+                # 底边 ROI 虚线框所在行 y1 属图框，落在 y1 的操作钳制回实际末行 last_row (y1 - 1)
+                row = last_row
             self._reject_below_zero_point(c_idx, row, float(x_raw))
+            is_man = bool(point.get("manual", True))
+            if row in ctrls and row_is_manual.get(row, False) and not is_man:
+                # 同一整数行上已落人工点时，禁止排在后面的旧自动点覆盖
+                continue
             ctrls[row] = float(x_raw)
+            row_is_manual[row] = is_man
             src_raw = point.get("source")
             src_val = str(src_raw).strip() if isinstance(src_raw, str) and src_raw.strip() else None
             if src_val is not None:
                 explicit_sources[row] = src_val
-            if point.get("manual", True):
+            if is_man:
                 rec: dict[str, Any] = {"x": float(x_raw), "kind": "manual"}
                 if src_val is not None:
                     rec["source"] = src_val
@@ -2105,6 +2124,22 @@ class DigitizeSessionMixin:
                 manual[row] = rec
             else:
                 manual.pop(row, None)
+
+        def _serialized_control_points() -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for r in sorted(ctrls):
+                entry: dict[str, Any] = {
+                    "row": int(r),
+                    "x": float(ctrls[r]),
+                    "manual": bool(r in manual),
+                }
+                src = explicit_sources.get(r)
+                if not src and isinstance(manual.get(r), dict):
+                    src = manual[r].get("source")
+                if src:
+                    entry["source"] = src
+                out.append(entry)
+            return out
         # 整列替换语义：已从控制点列表删除的手工锚点必须同步移出 manual_points，
         # 否则后续重新数字化（digitize / redigitize_all）会将其重新合入。
         for stale_row in [r for r in manual if r not in ctrls]:
@@ -2130,8 +2165,7 @@ class DigitizeSessionMixin:
 
         # 端点锚点与插值域：与单点接口同口径（本方法不再经 `update_control_point`，
         # 否则它会把整列重写成插值）。
-        ylim = getattr(self, "data_ylim", None)
-        if not ylim or len(ylim) < 2 or ylim[0] is None or ylim[1] is None:
+        if not has_ylim:
             raise JsonRpcError(
                 STATE_ERROR,
                 "缺少可读数据范围（data_ylim 为空）：请先在步骤 2 确认有效区，再编辑控制点。",
@@ -2153,23 +2187,17 @@ class DigitizeSessionMixin:
                     "unchanged": False,
                     "patched_rows": sorted(ctrls),
                     "control_points_count": len(ctrls),
+                    "control_points": _serialized_control_points(),
                     "points": self.column_points.get(c_idx) or [],
                 }
             raise JsonRpcError(
                 STATE_ERROR,
                 "该列缺少可读点（点的 x 全为空）：请先重新数字化该列，再编辑控制点。",
             )
-        y0, y1 = sorted((round(float(ylim[0])), round(float(ylim[1]))))
-        # 末端锚点取 `y1 - 1`（最后一行的实测点），与 `_digitize_column` 写下的锚点集
-        # 一致：`y1` 那一行属图框、不在行集里（见 `_read_column_profile`）。若这里仍注
-        # `y1`，每一次同步都会被判成"删掉 y1 那枚、加上 y1-1 那枚"，凭空多一个窗口，
-        # 而且 `_rebuild_column_points_from_anchors` 会顺着它把行集撑回 y1。
-        last_row = max(int(y0), int(y1) - 1)
-        if not is_discrete_bar:
-            if y0 not in ctrls:
-                ctrls[y0] = float(usable_xs[0])
-            if last_row not in ctrls:
-                ctrls[last_row] = float(usable_xs[-1])
+        assert y0 is not None and y1 is not None and last_row is not None
+        # 允许用户直接删除误贴在首/末行 (y0 / y1-1) 上的边角锚点：不再用 usable_xs[0]/[-1]
+        # 偷偷补回，只要剩余 >=2 个锚点，后续 _merge_row_windows + np.interp 会自动把首/末
+        # 有效锚点水平延伸到窗口边界。
         # 历史脏值：值为 None 的锚点喂给插值会抛 float() 型错误 → 直接剔除。
         for dirty_row in [r for r, v in list(ctrls.items()) if v is None]:
             ctrls.pop(dirty_row, None)
@@ -2214,6 +2242,7 @@ class DigitizeSessionMixin:
                 "unchanged": True,
                 "patched_rows": [],
                 "control_points_count": len(ctrls),
+                "control_points": _serialized_control_points(),
                 "points": self.column_points.get(c_idx) or [],
             }
 
@@ -2346,6 +2375,7 @@ class DigitizeSessionMixin:
             "unchanged": False,
             "patched_rows": [[start, end] for start, end in patched_rows],
             "control_points_count": len(ctrls),
+            "control_points": _serialized_control_points(),
             "points": rebuilt,
         }
 

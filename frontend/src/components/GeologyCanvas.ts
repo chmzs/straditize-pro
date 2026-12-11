@@ -12,7 +12,7 @@ import { SplineInterpolator } from '../core/SplineInterpolator';
 import { HistoryManager } from '../core/HistoryManager';
 import { ToolModeManager } from '../core/ToolModeManager';
 import { CoordinateSystem } from '../core/CoordinateSystem';
-import { controlPointsForWriteback } from '../core/controlPointWriteback';
+import { controlPointsForWriteback, deduplicateControlPointsByRow } from '../core/controlPointWriteback';
 import { AXIS_STROKE_MAX_PX, AXIS_STROKE_MIN_PX, resolveAxisStroke } from '../core/axisStroke';
 import { resolvePlotType } from '../core/plotType';
 import { resolveColumnGroup } from '../core/columnGroup';
@@ -1801,8 +1801,13 @@ private pointer: PointerState = {
     // scaleCalib 可能还是旧值（实测 319 vs 后端 324），那样钳制等于没钳。
     // 规则与后端 xscale.resolve_axis_stroke 同源：列级 axis_stroke_px > 组级 > 兜底
     // （`DEFAULT_AXIS_STROKE_PX`，不在本文件写数）。
+    const preferredId =
+      this.data.selectedEntity?.type === 'point' && this.data.selectedEntity.colId === colId
+        ? this.data.selectedEntity.pointId
+        : null;
+    col.controlPoints = deduplicateControlPointsByRow(col.controlPoints, preferredId);
     const zeroX = col.startX + resolveAxisStroke(col, this.groupOfColumn(col));
-    const points = controlPointsForWriteback(col.controlPoints, zeroX);
+    const points = controlPointsForWriteback(col.controlPoints, zeroX, preferredId);
     const prevControlPoints = this.pendingPrevControlPoints.get(colId);
     this.pendingPrevControlPoints.delete(colId);
     if (prevControlPoints) {

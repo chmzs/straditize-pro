@@ -11,6 +11,36 @@ interface ControlPointLike {
   manual?: boolean;
   source?: string;
 }
+
+/** 用后端权威 `control_points` 对齐前端锚点数组，保证画布圆点与后端曲线 1:1 同源无悬空。 */
+function reconcileControlPoints(
+  existing: ControlPoint[],
+  serverPts: Array<{ row: number; x: number; manual?: boolean; source?: string }>,
+  colId: string
+): ControlPoint[] {
+  const byRow = new Map<number, ControlPoint>();
+  for (const pt of existing) {
+    const r = Math.round(pt.y);
+    const prev = byRow.get(r);
+    if (!prev || (pt.isManual === true && prev.isManual !== true)) {
+      byRow.set(r, pt);
+    }
+  }
+  return serverPts.map((sp, i) => {
+    const r = Math.round(sp.row);
+    const matched = byRow.get(r);
+    const isManual = sp.manual !== undefined ? Boolean(sp.manual) : Boolean(matched?.isManual);
+    return {
+      id: matched?.id ?? `cp_srv_${colId}_${r}_${i}`,
+      x: Number(sp.x),
+      y: r,
+      type: isManual ? 'manual' : matched?.type && matched.type !== 'manual' ? matched.type : 'peak',
+      isManual,
+      ...(sp.source ? { source: sp.source } : {}),
+      ...(matched?.createdAt ? { createdAt: matched.createdAt } : {}),
+    };
+  });
+}
 import {
   makeCalibrationUndo,
   makeCollectionAddUndo,
@@ -39,6 +69,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { AboutModal } from './components/AboutModal';
 import { AuthModal } from './components/AuthModal';
 import {
+  ControlPoint,
   DataRoi,
   DiagramCalibration,
   DiagramData,
@@ -504,7 +535,13 @@ async function bootstrap() {
           const res = await rpcClient.setControlPoints(colIndex, writeback);
           const col = canvasComponent.data.columns[colIndex];
           if (col) {
-            if (uiPoints) {
+            if (res?.control_points) {
+              col.controlPoints = reconcileControlPoints(
+                uiPoints ?? col.controlPoints,
+                res.control_points,
+                col.id
+              );
+            } else if (uiPoints) {
               col.controlPoints = uiPoints.map((p) => ({ ...p }));
             }
             if (res?.points) {
@@ -525,12 +562,20 @@ async function bootstrap() {
         try {
           const res = await rpcClient.setControlPoints(colIndex, points);
           const col = canvasComponent.data.columns[colIndex];
-          if (col && res?.points) {
-            col.curvePoints = res.points.map((p) => ({
-              y: Number(p.row ?? p.y),
-              x: Number(p.x),
-              ...(p.source ? { source: p.source } : {}),
-            }));
+          if (col) {
+            if (res?.control_points) {
+              col.controlPoints = reconcileControlPoints(col.controlPoints, res.control_points, col.id);
+              if (undoPayload) {
+                undoPayload.nextControlPoints = col.controlPoints.map((p) => ({ ...p }));
+              }
+            }
+            if (res?.points) {
+              col.curvePoints = res.points.map((p) => ({
+                y: Number(p.row ?? p.y),
+                x: Number(p.x),
+                ...(p.source ? { source: p.source } : {}),
+              }));
+            }
             canvasComponent.requestRender();
           }
           if (col && undoPayload) {

@@ -13,6 +13,7 @@ export class AddPointCommand implements Command {
   public readonly description: string;
   private colId: string;
   private point: ControlPoint;
+  private displacedPoints: ControlPoint[] = [];
 
   constructor(colId: string, point: ControlPoint, taxaName: string) {
     this.colId = colId;
@@ -23,6 +24,11 @@ export class AddPointCommand implements Command {
   public execute(data: DiagramData): void {
     const col = data.columns.find((c) => c.id === this.colId);
     if (!col) return;
+    const targetRow = Math.round(this.point.y);
+    this.displacedPoints = col.controlPoints
+      .filter((p) => Math.round(p.y) === targetRow)
+      .map((p) => ({ ...p }));
+    col.controlPoints = col.controlPoints.filter((p) => Math.round(p.y) !== targetRow);
     col.controlPoints.push({ ...this.point });
     col.controlPoints.sort((a, b) => a.y - b.y);
   }
@@ -31,6 +37,10 @@ export class AddPointCommand implements Command {
     const col = data.columns.find((c) => c.id === this.colId);
     if (!col) return;
     col.controlPoints = col.controlPoints.filter((p) => p.id !== this.point.id);
+    if (this.displacedPoints.length > 0) {
+      col.controlPoints.push(...this.displacedPoints.map((p) => ({ ...p })));
+      col.controlPoints.sort((a, b) => a.y - b.y);
+    }
   }
 }
 

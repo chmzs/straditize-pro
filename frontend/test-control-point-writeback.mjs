@@ -11,7 +11,7 @@
 // 运行：node --experimental-strip-types test-control-point-writeback.mjs
 import assert from 'node:assert';
 
-const { clampToZeroPoint, controlPointsForWriteback } = await import(
+const { clampToZeroPoint, controlPointsForWriteback, deduplicateControlPointsByRow } = await import(
   './src/core/controlPointWriteback.ts'
 );
 
@@ -53,4 +53,35 @@ assert.deepEqual(payloadWithSource, [
 // 6. 非有限值不参与钳制（避免 NaN 传成 NaN 之外的东西）
 assert.ok(Number.isNaN(clampToZeroPoint(Number.NaN, ZERO)));
 
-console.log('OK：写回载荷已按当前 0 点钳制');
+// 7. 同行去重不变量：无论数组前后顺序，人工点优先于自动点；指定 preferredId 时胜出旧人工点
+const deduped1 = deduplicateControlPointsByRow([
+  { id: 'manual_new', x: 420, y: 150, isManual: true },
+  { id: 'auto_old', x: 350, y: 150.2, isManual: false },
+  { id: 'auto_top', x: 325, y: 100, isManual: false },
+]);
+assert.equal(deduped1.length, 2);
+assert.equal(deduped1[0].id, 'auto_top');
+assert.equal(deduped1[1].id, 'manual_new');
+assert.equal(deduped1[1].x, 420);
+
+const deduped2 = deduplicateControlPointsByRow(
+  [
+    { id: 'm1', x: 380, y: 200, isManual: true },
+    { id: 'm2', x: 410, y: 200, isManual: true },
+  ],
+  'm1'
+);
+assert.equal(deduped2.length, 1);
+assert.equal(deduped2[0].id, 'm1');
+assert.equal(deduped2[0].x, 380);
+
+const dedupPayload = controlPointsForWriteback(
+  [
+    { id: 'm', x: 450, y: 180, isManual: true },
+    { id: 'a', x: 340, y: 180, isManual: false },
+  ],
+  ZERO
+);
+assert.deepEqual(dedupPayload, [{ row: 180, x: 450, manual: true }]);
+
+console.log('OK：写回载荷已按当前 0 点钳制且同行去重优先级正确');
