@@ -145,6 +145,15 @@ export class AgeDepthModal {
         this.deriveAndSetMappedSamples();
         if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
       },
+      onPastedCurveData: (data) => {
+        this.canvasComp?.setExternalModelData(data);
+        this.deriveAndSetMappedSamples();
+        if (!this.suppressDirtyMark) this.setUnsavedModelChanges(true);
+        this.tableComp?.setSyncStatus(
+          `已导入 ${data.depths.length} 个深度点（均值/95%区间），已更新年代深度关系表与共识层位对照表。`,
+          4000
+        );
+      },
       onRefreshSamples: () => {
         this.canvasComp?.refitCurveFromControlPoints(false);
         const insp = this.canvasComp?.getInspectionData() || null;

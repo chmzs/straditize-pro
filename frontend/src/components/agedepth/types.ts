@@ -70,6 +70,8 @@ export interface ControlPoint {
   x: number;
   y: number;
   kind: 'curve' | 'lower' | 'upper' | 'min' | 'max';
+  depth?: number;
+  age?: number;
 }
 
 export interface AgeDepthHistorySnapshot {

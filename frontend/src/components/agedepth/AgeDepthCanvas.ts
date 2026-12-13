@@ -228,9 +228,13 @@ export class AgeDepthCanvas {
           x: Number(cp.x),
           y: Number(cp.y),
           kind: cp.kind,
+          ...(cp.depth !== undefined ? { depth: cp.depth } : {}),
+          ...(cp.age !== undefined ? { age: cp.age } : {}),
         }));
       } else if (data?.px_points && (data.px_points.x_curve || data.px_points.y_curve)) {
         this.initControlPointsFromPx(data.px_points);
+      } else if (Array.isArray(data?.depths) && data.depths.length >= 2) {
+        this.controlPoints = this.buildControlPointsFromModelArrays(data);
       } else {
         this.controlPoints = [];
       }
@@ -343,13 +347,55 @@ export class AgeDepthCanvas {
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
   }
 
+  private buildControlPointsFromModelArrays(data: AgeDepthModelInspectionData): ControlPoint[] {
+    const cps: ControlPoint[] = [];
+    const depths = data.depths || [];
+    const ages = data.ages || [];
+    const lowers = data.age_lower || data.age_min || [];
+    const uppers = data.age_upper || data.age_max || [];
+    for (let i = 0; i < depths.length; i++) {
+      const d = depths[i];
+      const a = ages[i];
+      if (Number.isFinite(d) && Number.isFinite(a)) {
+        const pt = this.ageDepthToPx(a, d);
+        cps.push({ id: `cp_ext_curve_${i}`, x: pt ? pt.x : 0, y: pt ? pt.y : 0, kind: 'curve', depth: d, age: a });
+      }
+      const lo = lowers[i];
+      if (Number.isFinite(d) && Number.isFinite(lo)) {
+        const pt = this.ageDepthToPx(lo, d);
+        cps.push({ id: `cp_ext_lower_${i}`, x: pt ? pt.x : 0, y: pt ? pt.y : 0, kind: 'lower', depth: d, age: lo });
+      }
+      const up = uppers[i];
+      if (Number.isFinite(d) && Number.isFinite(up)) {
+        const pt = this.ageDepthToPx(up, d);
+        cps.push({ id: `cp_ext_upper_${i}`, x: pt ? pt.x : 0, y: pt ? pt.y : 0, kind: 'upper', depth: d, age: up });
+      }
+    }
+    return cps;
+  }
+
+  public setExternalModelData(data: AgeDepthModelInspectionData): void {
+    this.history.push('粘贴导入外部年代深度数据', this.captureState());
+    this.inspectionData = data;
+    this.controlPoints = this.buildControlPointsFromModelArrays(data);
+    this.selectedControlPointIndex = null;
+    this.syncPxPointsFromModel();
+    this.renderCanvas();
+    this.callbacks.onControlPointsChanged?.(this.controlPoints);
+    this.notifySelectedControlPoint();
+  }
+
   public updateControlPointAgeDepth(idx: number, age: number, depth: number): void {
     if (!this.controlPoints[idx]) return;
     const pt = this.ageDepthToPx(age, depth);
-    if (!pt) return;
+    if (!pt && this.controlPoints[idx].depth === undefined) return;
     this.history.push('表格修改控制点', this.captureState());
-    this.controlPoints[idx].x = pt.x;
-    this.controlPoints[idx].y = pt.y;
+    this.controlPoints[idx].depth = depth;
+    this.controlPoints[idx].age = age;
+    if (pt) {
+      this.controlPoints[idx].x = pt.x;
+      this.controlPoints[idx].y = pt.y;
+    }
     this.refitCurveFromControlPoints(true);
     this.renderCanvas();
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
@@ -360,18 +406,23 @@ export class AgeDepthCanvas {
     updates: Array<{ idx: number; age: number; depth: number }>
   ): boolean {
     if (!updates.length) return false;
-    const mapped: Array<{ idx: number; x: number; y: number }> = [];
+    const mapped: Array<{ idx: number; x: number | null; y: number | null; age: number; depth: number }> = [];
     for (const u of updates) {
-      if (!this.controlPoints[u.idx]) continue;
+      const cp = this.controlPoints[u.idx];
+      if (!cp) continue;
       const pt = this.ageDepthToPx(u.age, u.depth);
-      if (!pt) continue;
-      mapped.push({ idx: u.idx, x: pt.x, y: pt.y });
+      if (!pt && cp.depth === undefined) continue;
+      mapped.push({ idx: u.idx, x: pt ? pt.x : null, y: pt ? pt.y : null, age: u.age, depth: u.depth });
     }
     if (!mapped.length) return false;
     this.history.push('批量应用表格拐点修改', this.captureState());
     for (const m of mapped) {
-      this.controlPoints[m.idx].x = m.x;
-      this.controlPoints[m.idx].y = m.y;
+      this.controlPoints[m.idx].depth = m.depth;
+      this.controlPoints[m.idx].age = m.age;
+      if (m.x !== null && m.y !== null) {
+        this.controlPoints[m.idx].x = m.x;
+        this.controlPoints[m.idx].y = m.y;
+      }
     }
     this.refitCurveFromControlPoints(true);
     this.renderCanvas();
@@ -393,16 +444,18 @@ export class AgeDepthCanvas {
 
   public addControlPointAgeDepth(age: number, depth: number, kind: 'curve' | 'lower' | 'upper' = 'curve'): void {
     const pt = this.ageDepthToPx(age, depth);
-    if (!pt) return;
+    if (!pt && !this.inspectionData?.depths?.length) return;
     this.history.push('添加控制点', this.captureState());
     const newCp: ControlPoint = {
       id: `cp_${kind}_${Date.now()}`,
-      x: pt.x,
-      y: pt.y,
+      x: pt ? pt.x : 0,
+      y: pt ? pt.y : 0,
       kind,
+      depth,
+      age,
     };
     this.controlPoints.push(newCp);
-    this.controlPoints.sort((a, b) => a.y - b.y);
+    this.controlPoints.sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
     this.refitCurveFromControlPoints(true);
     this.renderCanvas();
     this.callbacks.onControlPointsChanged?.(this.controlPoints);
@@ -412,10 +465,8 @@ export class AgeDepthCanvas {
     if (this.controlPoints.length < 2) return;
     this.history.push('按深度排序控制点', this.captureState());
     this.controlPoints.sort((a, b) => {
-      const adA = this.pxToAgeDepth(a.x, a.y);
-      const adB = this.pxToAgeDepth(b.x, b.y);
-      const da = adA ? adA.depth : a.y;
-      const db = adB ? adB.depth : b.y;
+      const da = a.depth ?? this.pxToAgeDepth(a.x, a.y)?.depth ?? a.y;
+      const db = b.depth ?? this.pxToAgeDepth(b.x, b.y)?.depth ?? b.y;
       return da - db;
     });
     this.refitCurveFromControlPoints(true);

@@ -17,6 +17,7 @@ export interface AgeDepthDatingTableCallbacks {
   onControlPointDeleted?: (idx: number) => void;
   onControlPointAdded?: (age: number, depth: number, kind: 'curve' | 'lower' | 'upper') => void;
   onControlPointsSorted?: () => void;
+  onPastedCurveData?: (data: AgeDepthModelInspectionData) => void;
   onRefreshSamples?: () => void;
   onSedRateVariableChanged?: (colName: string) => void;
 }
@@ -194,6 +195,18 @@ export class AgeDepthDatingTable {
     return null;
   }
 
+  private resolvePointAgeDepth(cp: ControlPoint): { age: number; depth: number } | null {
+    if (
+      cp.depth !== undefined &&
+      cp.age !== undefined &&
+      Number.isFinite(cp.depth) &&
+      Number.isFinite(cp.age)
+    ) {
+      return { depth: cp.depth, age: cp.age };
+    }
+    return this.pxToAgeDepth(cp.x, cp.y);
+  }
+
   public ageDepthToPx(age: number, depth: number): { x: number; y: number } | null {
     if (this.ageDepthToPxFn) return this.ageDepthToPxFn(age, depth);
     return null;
@@ -270,7 +283,7 @@ export class AgeDepthDatingTable {
    * 从当前拐点提取指定线轨的精确 (depth, age) 序列；不足 2 点则返回 null。
    */
   private getControlPointSeries(which: 'mean' | 'lower' | 'upper'): { depths: number[]; ages: number[] } | null {
-    if (!this.pxToAgeDepthFn || this.controlPoints.length < 2) return null;
+    if (this.controlPoints.length < 2) return null;
     const matchKind = (k: ControlPoint['kind']) => {
       if (which === 'mean') return k === 'curve';
       if (which === 'lower') return k === 'lower' || k === 'min';
@@ -279,7 +292,7 @@ export class AgeDepthDatingTable {
     const pts: Array<{ depth: number; age: number }> = [];
     for (const cp of this.controlPoints) {
       if (!matchKind(cp.kind)) continue;
-      const ad = this.pxToAgeDepth(cp.x, cp.y);
+      const ad = this.resolvePointAgeDepth(cp);
       if (ad && Number.isFinite(ad.depth) && Number.isFinite(ad.age)) {
         pts.push(ad);
       }
@@ -1131,7 +1144,7 @@ export class AgeDepthDatingTable {
       const tagBorder = normKind === 'curve' ? 'rgba(56,189,248,0.38)' : normKind === 'lower' ? 'rgba(251,146,60,0.38)' : 'rgba(167,139,250,0.38)';
       const tagName = normKind === 'curve' ? '均值线 (Mean)' : normKind === 'lower' ? '95%下界 (Lower)' : '95%上界 (Upper)';
 
-      const ad = this.pxToAgeDepth(cp.x, cp.y);
+      const ad = this.resolvePointAgeDepth(cp);
       const curAge = ad ? ad.age : 0;
       const curDepth = ad ? ad.depth : 0;
 
@@ -1563,7 +1576,7 @@ export class AgeDepthDatingTable {
     } else if (this.tableMode === 'points' && this.controlPoints.length > 0) {
       tsv = `Line\tDepth_${dUnit}\tAge_${aUnit}\tPx_X\tPx_Y\n`;
       for (const cp of this.controlPoints) {
-        const ad = this.pxToAgeDepth(cp.x, cp.y);
+        const ad = this.resolvePointAgeDepth(cp);
         const normKind = cp.kind === 'min' ? 'lower' : cp.kind === 'max' ? 'upper' : cp.kind;
         tsv += `${normKind}\t${ad ? ad.depth : ''}\t${ad ? ad.age : ''}\t${Math.round(cp.x)}\t${Math.round(cp.y)}\n`;
       }
@@ -1687,7 +1700,30 @@ export class AgeDepthDatingTable {
       this.invalidateWindowedRates();
     }
 
-    this.sortTableByDepth();
+    // Sort pasted/merged inspectionData directly by depth (do NOT delegate to sortTableByDepth,
+    // which early-returns in 'points' mode before updating inspectionData / controlPoints).
+    const indices = this.inspectionData.depths.map((_, i) => i);
+    indices.sort((a, b) => this.inspectionData!.depths[a] - this.inspectionData!.depths[b]);
+    this.inspectionData.depths = indices.map((i) => this.inspectionData!.depths[i]);
+    this.inspectionData.ages = indices.map((i) => this.inspectionData!.ages[i]);
+    if (this.inspectionData.age_lower) {
+      this.inspectionData.age_lower = indices.map((i) => this.inspectionData!.age_lower![i]);
+    }
+    if (this.inspectionData.age_upper) {
+      this.inspectionData.age_upper = indices.map((i) => this.inspectionData!.age_upper![i]);
+    }
+    if (this.inspectionData.age_min) {
+      this.inspectionData.age_min = indices.map((i) => this.inspectionData!.age_min![i]);
+    }
+    if (this.inspectionData.age_max) {
+      this.inspectionData.age_max = indices.map((i) => this.inspectionData!.age_max![i]);
+    }
+
+    this.callbacks.onPastedCurveData?.(this.inspectionData);
+    this.updateQualityAuditCard();
+    this.renderFullDataTable();
+    this.updateMappingTable();
+    this.renderSedRateProfile();
   }
 
   // --- Controls & Event Binding ---
@@ -1744,7 +1780,7 @@ export class AgeDepthDatingTable {
       const depthInp = tr.querySelector('.ad-input-point-depth') as HTMLInputElement | null;
       const ageInp = tr.querySelector('.ad-input-point-age') as HTMLInputElement | null;
       const cp = this.controlPoints[realIdx];
-      const ad = this.pxToAgeDepth(cp.x, cp.y);
+      const ad = this.resolvePointAgeDepth(cp);
       const dVal = depthInp ? parseFloat(depthInp.value) : NaN;
       const aVal = ageInp ? parseFloat(ageInp.value) : NaN;
       const newD = Number.isFinite(dVal) ? dVal : (ad ? ad.depth : 0);
@@ -1779,7 +1815,7 @@ export class AgeDepthDatingTable {
       let defaultDepth = 10;
       if (this.controlPoints.length > 0) {
         const last = this.controlPoints[this.controlPoints.length - 1];
-        const ad = this.pxToAgeDepth(last.x, last.y);
+        const ad = this.resolvePointAgeDepth(last);
         if (ad) {
           defaultAge = Math.round(ad.age + 100);
           defaultDepth = Math.round((ad.depth + 5) * 10) / 10;
