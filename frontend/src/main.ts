@@ -832,6 +832,22 @@ async function bootstrap() {
           reportBackendFailure('应用建议轴粗', err);
         }
       },
+      onExcludeGroupFromSum: async (roiId: string, groupId: string, colName: string) => {
+        try {
+          const res = await rpcClient.roiGroupUpdate(roiId, groupId, { exclude_from_sum: true });
+          const rois = canvasComponent.data.rois || (canvasComponent.data.roi ? [canvasComponent.data.roi] : []);
+          const targetRoi = rois.find((r) => r.id === roiId);
+          const grp = targetRoi?.x_groups?.find((g) => g.id === groupId);
+          if (grp) {
+            Object.assign(grp, res?.group ?? { exclude_from_sum: true });
+          }
+          inspector?.updateData(canvasComponent.data);
+          setHudNotice(`已将「${colName}」所属组设为不计入 100% 总和（保留 % 单位）`);
+          refreshQa();
+        } catch (err) {
+          reportBackendFailure('设置不计入总和', err);
+        }
+      },
     });
   });
 

@@ -557,25 +557,78 @@ def _detect_axis_stroke_suspects(
 
 def _detect_metadata_and_zero_anomalies(
     columns_info: Sequence[dict[str, Any]],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+    list[dict[str, Any]],
+]:
     zero_only: list[dict[str, Any]] = []
     name_groups: dict[str, list[tuple[int, str]]] = {}
     suspect_summary: list[dict[str, Any]] = []
+    unit_range_warnings: list[dict[str, Any]] = []
 
     for idx, col in enumerate(columns_info):
         c_name = str(col.get("name") or "")
         c_idx = col.get("col_index", idx)
-        c_vals = col.get("col_values") or []
+        c_vals = [float(v) for v in (col.get("col_values") or []) if _is_number(v)]
         if bool(col.get("calibrated")) and len(c_vals) > 0:
-            if max(abs(float(v)) for v in c_vals if _is_number(v)) <= 1e-9:
+            if max(abs(v) for v in c_vals) <= 1e-9:
                 zero_only.append({"name": c_name, "col_index": c_idx})
+
+            raw_unit = str(col.get("unit") or "%").strip()
+            norm_unit = raw_unit.lower()
+            min_v = min(c_vals)
+            max_v = max(c_vals)
+            if bool(col.get("include_in_sum", True)) and max_v > 200.0:
+                unit_range_warnings.append(
+                    {
+                        "kind": "percent_too_large",
+                        "name": c_name,
+                        "col_index": c_idx,
+                        "unit": raw_unit,
+                        "peak": round(max_v, 2),
+                        "group_id": col.get("x_group_id"),
+                        "roi_id": col.get("roi_id"),
+                    }
+                )
+            elif norm_unit in ("0-1", "0–1", "minmax", "ratio") and (
+                min_v < -1e-6 or max_v > 1.05
+            ):
+                unit_range_warnings.append(
+                    {
+                        "kind": "unit_0_1_out_of_range",
+                        "name": c_name,
+                        "col_index": c_idx,
+                        "unit": raw_unit,
+                        "min_val": round(min_v, 3),
+                        "peak": round(max_v, 3),
+                    }
+                )
+            elif norm_unit in ("counts", "count", "conc.", "conc", "‰") and min_v < -1e-6:
+                unit_range_warnings.append(
+                    {
+                        "kind": "negative_in_nonneg_unit",
+                        "name": c_name,
+                        "col_index": c_idx,
+                        "unit": raw_unit,
+                        "min_val": round(min_v, 3),
+                    }
+                )
 
         norm = c_name.strip().lower()
         if norm:
             name_groups.setdefault(norm, []).append((c_idx, c_name))
 
         if bool(col.get("include_in_sum", True)) and _SUMMARY_COLUMN_RE.match(c_name.strip()):
-            suspect_summary.append({"name": c_name, "col_index": c_idx})
+            suspect_summary.append(
+                {
+                    "name": c_name,
+                    "col_index": c_idx,
+                    "group_id": col.get("x_group_id"),
+                    "roi_id": col.get("roi_id"),
+                }
+            )
 
     duplicates = [
         {
@@ -586,7 +639,7 @@ def _detect_metadata_and_zero_anomalies(
         for items in name_groups.values()
         if len(items) > 1
     ]
-    return zero_only, duplicates, suspect_summary
+    return zero_only, duplicates, suspect_summary, unit_range_warnings
 
 
 def _detect_horizon_depth_anomalies(
@@ -723,7 +776,7 @@ def compute_qa_summary(
         upper_threshold = 105.0
 
     axis_stroke_suspects = _detect_axis_stroke_suspects(columns_info)
-    zero_only_columns, duplicate_column_names, suspect_summary_columns = (
+    zero_only_columns, duplicate_column_names, suspect_summary_columns, unit_range_warnings = (
         _detect_metadata_and_zero_anomalies(columns_info)
     )
     negative_depths, depth_anomalies, agedepth_out_of_range = (
@@ -772,6 +825,7 @@ def compute_qa_summary(
             "zero_only_columns": zero_only_columns,
             "duplicate_column_names": duplicate_column_names,
             "suspect_summary_columns": suspect_summary_columns,
+            "unit_range_warnings": unit_range_warnings,
             "shortfall": {"min": 0.0, "max": 0.0, "mean": 0.0},
             "per_column_max": [],
             "sum_excluded_columns": excluded_columns,
@@ -909,6 +963,7 @@ def compute_qa_summary(
         "zero_only_columns": zero_only_columns,
         "duplicate_column_names": duplicate_column_names,
         "suspect_summary_columns": suspect_summary_columns,
+        "unit_range_warnings": unit_range_warnings,
         "shortfall": shortfall_dict,
         "per_column_max": per_column_max,
         "n_uncalibrated": len(uncalibrated_columns),

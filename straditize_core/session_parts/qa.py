@@ -352,16 +352,25 @@ class QaMixin:
             measured_pts = [p for p in pts if p.get("x") is not None]
             inner_xs, outer_xs = paired_layer_xs(measured_pts)
 
+            exclude_from_sum = bool((col_group or {}).get("exclude_from_sum", False))
+            group_id = (col_group or {}).get("id") or col.get("x_group_id")
+            col_roi_id = col.get("roi_id") or getattr(self, "active_roi_id", None) or getattr(
+                self, "primary_roi_id", None
+            )
+
             column_info: dict[str, Any] = {
                 "name": c_name,
                 "col_index": c_idx,
+                "unit": scale.unit,
+                "x_group_id": group_id,
+                "roi_id": col_roi_id,
                 "declared_max": declared_max,
                 "col_values": c_vals,
                 "calibrated": scale.calibrated,
-                # 只有百分比列进"总和 ≤ 100%"这道门：浓度/粒数/比值的量级完全不同，
-                # 混进来会让告警恒为假阳性（现场：最大总和 87135.2%）。
-                # 判据见 `tests/unit/test_qa_composition_units.py`。
-                "include_in_sum": bool(scale.calibrated and _is_percent_unit(scale.unit)),
+                # 只有百分比列且未设 exclude_from_sum 才进"总和"门。
+                "include_in_sum": bool(
+                    scale.calibrated and _is_percent_unit(scale.unit) and not exclude_from_sum
+                ),
                 # --- 以下供逐行旗标使用（`straditize_core/qa.py::compute_qa_flags`）---
                 # 原始像素序列。由控制点插值合成的列（`_rebuild_column_points_from_anchors`
                 # 写进 `control_point_columns`）x 是 `np.interp` 出来的，不是读数；

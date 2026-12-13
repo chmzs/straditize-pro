@@ -66,6 +66,7 @@ export class Sidebar {
   private qaHandlers: {
     onFocusSampleRow?: (rowPx: number) => void;
     onApplySuggestedStroke?: (colIndex: number, suggestedPx: number, colName: string) => Promise<void>;
+    onExcludeGroupFromSum?: (roiId: string, groupId: string, colName: string) => Promise<void>;
   } = {};
 
   constructor(data: DiagramData, callbacks: SidebarCallbacks) {
@@ -121,6 +122,7 @@ export class Sidebar {
     handlers?: {
       onFocusSampleRow?: (rowPx: number) => void;
       onApplySuggestedStroke?: (colIndex: number, suggestedPx: number, colName: string) => Promise<void>;
+      onExcludeGroupFromSum?: (roiId: string, groupId: string, colName: string) => Promise<void>;
     }
   ): void {
     this.qaAggregate = agg;
@@ -683,6 +685,24 @@ export class Sidebar {
             el.disabled = true;
             void this.qaHandlers
               .onApplySuggestedStroke?.(colIdx, suggestedPx, colName)
+              .finally(() => {
+                el.disabled = false;
+              });
+          }
+        });
+      });
+
+      qaContainer.querySelectorAll('.btn-exclude-group-from-sum').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const el = btn as HTMLButtonElement;
+          const roiId = el.getAttribute('data-roi-id') || '';
+          const groupId = el.getAttribute('data-group-id') || '';
+          const colName = el.getAttribute('data-col-name') || '';
+          if (roiId && groupId) {
+            el.disabled = true;
+            void this.qaHandlers
+              .onExcludeGroupFromSum?.(roiId, groupId, colName)
               .finally(() => {
                 el.disabled = false;
               });

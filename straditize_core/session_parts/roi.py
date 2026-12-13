@@ -544,6 +544,8 @@ class RoiMixin:
             # 轴线粗：决定「0 点 = 左缘 + 轴线粗」这条绿线画在哪。
             # 此前只存在于前端内存变量 `axisStrokeOverride`，刷新即丢。
             "axis_stroke_px",
+            "zero_value",
+            "exclude_from_sum",
             # 组级斜率（值/px）：点齿标定的结果。组内各列共用它，
             # 每列的 0 点各自算 = 左缘 + 轴线粗（见 ARCHITECTURE §6.4）。
             "value_per_px",
@@ -687,6 +689,23 @@ class RoiMixin:
                 holder: dict[str, Any] = {}
                 store_exaggeration(holder, value)
                 value = holder.get("exaggeration_mult")
+            if field == "zero_value":
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    target.pop("zero_value", None)
+                    continue
+                try:
+                    _zv = float(value)  # type: ignore[arg-type]
+                except (TypeError, ValueError):
+                    raise JsonRpcError(
+                        INVALID_PARAMS, f"zero_value 必须是数字，收到 {value!r}"
+                    ) from None
+                if not math.isfinite(_zv):
+                    raise JsonRpcError(
+                        INVALID_PARAMS, f"zero_value 必须是有限数值，收到 {_zv!r}"
+                    )
+                value = _zv
+            if field == "exclude_from_sum":
+                value = bool(value)
             if field == "exagg_style":
                 if value is not None:
                     val_str = str(value).lower()
@@ -698,9 +717,11 @@ class RoiMixin:
                     value = val_str
             target[field] = value
 
-        # 改了组级 axis_stroke_px 且未显式覆写 value_per_px 时，若组内已存标定齿锚点（calib_mark），
-        # 按「新 0 点 = start + new_stroke」自动重算斜率与距 0 点像素，保持蓝色标定线仍锁在原刻度齿上。
-        if "axis_stroke_px" in updates and "value_per_px" not in updates:
+        # 改了组级 axis_stroke_px 或 zero_value 且未显式覆写 value_per_px 时，若组内已存标定齿锚点（calib_mark），
+        # 按「新 0 点 = start + new_stroke」与新基准值自动重算斜率与距 0 点像素，保持蓝色标定线仍锁在原刻度齿上。
+        if (
+            "axis_stroke_px" in updates or "zero_value" in updates
+        ) and "value_per_px" not in updates:
             group_cols = [
                 (idx, col)
                 for idx, col in enumerate(getattr(self, "columns", []) or [])

@@ -257,7 +257,9 @@ export function drawColumnBoundariesOverlay(env: ColumnBoundaryEnv): void {
           ctx.textAlign = "center";
           ctx.fillText(label, x, bottomY + 12 / scale);
         };
-        drawCalibMark(zeroX, "0", "#22c55e");
+        const zeroVal = Number(groupOfCol?.zero_value ?? 0);
+        const zeroLabel = Number.isFinite(zeroVal) ? formatCalibNumber(zeroVal) : "0";
+        drawCalibMark(zeroX, zeroLabel, "#22c55e");
         if (calibMark) {
           const isMatchingCol = calibMark.col_id
             ? (calibMark.col_id === col.id || (calibMark.px >= leftEdgeX - 2 && calibMark.px <= col.endX + 2))

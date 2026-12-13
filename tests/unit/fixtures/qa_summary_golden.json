@@ -981,6 +981,7 @@
    "suspect_summary_columns": [],
    "tolerance": 5.0,
    "uncalibrated_columns": [],
+   "unit_range_warnings": [],
    "violations_over": [
     {
      "depth": null,
@@ -3574,6 +3575,7 @@
    "sum_excluded_columns": [],
    "suspect_summary_columns": [],
    "tolerance": 5.0,
+   "unit_range_warnings": [],
    "violations_over": [],
    "violations_under": [],
    "zero_only_columns": []
@@ -3932,6 +3934,7 @@
     "suspect_summary_columns": [],
     "tolerance": 5.0,
     "uncalibrated_columns": [],
+    "unit_range_warnings": [],
     "violations_over": [
      {
       "depth": null,
@@ -7970,6 +7973,7 @@
     "suspect_summary_columns": [],
     "tolerance": 5.0,
     "uncalibrated_columns": [],
+    "unit_range_warnings": [],
     "violations_over": [
      {
       "depth": null,
@@ -11684,6 +11688,7 @@
    "suspect_summary_columns": [],
    "tolerance": 5.0,
    "uncalibrated_columns": [],
+   "unit_range_warnings": [],
    "violations_over": [
     {
      "depth": 10.0,

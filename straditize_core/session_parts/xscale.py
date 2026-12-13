@@ -74,6 +74,31 @@ def resolve_axis_stroke(
     return DEFAULT_AXIS_STROKE_PX
 
 
+def resolve_zero_value(group: dict[str, Any] | None) -> float:
+    """Return group-level 0-line baseline value (defaults to 0.0)."""
+    raw = (group or {}).get("zero_value")
+    if raw is None or isinstance(raw, bool):
+        return 0.0
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return 0.0
+    return val if math.isfinite(val) else 0.0
+
+
+def is_counts_unit(unit: Any) -> bool:
+    """Return True if unit represents discrete counts (rounded to integer on export)."""
+    return str(unit or "").strip().lower() in ("counts", "count")
+
+
+def allows_negative_values(unit: Any, val0: float = 0.0, val1: float = 0.0) -> bool:
+    """Return True if the column scale allows negative scientific values."""
+    u = str(unit or "").strip().lower()
+    if u in ("±num.", "±num", "z-score", "zscore"):
+        return True
+    return val0 < 0.0 or val1 < 0.0
+
+
 def column_matches_calib_mark(
     col: dict[str, Any], col_index: int, calib_mark: dict[str, Any]
 ) -> bool:
@@ -169,7 +194,8 @@ def recalculate_group_slope_from_calib_mark(
     if new_dist is None or not math.isfinite(new_dist) or new_dist <= 0.0:
         return False
 
-    group["value_per_px"] = reading / new_dist
+    zero_val = resolve_zero_value(group)
+    group["value_per_px"] = (reading - zero_val) / new_dist
     group["calib_mark"] = {**calib_mark, "dist": new_dist}
     return True
 
@@ -291,7 +317,10 @@ class ColumnScale:
             log_calib = None
 
         if baseline_px is not None and abs(raw_x - baseline_px) < 1e-6:
-            return 0.0
+            base_val = float(self.val0)
+            if is_counts_unit(self.unit) and ndigits is not None:
+                return int(round(base_val))
+            return round(base_val, ndigits) if ndigits is not None else base_val
 
         if abs(span) <= 1e-9:
             val = 0.0
@@ -323,8 +352,15 @@ class ColumnScale:
         ):
             val = val / self.exaggeration_mult
 
-        clamped = max(0.0, val)
-        return round(clamped, ndigits) if ndigits is not None else clamped
+        if allows_negative_values(self.unit, self.val0, self.val1):
+            clamped = val
+        else:
+            clamped = max(0.0, val)
+        if ndigits is None:
+            return clamped
+        if is_counts_unit(self.unit):
+            return int(round(clamped))
+        return round(clamped, ndigits)
 
 
 READ_PROFILE_EXPORT = "export"
@@ -682,11 +718,12 @@ def _scale_from_group_slope(
     # 就是为了保住这条分工；一旦开启，start 变成右缘，这里再加轴粗即双偏移。
     _stroke = resolve_axis_stroke(col_dict, _group)
     _zero = c_start + _stroke
+    _zero_val = resolve_zero_value(_group)
     return ColumnScale(
         abs_px0=_zero,
-        val0=0.0,
+        val0=_zero_val,
         abs_px1=_zero + 1.0,
-        val1=_slope,
+        val1=_zero_val + _slope,
         unit=str(_group.get("unit") or col_dict.get("unit") or "%"),
         plot_type=str(_group.get("plot_type") or col_dict.get("plot_type") or "area"),
         scale_type=str(_group.get("scale_type") or "linear"),

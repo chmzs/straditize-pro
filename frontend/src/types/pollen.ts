@@ -134,6 +134,8 @@ export interface ColumnGroup {
   ref_val_start?: number;
   /** 组参考标尺终止读数 (例如 20) */
   ref_val_end?: number;
+  zero_value?: number | null;
+  exclude_from_sum?: boolean | null;
   /** 组级手动标定齿标记（0 点 + 用户点选的那条齿） */
   calib_mark?: { px: number; reading: number; dist?: number; col_id?: string } | null;
   /** 组级颜色引导提取（#RRGGBB 列表）；null = 全色提取 */
@@ -708,7 +710,22 @@ export interface QaSummary {
   axis_stroke_suspects?: QaAxisStrokeSuspect[];
   zero_only_columns?: Array<{ name: string; col_index: number }>;
   duplicate_column_names?: Array<{ name: string; count: number; col_indices: number[] }>;
-  suspect_summary_columns?: Array<{ name: string; col_index: number }>;
+  suspect_summary_columns?: Array<{
+    name: string;
+    col_index: number;
+    group_id?: string | null;
+    roi_id?: string | null;
+  }>;
+  unit_range_warnings?: Array<{
+    kind: 'percent_too_large' | 'unit_0_1_out_of_range' | 'negative_in_nonneg_unit';
+    name: string;
+    col_index: number;
+    unit: string;
+    peak?: number;
+    min_val?: number;
+    group_id?: string | null;
+    roi_id?: string | null;
+  }>;
   shortfall: { min: number; max: number; mean: number };
   per_column_max: QaColumnMax[];
   /** 逐行诊断旗标（#91/#92）。后端两条出口都给；可选性的来由见上方类注释。 */

@@ -244,6 +244,174 @@ def test_line_plot_type_uses_stricter_axis_leak_guard() -> None:
     assert len(res_area["axis_stroke_suspects"]) == 1
 
 
+def test_zero_value_baseline_and_counts_integer_rounding() -> None:
+    from straditize_core.session_parts.export import resolve_row_values
+    from straditize_core.session_parts.xscale import READ_PROFILE_EXPORT
+
+    session = StraditizeSession()
+    roi_id = session.roi_create(name="pollen", composition=True)["roi"]["id"]
+    grp_z = session.roi_group_create(roi_id=roi_id, name="ZScore", unit="±Num.")["group"]
+    grp_c = session.roi_group_create(roi_id=roi_id, name="CountsGrp", unit="Counts")["group"]
+
+    # Group ZScore: zero_value = -3.0, tick at px=162 (+3.0), start=100, stroke=2 -> dist=60, slope=6/60=0.1
+    session.roi_group_update(
+        roi_id=roi_id,
+        group_id=grp_z["id"],
+        updates={
+            "axis_stroke_px": 2.0,
+            "zero_value": -3.0,
+            "calib_mark": {"px": 162, "reading": 3.0, "dist": 60.0, "col_id": "col_0"},
+            "value_per_px": 0.1,
+        },
+    )
+    # Group Counts: zero_value = 0.0, slope = 0.25 -> 10px = 2.5 -> rounds to 2 (or 11px = 2.75 -> 3)
+    session.roi_group_update(
+        roi_id=roi_id,
+        group_id=grp_c["id"],
+        updates={"axis_stroke_px": 2.0, "value_per_px": 0.25},
+    )
+
+    session.columns = [
+        {
+            "id": "col_0",
+            "col_index": 0,
+            "name": "Z_PCA1",
+            "roi_id": roi_id,
+            "x_group_id": grp_z["id"],
+            "startX": 100.0,
+            "endX": 200.0,
+        },
+        {
+            "id": "col_1",
+            "col_index": 1,
+            "name": "RawCounts",
+            "roi_id": roi_id,
+            "x_group_id": grp_c["id"],
+            "startX": 200.0,
+            "endX": 300.0,
+        },
+    ]
+    session.column_points = {
+        0: [
+            {"row": 10, "x": 102.0},  # at zero line -> -3.0
+            {"row": 20, "x": 132.0},  # midpoint -> 0.0
+            {"row": 30, "x": 162.0},  # at tick -> +3.0
+        ],
+        1: [
+            {"row": 10, "x": 213.0},  # (213 - 202) * 0.25 = 2.75 -> 3
+            {"row": 20, "x": 204.0},  # (204 - 202) * 0.25 = 0.5 -> 0
+            {"row": 30, "x": 211.0},  # (211 - 202) * 0.25 = 2.25 -> 2
+        ],
+    }
+
+    z_vals = resolve_row_values(
+        session, session.columns[0], 0, [10, 20, 30], profile=READ_PROFILE_EXPORT
+    )
+    assert z_vals == pytest.approx([-3.0, 0.0, 3.0])
+
+    c_vals = resolve_row_values(
+        session,
+        session.columns[1],
+        1,
+        [10, 20, 30],
+        profile=READ_PROFILE_EXPORT,
+    )
+    assert c_vals == [3, 0, 2]
+    assert all(isinstance(v, int) for v in c_vals)
+
+    # Updating axis_stroke_px on ZScore group recalculates slope preserving (reading - zero_value)
+    res_z = session.roi_group_update(
+        roi_id=roi_id,
+        group_id=grp_z["id"],
+        updates={"axis_stroke_px": 5.0},
+    )
+    assert res_z["group"]["calib_mark"]["dist"] == pytest.approx(57.0)
+    assert res_z["group"]["value_per_px"] == pytest.approx(6.0 / 57.0)
+
+
+def test_exclude_from_sum_and_unit_range_warnings() -> None:
+    session = StraditizeSession()
+    roi_res = session.roi_create(name="pollen", composition=True)
+    roi_id = roi_res["roi"]["id"]
+    grp_main = roi_res["roi"]["x_groups"][0]
+    grp_sum = session.roi_group_create(roi_id=roi_id, name="Summary", unit="%")["group"]
+    session.roi_group_update(
+        roi_id=roi_id,
+        group_id=grp_sum["id"],
+        updates={"exclude_from_sum": True},
+    )
+    session.columns = [
+        {
+            "col_index": 0,
+            "name": "Pinus",
+            "roi_id": roi_id,
+            "x_group_id": grp_main["id"],
+            "startX": 100.0,
+            "endX": 200.0,
+            "x_ticks": [{"px": 100.0, "value": 0.0}, {"px": 200.0, "value": 100.0}],
+            "scale_type": "linear",
+        },
+        {
+            "col_index": 1,
+            "name": "Conifer Percent",
+            "roi_id": roi_id,
+            "x_group_id": grp_sum["id"],
+            "startX": 200.0,
+            "endX": 300.0,
+            "x_ticks": [{"px": 200.0, "value": 0.0}, {"px": 300.0, "value": 100.0}],
+            "scale_type": "linear",
+        },
+    ]
+    session.column_points = {
+        0: [{"row": 10, "x": 198.0}],
+        1: [{"row": 10, "x": 298.0}],
+    }
+    session.samples = [{"row_px": 10, "depth": 10.0, "source": "manual"}]
+
+    summary = session.qa_summarize(roi_id=roi_id)
+    assert summary["sum"]["max"] == pytest.approx(98.0)
+    assert summary["violations_over"] == []
+
+    # Unit range warnings: % > 200, 0-1 > 1.05, ±Num. allows negatives
+    qa_res = compute_qa_summary(
+        roi_id="pollen",
+        roi_name="pollen",
+        composition=True,
+        horizons=[{"row_px": 10, "depth": 10.0, "values": [500.0, 2.0, -2.5]}],
+        columns_info=[
+            {
+                "name": "PollConc",
+                "col_index": 0,
+                "unit": "%",
+                "declared_max": 100.0,
+                "col_values": [500.0],
+                "calibrated": True,
+                "include_in_sum": True,
+            },
+            {
+                "name": "RatioCol",
+                "col_index": 1,
+                "unit": "0–1",
+                "declared_max": 1.0,
+                "col_values": [2.0],
+                "calibrated": True,
+                "include_in_sum": False,
+            },
+            {
+                "name": "ZScore",
+                "col_index": 2,
+                "unit": "±Num.",
+                "declared_max": 3.0,
+                "col_values": [-2.5],
+                "calibrated": True,
+                "include_in_sum": False,
+            },
+        ],
+    )
+    kinds = {w["kind"] for w in qa_res["unit_range_warnings"]}
+    assert kinds == {"percent_too_large", "unit_0_1_out_of_range"}
+
+
 def test_system_check_update_registered_and_parses_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
     import urllib.error
 

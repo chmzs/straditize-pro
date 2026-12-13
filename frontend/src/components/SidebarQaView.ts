@@ -47,7 +47,8 @@ function countAllQaFlags(summaries: QaSummary[]): {
 
     metaCount +=
       (s.duplicate_column_names?.length ?? 0) +
-      (s.suspect_summary_columns?.length ?? 0);
+      (s.suspect_summary_columns?.length ?? 0) +
+      (s.unit_range_warnings?.length ?? 0);
   }
 
   return {
@@ -263,10 +264,32 @@ export function renderSidebarQaView(
       `);
     }
     for (const sumCol of s.suspect_summary_columns ?? []) {
+      const canExclude = Boolean(sumCol.group_id && (sumCol.roi_id || part.roiId));
       metaRowsHtml.push(`
         <div class="qa-sidebar-row qa-jump-col" data-col-name="${esc(sumCol.name)}" data-col-index="${sumCol.col_index}"
+             style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); color: var(--status-warning); cursor: pointer;">
+          <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis;">疑似汇总列「<strong>${esc(sumCol.name)}</strong>」参与了 % 求和</span>
+          ${
+            canExclude
+              ? `<button type="button" class="ui-btn ui-btn--secondary ui-btn--xs btn-exclude-group-from-sum"
+                         data-roi-id="${esc(sumCol.roi_id || part.roiId)}" data-group-id="${esc(sumCol.group_id)}" data-col-name="${esc(sumCol.name)}"
+                         style="font-size: 9.5px; padding: 1px 6px; flex-shrink: 0;">不计入总和</button>`
+              : ''
+          }
+        </div>
+      `);
+    }
+    for (const uw of s.unit_range_warnings ?? []) {
+      const msg =
+        uw.kind === 'percent_too_large'
+          ? `「<strong>${esc(uw.name)}</strong>」峰值 ${uw.peak} 但单位为 %，疑似忘改 Conc./Counts`
+          : uw.kind === 'unit_0_1_out_of_range'
+          ? `「<strong>${esc(uw.name)}</strong>」单位为 ${esc(uw.unit)} 但值域越界 (${uw.min_val}~${uw.peak})`
+          : `「<strong>${esc(uw.name)}</strong>」非负单位 ${esc(uw.unit)} 出现负值 (${uw.min_val})`;
+      metaRowsHtml.push(`
+        <div class="qa-sidebar-row qa-jump-col" data-col-name="${esc(uw.name)}" data-col-index="${uw.col_index}"
              style="padding: 4px 6px; border-bottom: 1px solid var(--border-color); color: var(--status-warning); cursor: pointer;">
-          疑似汇总列「<strong>${esc(sumCol.name)}</strong>」参与了 % 求和，请确认
+          ${msg}
         </div>
       `);
     }

@@ -324,7 +324,7 @@ export function render(data: DiagramData): string {
             <label for="grp-unit-inp" style="font-size: var(--font-size-xs); color: var(--text-muted); align-self: start; padding-top: 3px;" title="本组量纲标签（默认 %）。% 的组按 rioja 惯例画（每列按本列最大值归一、画满宽）；非 % 的组按自身量程（min..max）画。">单位</label>
             <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 3px;">
               <input id="grp-unit-inp" type="text" data-edit-preserve="1" value="${String(groupUnit).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" placeholder="单位" style="height: var(--control-h-sm); width: 58px; box-sizing: border-box; font-size: var(--font-size-xs); padding: 0 5px; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px;" />
-              ${(['%', '‰', 'counts', '粒/g', '粒/cm³'] as const)
+              ${(['%', 'Counts', 'Conc.', '0–1', '±Num.'] as const)
                 .map(
                   (u) =>
                     `<button type="button" class="ui-btn ui-btn--quiet ui-btn--xs grp-unit-pill ${
@@ -332,6 +332,14 @@ export function render(data: DiagramData): string {
                     }" data-unit="${u}" style="padding: 1px 6px; font-size: var(--font-size-xs);">${u}</button>`
                 )
                 .join('')}
+              ${
+                ['%', '％', 'percent', 'pct'].includes(String(groupUnit).trim().toLowerCase())
+                  ? `<label style="display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 3px; font-size: 10px; color: var(--text-secondary); cursor: pointer;">
+                       <input type="checkbox" id="chk-grp-include-in-sum" ${currentGroup?.exclude_from_sum ? '' : 'checked'} />
+                       <span>计入 100% 总和（汇总列如 AP/Total 请取消）</span>
+                     </label>`
+                  : ''
+              }
             </div>
 
             <span style="font-size: var(--font-size-xs); color: var(--text-muted);">形态</span>
@@ -507,6 +515,12 @@ export function render(data: DiagramData): string {
             <button type="button" id="btn-apply-axis-stroke-all-groups" class="ui-btn ui-btn--secondary ui-btn--xs"
                     style="font-size: var(--font-size-xs); padding: 1px 6px;"
                     title="将当前轴线粗细一键应用到本 ROI 的全部分组">应用到全部组</button>
+            <div style="display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 2px;">
+              <label for="inp-zero-value" style="font-size: var(--font-size-sm); color: var(--text-muted);" title="绿线（0 点）对应的真实数值，默认 0；z-score 或非零起点列可设为如 -3 或 20">0 线起始值:</label>
+              <input type="number" id="inp-zero-value" value="${currentGroup?.zero_value != null && Number.isFinite(Number(currentGroup.zero_value)) ? String(Number(currentGroup.zero_value)) : ''}" placeholder="0" step="any"
+                     style="width: 66px; font-size: var(--font-size-sm); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
+              <span style="font-size: var(--font-size-xs); color: var(--text-muted);">${groupUnit}（默认 0）</span>
+            </div>
            <!-- 单列覆盖：组值是初值，逐列差异真实存在（实测 beginner 3/5/5/5），
                 只调某列时不该把整组一起改。留空 = 跟随组。 -->
            <div style="display: flex; align-items: center; gap: 6px; width: 100%; margin-bottom: 6px;">
@@ -904,6 +918,23 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       }
     });
 
+    root.querySelector('#inp-zero-value')?.addEventListener('change', (e) => {
+      const raw = (e.target as HTMLInputElement).value.trim();
+      const parsed = raw === '' ? null : Number.parseFloat(raw);
+      if (raw !== '' && (parsed == null || !Number.isFinite(parsed))) {
+        notifyError('0 线起始值必须是有效数字（留空默认 0）。');
+        return;
+      }
+      const group = activeRoi()?.x_groups?.find((g) => g.id === effectiveGroupId());
+      if (!group) return;
+      const existingMark = getGroupCalibMark(group.id, group);
+      const payload: Record<string, unknown> = { zero_value: parsed };
+      if (!group.calib_mark && existingMark) {
+        payload.calib_mark = existingMark;
+      }
+      void patchGroup(payload);
+    });
+
     const applyColumnAxisStrokeUpdate = async (
       col: NonNullable<ReturnType<typeof activeColumn>>,
       axisStrokePx: number | null,
@@ -992,13 +1023,15 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         notifyError('请先在画布上点一个位于 0 点右侧的刻度齿。');
         return;
       }
-      // 斜率 = 值 / 距 0 点像素。0 点 = 左缘 + 轴线粗（见 ARCHITECTURE §6.4）。
+      // 斜率 = (读数 - 0线起始值) / 距 0 点像素。0 点 = 左缘 + 轴线粗（见 ARCHITECTURE §6.4）。
       const pickedDist = state.pendingTick.dist;
-      const slope = value / pickedDist;
       const pickedCol = state.cachedData?.columns?.find((c) => c.id === state.pendingTick?.col_id);
       const pickedRoi = state.cachedData?.rois?.find((r) => r.id === (pickedCol?.roi_id ?? state.cachedData?.active_roi_id)) || activeRoi();
       const pickedGroup = pickedCol ? resolveColumnGroup(pickedCol, pickedRoi) : undefined;
       const targetGroupId = pickedGroup?.id || pickedCol?.x_group_id || effectiveGroupId();
+      const zeroVal = Number(pickedGroup?.zero_value ?? 0);
+      const baseVal = Number.isFinite(zeroVal) ? zeroVal : 0;
+      const slope = (value - baseVal) / pickedDist;
       const calibMark = {
         px: state.pendingTick.px,
         reading: value,
@@ -1008,7 +1041,12 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       setGroupCalibMark(targetGroupId, calibMark);
       void patchGroup({ value_per_px: slope, calib_mark: calibMark }, targetGroupId);
       state.pendingTick = null;
-      notify(`已按「${value} 对应 ${pickedDist.toFixed(0)}px」标定本组：斜率 ${slope.toFixed(3)}`, 'info');
+      notify(
+        baseVal !== 0
+          ? `已按「起点 ${baseVal}，${value} 对应 ${pickedDist.toFixed(0)}px」标定本组：斜率 ${slope.toFixed(3)}`
+          : `已按「${value} 对应 ${pickedDist.toFixed(0)}px」标定本组：斜率 ${slope.toFixed(3)}`,
+        'info'
+      );
     });
   };
   wireTickCalibration();
@@ -1273,6 +1311,11 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         unitInput.value = u;
         patchGroup({ unit: u });
       });
+    });
+
+    root.querySelector<HTMLInputElement>('#chk-grp-include-in-sum')?.addEventListener('change', (ev) => {
+      const checked = (ev.target as HTMLInputElement).checked;
+      patchGroup({ exclude_from_sum: !checked });
     });
   };
   wireGroupAttributes();
