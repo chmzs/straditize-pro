@@ -60,19 +60,49 @@ class QaMixin:
     def qa_summarize(
         self,
         roi_id: str | None = None,
-        tolerance: float = 2.0,
+        tolerance: float | None = None,
+        min_sum: float = 90.0,
+        max_sum: float | None = None,
     ) -> dict[str, Any]:
         """Produce the standardized QaSummary diagnostic entity for an ROI.
 
         Checks:
-        1. Composition sum <= 100% (+ tolerance) gate when composition is True.
+        1. Composition sum within [min_sum, max_sum] (default 90%–105%) when composition is True.
         2. Empty horizon accounting with reason "no ink read".
         3. Per-column peak vs declared scale max (derived strictly from x_ticks).
+        4. Negative depths, duplicate/inverted horizons, age-depth extrapolation, axis stroke leak, zero-only & metadata checks.
         """
         target_roi = self._qa_target_roi(roi_id)
         target_roi_id = target_roi.get("id", "pollen")
         roi_name = target_roi.get("name", target_roi_id)
         composition = bool(target_roi.get("composition", True))
+
+        primary_axis = str(getattr(self, "primary_axis", "depth") or "depth")
+        depth_calib = getattr(self, "depth_calib", None) or {}
+        depth_increasing = True
+        try:
+            top_v = depth_calib.get("top_cm")
+            bot_v = depth_calib.get("bottom_cm")
+            if top_v is not None and bot_v is not None:
+                depth_increasing = float(bot_v) >= float(top_v)
+        except (TypeError, ValueError):
+            depth_increasing = True
+
+        agedepth_bounds: tuple[float, float] | None = None
+        ad_model = getattr(self, "age_depth_model", None)
+        if isinstance(ad_model, dict):
+            cps = ad_model.get("control_points") or []
+            cp_depths: list[float] = []
+            for p in cps:
+                if isinstance(p, dict) and p.get("depth") is not None:
+                    try:
+                        val = float(p["depth"])
+                        if val == val:  # finite check
+                            cp_depths.append(val)
+                    except (TypeError, ValueError):
+                        pass
+            if len(cp_depths) >= 2:
+                agedepth_bounds = (min(cp_depths), max(cp_depths))
 
         # 掩膜变过（步骤 4 确认过干扰线 / 加过排除区）或逐行点尚未填充时，
         # 与导出通道同口径补齐逐行点，避免 QA 与导出各读一份状态（#157）。
@@ -95,6 +125,11 @@ class QaMixin:
                 horizons=[],
                 columns_info=[],
                 tolerance=tolerance,
+                min_sum=min_sum,
+                max_sum=max_sum,
+                primary_axis=primary_axis,
+                depth_increasing=depth_increasing,
+                agedepth_bounds=agedepth_bounds,
             )
 
         horizon_rows, horizon_depths = self._qa_horizons(target_columns)
@@ -106,6 +141,11 @@ class QaMixin:
                 horizons=[],
                 columns_info=[],
                 tolerance=tolerance,
+                min_sum=min_sum,
+                max_sum=max_sum,
+                primary_axis=primary_axis,
+                depth_increasing=depth_increasing,
+                agedepth_bounds=agedepth_bounds,
             )
 
         columns_info, col_values_by_column = self._qa_column_values(
@@ -133,6 +173,12 @@ class QaMixin:
             horizons=horizons_data,
             columns_info=columns_info,
             tolerance=tolerance,
+            min_sum=min_sum,
+            max_sum=max_sum,
+            primary_axis=primary_axis,
+            depth_increasing=depth_increasing,
+            agedepth_bounds=agedepth_bounds,
+            has_explicit_samples=bool(getattr(self, "samples", None)),
         )
 
     def _qa_target_roi(self, roi_id: str | None) -> dict[str, Any]:
@@ -297,9 +343,9 @@ class QaMixin:
             # 缺一个键，`compute_qa_flags` 就把该列整列跳过，而不是拿列宽或 0 顶替。
             ctrl_cols = set(getattr(self, "control_point_columns", None) or ())
             anchor_cols = set(getattr(self, "control_points", None) or ())
-            axis_px, _axis_source = _explicit_axis_stroke(
-                col, _resolve_column_group(self, col)
-            )
+            col_group = _resolve_column_group(self, col)
+            axis_px, _axis_source = _explicit_axis_stroke(col, col_group)
+            current_stroke_px = float(resolve_axis_stroke(col, col_group))
             right_raw = col.get("endX", col.get("end"))
             # 逐行序列只用**有 x 的行**：没有 x 的行本来就不参与任何几何判定。
             # 成对读数（#99）按同一份行集摊平，两个列表因此与 `rows_px` 逐位对齐。
@@ -308,6 +354,7 @@ class QaMixin:
 
             column_info: dict[str, Any] = {
                 "name": c_name,
+                "col_index": c_idx,
                 "declared_max": declared_max,
                 "col_values": c_vals,
                 "calibrated": scale.calibrated,
@@ -332,6 +379,7 @@ class QaMixin:
                 "origin_suspect": bool(scale.origin_suspect),
                 "right_px": (float(right_raw) if right_raw is not None else None),
                 "axis_px": axis_px,
+                "current_stroke_px": current_stroke_px,
                 "plot_type": scale.plot_type,
                 "exaggeration_mult": scale.exaggeration_mult,
             }

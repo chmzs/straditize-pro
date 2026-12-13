@@ -241,21 +241,35 @@ export class AboutModal {
     if (btn) btn.disabled = true;
 
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      let latestTag = '';
+      let releaseUrl = 'https://github.com/chmzs/straditize-pro/releases/latest';
 
-      const resp = await fetch('https://api.github.com/repos/chmzs/straditize-pro/releases/latest', {
-        headers: { Accept: 'application/vnd.github.v3+json' },
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
-
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
+      if (this.rpcClient) {
+        const res = await this.rpcClient.checkUpdate();
+        if (!res.ok) {
+          throw new Error(res.message || '无法连接 GitHub 检查更新。');
+        }
+        latestTag = String(res.latest_tag || '').replace(/^v/, '');
+        if (res.html_url) releaseUrl = res.html_url;
+      } else {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+        const resp = await fetch('https://api.github.com/repos/chmzs/straditize-pro/releases/latest', {
+          headers: { Accept: 'application/vnd.github.v3+json' },
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        if (!resp.ok) {
+          if (resp.status === 403 || resp.status === 429) {
+            throw new Error(`GitHub API 匿名请求已限流 (HTTP ${resp.status})`);
+          }
+          throw new Error(`GitHub 返回 HTTP ${resp.status}`);
+        }
+        const data = await resp.json();
+        latestTag = String(data.tag_name || '').replace(/^v/, '');
+        if (data.html_url) releaseUrl = data.html_url;
       }
 
-      const data = await resp.json();
-      const latestTag = String(data.tag_name || '').replace(/^v/, '');
       const currentVer = APP_VERSION.replace(/^v/, '');
 
       if (!statusEl) return;
@@ -270,7 +284,7 @@ export class AboutModal {
           <span style="color: var(--status-warning); font-weight: 600;">
             无法读取当前构建的版本号，跳过版本比较。
           </span>
-          <a href="${data.html_url || 'https://github.com/chmzs/straditize-pro/releases/latest'}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-blue); text-decoration: underline; margin-left: 6px;">
+          <a href="${releaseUrl}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-blue); text-decoration: underline; margin-left: 6px;">
             前往 Releases 页面 &rarr;
           </a>
         `;
@@ -285,7 +299,7 @@ export class AboutModal {
           <span style="color: var(--status-warning); font-weight: 600;">
             发现新版本 v${latestTag}，当前为 v${currentVer}。
           </span>
-          <a href="${data.html_url || 'https://github.com/chmzs/straditize-pro/releases/latest'}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-blue); text-decoration: underline; margin-left: 6px;">
+          <a href="${releaseUrl}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-blue); text-decoration: underline; margin-left: 6px;">
             前往下载更新 &rarr;
           </a>
         `;
@@ -305,9 +319,13 @@ export class AboutModal {
       }
     } catch (err: any) {
       if (statusEl) {
+        const detail =
+          err?.name === 'AbortError'
+            ? '检查更新超时'
+            : (err instanceof Error ? err.message : '无法连接 GitHub');
         statusEl.innerHTML = `
           <span style="color: var(--text-muted);">
-            检查更新超时或无法连接 GitHub：可直接访问
+            ${detail}：可直接访问
             <a href="https://github.com/chmzs/straditize-pro/releases/latest" target="_blank" rel="noopener noreferrer" style="color: var(--accent-blue); text-decoration: underline;">Releases 页面</a>
             手动查看。
           </span>

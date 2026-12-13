@@ -43,6 +43,7 @@ Strictly adheres to Frozen Contracts v1.3 §2.7 (QaSummary) and §4 (Derived Qua
 from __future__ import annotations
 
 import math
+import re
 from typing import Any, Sequence
 import numpy as np
 
@@ -469,13 +470,206 @@ def _is_full_scale_bar_row(
     return any(delta <= 1e-9 for delta in neighbour_deltas)
 
 
+_SUMMARY_COLUMN_RE = re.compile(
+    r"^(?:total|sum|ap|nap|trees|herbs|shrubs|total\s+pollen|total\s+spores|总计|合计|总和)$",
+    re.IGNORECASE,
+)
+
+
+def _detect_axis_stroke_suspects(
+    columns_info: Sequence[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Detect columns whose baseline leaks Y-axis ink (many small repeated positive readings)."""
+    suspects: list[dict[str, Any]] = []
+    for idx, col in enumerate(columns_info):
+        series = _column_series(col)
+        zero_px = col.get("zero_px")
+        if series is None or not _is_number(zero_px) or len(series) < 5:
+            continue
+        zero = float(zero_px)
+        n_total = len(series)
+        n_zero = sum(1 for _, x in series if (x - zero) <= 1e-9)
+        pos_spans = [x - zero for _, x in series if 0.0 < (x - zero) <= 6.0]
+        if len(pos_spans) < 5:
+            continue
+
+        best_floor = 0.0
+        best_count = 0
+        for sp in pos_spans:
+            cnt = sum(1 for sp2 in pos_spans if abs(sp2 - sp) <= 0.5)
+            if cnt > best_count:
+                best_count = cnt
+                best_floor = sp
+
+        if best_count < 5 or (best_count / n_total) < 0.20:
+            continue
+        if n_zero > 0 and best_count < 3 * n_zero:
+            continue
+
+        raw_cur = (
+            col.get("current_stroke_px")
+            if _is_number(col.get("current_stroke_px"))
+            else col.get("axis_px")
+        )
+        current_stroke = float(raw_cur) if _is_number(raw_cur) else 2.0
+        delta_px = math.ceil(best_floor * 2.0) / 2.0
+        suggested_stroke = round(min(20.0, current_stroke + delta_px), 1)
+        if suggested_stroke <= current_stroke:
+            continue
+
+        pos_vals = [float(v) for v in (col.get("col_values") or []) if _is_number(v) and float(v) > 1e-9]
+        floor_value: float | None = None
+        if pos_vals:
+            min_v = min(pos_vals)
+            near_min = sorted(v for v in pos_vals if v <= min_v * 1.15 + 1e-6)
+            if near_min:
+                floor_value = round(near_min[len(near_min) // 2], 4)
+
+        suspects.append(
+            {
+                "column": str(col.get("name") or ""),
+                "col_index": col.get("col_index", idx),
+                "floor_px": round(best_floor, 2),
+                "floor_value": floor_value,
+                "repeat_count": best_count,
+                "total_horizons": n_total,
+                "current_stroke_px": round(current_stroke, 1),
+                "suggested_stroke_px": suggested_stroke,
+            }
+        )
+    return suspects
+
+
+def _detect_metadata_and_zero_anomalies(
+    columns_info: Sequence[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    zero_only: list[dict[str, Any]] = []
+    name_groups: dict[str, list[tuple[int, str]]] = {}
+    suspect_summary: list[dict[str, Any]] = []
+
+    for idx, col in enumerate(columns_info):
+        c_name = str(col.get("name") or "")
+        c_idx = col.get("col_index", idx)
+        c_vals = col.get("col_values") or []
+        if bool(col.get("calibrated")) and len(c_vals) > 0:
+            if max(abs(float(v)) for v in c_vals if _is_number(v)) <= 1e-9:
+                zero_only.append({"name": c_name, "col_index": c_idx})
+
+        norm = c_name.strip().lower()
+        if norm:
+            name_groups.setdefault(norm, []).append((c_idx, c_name))
+
+        if bool(col.get("include_in_sum", True)) and _SUMMARY_COLUMN_RE.match(c_name.strip()):
+            suspect_summary.append({"name": c_name, "col_index": c_idx})
+
+    duplicates = [
+        {
+            "name": items[0][1],
+            "count": len(items),
+            "col_indices": [it[0] for it in items],
+        }
+        for items in name_groups.values()
+        if len(items) > 1
+    ]
+    return zero_only, duplicates, suspect_summary
+
+
+def _detect_horizon_depth_anomalies(
+    horizons: Sequence[dict[str, Any]],
+    *,
+    primary_axis: str = "depth",
+    depth_increasing: bool = True,
+    agedepth_bounds: tuple[float, float] | None = None,
+    check_close_rows: bool = True,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    negative_depths: list[dict[str, Any]] = []
+    depth_anomalies: list[dict[str, Any]] = []
+    agedepth_out_of_range: list[dict[str, Any]] = []
+
+    if primary_axis != "age":
+        for h in horizons:
+            d = h.get("depth")
+            if _is_number(d) and float(d) < 0.0:
+                item: dict[str, Any] = {"depth": float(d)}
+                if h.get("row_px") is not None:
+                    item["row_px"] = int(h["row_px"])
+                negative_depths.append(item)
+
+        if agedepth_bounds is not None:
+            cp_min, cp_max = agedepth_bounds
+            for h in horizons:
+                d = h.get("depth")
+                if _is_number(d):
+                    df = float(d)
+                    if df < cp_min - 1e-6 or df > cp_max + 1e-6:
+                        item = {
+                            "depth": df,
+                            "min_cp_depth": cp_min,
+                            "max_cp_depth": cp_max,
+                        }
+                        if h.get("row_px") is not None:
+                            item["row_px"] = int(h["row_px"])
+                        agedepth_out_of_range.append(item)
+
+    ordered = sorted(
+        enumerate(horizons),
+        key=lambda pair: (
+            int(pair[1]["row_px"]) if pair[1].get("row_px") is not None else pair[0]
+        ),
+    )
+    for i in range(1, len(ordered)):
+        prev_h = ordered[i - 1][1]
+        curr_h = ordered[i][1]
+        r_prev = prev_h.get("row_px")
+        r_curr = curr_h.get("row_px")
+        if (
+            check_close_rows
+            and r_prev is not None
+            and r_curr is not None
+            and abs(int(r_curr) - int(r_prev)) <= 2
+        ):
+            depth_anomalies.append(
+                {
+                    "kind": "close_rows",
+                    "row_px": int(r_curr),
+                    "prev_row_px": int(r_prev),
+                    "depth": curr_h.get("depth"),
+                    "prev_depth": prev_h.get("depth"),
+                }
+            )
+        d_prev = prev_h.get("depth")
+        d_curr = curr_h.get("depth")
+        if _is_number(d_prev) and _is_number(d_curr):
+            dp = float(d_prev)
+            dc = float(d_curr)
+            if abs(dc - dp) <= 1e-6:
+                rec: dict[str, Any] = {"kind": "duplicate_depth", "depth": dc, "prev_depth": dp}
+                if r_curr is not None:
+                    rec["row_px"] = int(r_curr)
+                depth_anomalies.append(rec)
+            elif (depth_increasing and dc < dp) or (not depth_increasing and dc > dp):
+                rec = {"kind": "inverted_depth", "depth": dc, "prev_depth": dp}
+                if r_curr is not None:
+                    rec["row_px"] = int(r_curr)
+                depth_anomalies.append(rec)
+
+    return negative_depths, depth_anomalies, agedepth_out_of_range
+
+
 def compute_qa_summary(
     roi_id: str,
     roi_name: str,
     composition: bool,
     horizons: Sequence[dict[str, Any]],
     columns_info: Sequence[dict[str, Any]],
-    tolerance: float = 2.0,
+    tolerance: float | None = None,
+    *,
+    min_sum: float = 90.0,
+    max_sum: float | None = None,
+    primary_axis: str = "depth",
+    depth_increasing: bool = True,
+    agedepth_bounds: tuple[float, float] | None = None,
+    has_explicit_samples: bool = True,
 ) -> dict[str, Any]:
     """Compute QaSummary entity according to Frozen Contract v1.3 §2.7.
 
@@ -502,6 +696,30 @@ def compute_qa_summary(
     返回都给同一份结构 —— 前端不需要按"有没有数据"分支。
     """
     n_horizons = len(horizons)
+    lower_threshold = float(min_sum)
+    if max_sum is not None:
+        upper_threshold = float(max_sum)
+        effective_tolerance = max(0.0, upper_threshold - 100.0)
+    elif tolerance is not None:
+        effective_tolerance = float(tolerance)
+        upper_threshold = 100.0 + effective_tolerance
+    else:
+        effective_tolerance = 5.0
+        upper_threshold = 105.0
+
+    axis_stroke_suspects = _detect_axis_stroke_suspects(columns_info)
+    zero_only_columns, duplicate_column_names, suspect_summary_columns = (
+        _detect_metadata_and_zero_anomalies(columns_info)
+    )
+    negative_depths, depth_anomalies, agedepth_out_of_range = (
+        _detect_horizon_depth_anomalies(
+            horizons,
+            primary_axis=primary_axis,
+            depth_increasing=depth_increasing,
+            agedepth_bounds=agedepth_bounds,
+            check_close_rows=has_explicit_samples,
+        )
+    )
 
     # 总和门只累加**百分比列**：`include_in_sum` 由调用方按列单位给出（`is_percent_unit`）。
     # 不设这个掩码时，一张同时含 `%` 与 `粒/g` 的剖面会把浓度（量级 1e4）加进"百分比总和"，
@@ -527,8 +745,18 @@ def compute_qa_summary(
             "n_horizons_empty": 0,
             "empty_horizons": [],
             "sum": {"min": 0.0, "p50": 0.0, "max": 0.0, "mean": 0.0},
-            "tolerance": float(tolerance),
+            "tolerance": float(effective_tolerance),
+            "min_sum": round(lower_threshold, 1),
+            "max_sum": round(upper_threshold, 1),
             "violations_over": [],
+            "violations_under": [],
+            "negative_depths": negative_depths,
+            "depth_anomalies": depth_anomalies,
+            "agedepth_out_of_range": agedepth_out_of_range,
+            "axis_stroke_suspects": axis_stroke_suspects,
+            "zero_only_columns": zero_only_columns,
+            "duplicate_column_names": duplicate_column_names,
+            "suspect_summary_columns": suspect_summary_columns,
             "shortfall": {"min": 0.0, "max": 0.0, "mean": 0.0},
             "per_column_max": [],
             "sum_excluded_columns": excluded_columns,
@@ -575,10 +803,10 @@ def compute_qa_summary(
 
     # Composition gate violations (only checked when composition == True)
     violations_over: list[dict[str, Any]] = []
+    violations_under: list[dict[str, Any]] = []
     if composition:
-        threshold = 100.0 + float(tolerance)
         for h, s in zip(horizons, sums):
-            if s > threshold:
+            if s > upper_threshold:
                 over_item: dict[str, Any] = {
                     "depth": h.get("depth"),
                     "sum": round(s, 1),
@@ -586,6 +814,14 @@ def compute_qa_summary(
                 if h.get("row_px") is not None:
                     over_item["row_px"] = int(h["row_px"])
                 violations_over.append(over_item)
+            elif 1e-9 < s < lower_threshold:
+                under_item: dict[str, Any] = {
+                    "depth": h.get("depth"),
+                    "sum": round(s, 1),
+                }
+                if h.get("row_px") is not None:
+                    under_item["row_px"] = int(h["row_px"])
+                violations_under.append(under_item)
 
     # Shortfall statistics: 100 - sum for horizons with data (excess horizons have 0 shortfall)
     if composition:
@@ -646,8 +882,18 @@ def compute_qa_summary(
         "n_horizons_empty": n_horizons_empty,
         "empty_horizons": empty_horizons,
         "sum": sum_dict,
-        "tolerance": float(tolerance),
+        "tolerance": float(effective_tolerance),
+        "min_sum": round(lower_threshold, 1),
+        "max_sum": round(upper_threshold, 1),
         "violations_over": violations_over,
+        "violations_under": violations_under,
+        "negative_depths": negative_depths,
+        "depth_anomalies": depth_anomalies,
+        "agedepth_out_of_range": agedepth_out_of_range,
+        "axis_stroke_suspects": axis_stroke_suspects,
+        "zero_only_columns": zero_only_columns,
+        "duplicate_column_names": duplicate_column_names,
+        "suspect_summary_columns": suspect_summary_columns,
         "shortfall": shortfall_dict,
         "per_column_max": per_column_max,
         "n_uncalibrated": len(uncalibrated_columns),

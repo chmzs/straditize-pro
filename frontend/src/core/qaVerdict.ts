@@ -23,26 +23,42 @@
  * 像素/表格读取，也不产生替代数据。
  */
 
-import type { QaHorizonSummary } from '../types/pollen';
+import type {
+  QaAgeDepthOutOfRange,
+  QaAxisStrokeSuspect,
+  QaDepthAnomaly,
+  QaHorizonSummary,
+  QaSummary,
+} from '../types/pollen';
 
 export type QaLevel = 'green' | 'yellow' | 'red';
 
 export interface QaVerdictInput {
   /**
-   * 总和超过 `100% + tolerance` 的层位数。
+   * 总和超过 `100% + tolerance`（或 `maxSum`）的层位数。
    *
    * 面板侧来自后端 `qa.summarize().violations_over.length`（权威）：
    * 后端按同一 `tolerance` 逐层比对，前端不重算。
    */
   nOverHorizons: number;
+  /** 总和低于 `minSum`（默认 90%）的非空层位数。 */
+  nUnderHorizons?: number;
   /** 最大总和；`null` = 未知（不得当成 0）。 */
   maxSum: number | null;
   /** 容差（百分点），与后端 `qa.summarize` 的入参一致。 */
   tolerance: number;
+  /** 总和下限（默认 90%）。 */
+  minSum?: number;
+  /** 总和上限（默认 105%）。 */
+  maxSumThreshold?: number;
   /** 未在步骤 6 标定 X 刻度的列数（后端 `n_uncalibrated`）。 */
   nUncalibrated: number;
   /** **实际被检验**的层位数；0 表示空集，空集不得判通过。 */
   nChecked: number;
+  /** 负深度层位数（深度轴 < 0）。 */
+  nNegativeDepths?: number;
+  /** 疑似轴粗偏小列数。 */
+  nAxisStrokeSuspects?: number;
 }
 
 export interface QaVerdict {
@@ -53,19 +69,26 @@ export interface QaVerdict {
   detail: string;
 }
 
-/** 后端与前端共用的容差口径（百分点）。 */
-export const QA_DEFAULT_TOLERANCE = 2.0;
+/** 后端与前端共用的默认阈值（< 90% / > 105%）。 */
+export const QA_DEFAULT_MIN_SUM = 90.0;
+export const QA_DEFAULT_MAX_SUM = 105.0;
+export const QA_DEFAULT_TOLERANCE = 5.0;
 
 export function computeQaVerdict(input: QaVerdictInput): QaVerdict {
-  const { nOverHorizons, maxSum, tolerance, nUncalibrated, nChecked } = input;
+  const {
+    nOverHorizons,
+    nUnderHorizons = 0,
+    maxSum,
+    tolerance,
+    minSum = QA_DEFAULT_MIN_SUM,
+    maxSumThreshold,
+    nUncalibrated,
+    nChecked,
+    nNegativeDepths = 0,
+    nAxisStrokeSuspects = 0,
+  } = input;
+  const upperLimit = maxSumThreshold ?? 100 + tolerance;
 
-  // ① 空集：没有任何层位被检验 ⇒ 无信息，不得判通过。
-  //
-  // 注（2026-11-10）：这里在共享工作区里被留成了 `if (false && nChecked <= 0)`
-  // 并带一行 `[CANARY 临时删除空集守卫]` 注释——某个会话为了验证"空集不得绿"这条
-  // 判据临时把守卫注掉，之后没有还原。危险点：守卫被注掉后 `computeQaVerdict` 会走到
-  // 末尾的 green 分支，`999999 >= 85 && 0 <= 115` 那类"全绿陷阱"立刻复活——0 层位
-  // 质检也会报「门禁通过」。已恢复为真守卫，并保留此说明，避免再被当成可随手注掉的开关。
   if (nChecked <= 0) {
     return {
       level: 'yellow',
@@ -74,12 +97,33 @@ export function computeQaVerdict(input: QaVerdictInput): QaVerdict {
     };
   }
 
-  // ② 有层位总和越限：这是硬失败，必须先于其它分支报出来。
-  if (nOverHorizons > 0) {
-    const limit = 100 + tolerance;
+  // ② 有层位总和越限（高标或低标）：硬失败，优先于未标定报红。
+  if (nOverHorizons > 0 && nUnderHorizons > 0) {
     return {
       level: 'red',
-      headline: `组分总和超标报警 (发现 ${nOverHorizons} 个层位总和 > ${limit}%)`,
+      headline: `组分总和异常报警 (${nOverHorizons} 层 > ${upperLimit}%，${nUnderHorizons} 层 < ${minSum}%)`,
+      detail:
+        maxSum === null
+          ? `已检验 ${nChecked} 个层位`
+          : `已检验 ${nChecked} 个层位，最大总和 ${maxSum}%`,
+    };
+  }
+
+  if (nOverHorizons > 0) {
+    return {
+      level: 'red',
+      headline: `组分总和超标报警 (发现 ${nOverHorizons} 个层位总和 > ${upperLimit}%)`,
+      detail:
+        maxSum === null
+          ? `已检验 ${nChecked} 个层位`
+          : `已检验 ${nChecked} 个层位，最大总和 ${maxSum}%`,
+    };
+  }
+
+  if (nUnderHorizons > 0) {
+    return {
+      level: 'red',
+      headline: `组分总和低标报警 (发现 ${nUnderHorizons} 个层位总和 < ${minSum}%)`,
       detail:
         maxSum === null
           ? `已检验 ${nChecked} 个层位`
@@ -88,26 +132,30 @@ export function computeQaVerdict(input: QaVerdictInput): QaVerdict {
   }
 
   // ③ 没有越限计数、但已知最大和值越限（后端未必给出逐层清单时仍要拦住）。
-  if (maxSum !== null && maxSum > 100 + tolerance) {
+  if (maxSum !== null && maxSum > upperLimit) {
     return {
       level: 'red',
-      headline: `最大层位总和 ${maxSum}% 超出容差 (上限 ${100 + tolerance}%)`,
+      headline: `最大层位总和 ${maxSum}% 超出上限 (上限 ${upperLimit}%)`,
       detail: `已检验 ${nChecked} 个层位`,
     };
   }
 
-  // ④ 有列没标定：读数不完整，"合格"这句话就还不成立。
-  if (nUncalibrated > 0) {
+  // ④ 有列没标定 / 负深度 / 轴粗漏墨：读数存在已知风险，"合格"尚不成立。
+  if (nUncalibrated > 0 || nNegativeDepths > 0 || nAxisStrokeSuspects > 0) {
+    const reasons: string[] = [];
+    if (nUncalibrated > 0) reasons.push(`${nUncalibrated} 列未标定`);
+    if (nNegativeDepths > 0) reasons.push(`${nNegativeDepths} 个负深度层位`);
+    if (nAxisStrokeSuspects > 0) reasons.push(`${nAxisStrokeSuspects} 列疑似轴粗偏小`);
     return {
       level: 'yellow',
-      headline: `存在未标定列 (发现 ${nUncalibrated} 列未在步骤 6 标定 X 刻度，这些列不出数、导出记为空)`,
+      headline: `存在待核查项 (${reasons.join('，')})`,
       detail: `已检验 ${nChecked} 个层位`,
     };
   }
 
   return {
     level: 'green',
-    headline: `地学校验门禁通过：${nChecked} 个层位的组分总和都在 100% ± ${tolerance}% 内`,
+    headline: `地学校验门禁通过：${nChecked} 个层位的组分总和都在 ${minSum}%–${upperLimit}% 内`,
     detail: maxSum === null ? `已检验 ${nChecked} 个层位` : `已检验 ${nChecked} 个层位，最大总和 ${maxSum}%`,
   };
 }
@@ -172,6 +220,17 @@ export interface QaScopeSummary {
    * 是分叉的入口（issue #17）。
    */
   violations_over: QaHorizonSummary[];
+  violations_under?: QaHorizonSummary[];
+  negative_depths?: Array<{ depth: number; row_px?: number }>;
+  depth_anomalies?: QaDepthAnomaly[];
+  agedepth_out_of_range?: QaAgeDepthOutOfRange[];
+  axis_stroke_suspects?: QaAxisStrokeSuspect[];
+  zero_only_columns?: Array<{ name: string; col_index: number }>;
+  duplicate_column_names?: Array<{ name: string; count: number; col_indices: number[] }>;
+  suspect_summary_columns?: Array<{ name: string; col_index: number }>;
+  min_sum?: number;
+  max_sum?: number;
+  flags?: QaSummary['flags'];
   /** 空层位清单；后端**恒返回**（空集时为 `[]`，`qa.py:46` / `:148`）。 */
   empty_horizons: { depth: number | null; reason?: string }[];
   /** 各列峰值与声明刻度；后端**恒返回**（空集时为 `[]`，`qa.py:51` / `:153`）。 */
@@ -221,6 +280,9 @@ export interface QaAggregate {
   nHorizons: number;
   nHorizonsEmpty: number;
   nOverHorizons: number;
+  nUnderHorizons: number;
+  nNegativeDepths: number;
+  nAxisStrokeSuspects: number;
   maxSum: number | null;
   /** 各分区"非空层位平均缺额"的加权平均（按被检层位数加权）；无数据时为 null。 */
   shortfallMean: number | null;
@@ -339,7 +401,9 @@ function assertQaScopeContract(part: QaScopePart): void {
 export function aggregateQaScope(
   parts: QaScopePart[],
   skipped: QaScopeSkip[],
-  tolerance: number
+  tolerance: number,
+  minSum: number = QA_DEFAULT_MIN_SUM,
+  maxSumThreshold?: number
 ): QaAggregate {
   parts.forEach(assertQaScopeContract);
 
@@ -347,6 +411,18 @@ export function aggregateQaScope(
   const nHorizons = parts.reduce((sum, p) => sum + p.summary.n_horizons, 0);
   const nHorizonsEmpty = parts.reduce((sum, p) => sum + p.summary.n_horizons_empty, 0);
   const nOverHorizons = parts.reduce((sum, p) => sum + p.summary.violations_over.length, 0);
+  const nUnderHorizons = parts.reduce(
+    (sum, p) => sum + (p.summary.violations_under?.length ?? 0),
+    0
+  );
+  const nNegativeDepths = parts.reduce(
+    (sum, p) => sum + (p.summary.negative_depths?.length ?? 0),
+    0
+  );
+  const nAxisStrokeSuspects = parts.reduce(
+    (sum, p) => sum + (p.summary.axis_stroke_suspects?.length ?? 0),
+    0
+  );
   /* `n_uncalibrated` / `uncalibrated_columns` 是**唯二**允许可选的字段：
      空集提前返回（`qa.py:39-52`）确实不给它们。 */
   const nUncalibrated = parts.reduce(
@@ -375,10 +451,15 @@ export function aggregateQaScope(
 
   const verdict = computeQaVerdict({
     nOverHorizons,
+    nUnderHorizons,
     maxSum,
     tolerance,
+    minSum,
+    maxSumThreshold,
     nUncalibrated,
     nChecked,
+    nNegativeDepths,
+    nAxisStrokeSuspects,
   });
 
   const scopeLabel =
@@ -398,6 +479,9 @@ export function aggregateQaScope(
     nHorizons,
     nHorizonsEmpty,
     nOverHorizons,
+    nUnderHorizons,
+    nNegativeDepths,
+    nAxisStrokeSuspects,
     maxSum,
     shortfallMean,
     nUncalibrated,

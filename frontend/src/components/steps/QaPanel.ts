@@ -5,6 +5,8 @@ import { t } from '../../i18n';
 import { RpcClient } from '../../services/RpcClient';
 import { calUnitLabel } from '../../core/calUnit';
 import {
+  QA_DEFAULT_MIN_SUM,
+  QA_DEFAULT_TOLERANCE,
   aggregateHeadline,
   aggregateQaScope,
   type QaAggregate,
@@ -17,13 +19,21 @@ export const title = '8. 校验与质量诊断';
 
 // 缓存最近一次的 QA 诊断结果（**聚合**：所有有列分区）
 let latestAggregate: QaAggregate | null = null;
+let qaAggregateConsumer: ((agg: QaAggregate | null, refreshQa: () => void) => void) | null = null;
+
+export function setQaAggregateConsumer(
+  consumer: ((agg: QaAggregate | null, refreshQa: () => void) => void) | null
+): void {
+  qaAggregateConsumer = consumer;
+}
 /**
  * 上一次**已完成**聚合的指纹（容差 + 各分区 id/列数 + 层位数）。
  * 相同 ⇒ 不重复请求后端：这既打断重挂循环，也修掉"进一次步骤 8 连发 3 条
  * 完全相同的 `qa.summarize`"（实测 id 24/25/26）。
  */
 let latestAggregateKey: string | null = null;
-let currentTolerance = 2.0;
+let currentTolerance = QA_DEFAULT_TOLERANCE;
+let currentMinSum = QA_DEFAULT_MIN_SUM;
 /**
  * 正在飞行中的指纹。**必须同步写入**（在第一个 `await` 之前）：
  * 步骤 8 进入时 `mount()` 会被调用不止一次（`gotoStage` 一次 + Inspector 重渲染一次），
@@ -67,24 +77,28 @@ function bannerColorFor(level: string): string {
 }
 
 function renderExceptionsHtml(summary: QaSummary): string {
-  if (summary.violations_over.length === 0 && summary.empty_horizons.length === 0) {
-    return '<div style="color: var(--text-muted); text-align: center; padding: 8px; font-family: sans-serif;">未发现超标层位与空层位，指标正常</div>';
+  const underList = summary.violations_under ?? [];
+  if (summary.violations_over.length === 0 && underList.length === 0 && summary.empty_horizons.length === 0) {
+    return '<div style="color: var(--text-muted); text-align: center; padding: 8px; font-family: sans-serif;">未发现高低标或空层位异常</div>';
   }
   const cal = cachedData?.calibration;
   const axisLabel = cal?.primaryAxis === 'age' ? '年代' : '深度';
   const unitSuffix = cal?.unit ? ` ${calUnitLabel(cal)}` : '';
-  const violations = [...summary.violations_over];
+  const violations = [
+    ...summary.violations_over.map((v) => ({ ...v, kind: 'over' as const })),
+    ...underList.map((v) => ({ ...v, kind: 'under' as const })),
+  ];
   if (exceptionSortMode === 'sum_desc') {
-    violations.sort((a, b) => ((b.sum ?? 0) - (a.sum ?? 0)) || ((a.row_px ?? 0) - (b.row_px ?? 0)));
+    violations.sort((a, b) => (Math.abs((b.sum ?? 100) - 100) - Math.abs((a.sum ?? 100) - 100)) || ((a.row_px ?? 0) - (b.row_px ?? 0)));
   } else if (exceptionSortMode === 'sum_asc') {
-    violations.sort((a, b) => ((a.sum ?? 0) - (b.sum ?? 0)) || ((a.row_px ?? 0) - (b.row_px ?? 0)));
+    violations.sort((a, b) => (Math.abs((a.sum ?? 100) - 100) - Math.abs((b.sum ?? 100) - 100)) || ((a.row_px ?? 0) - (b.row_px ?? 0)));
   }
   return `
     ${violations
       .map(
         (v) => `
-      <div class="qa-exception-row" data-row-px="${v.row_px ?? ''}" style="display: flex; justify-content: space-between; padding: 2px 4px; color: var(--accent-red); border-bottom: 1px solid rgba(0,0,0,0.04); ${v.row_px != null ? 'cursor: pointer;' : ''}" title="${v.row_px != null ? `点击高亮并平移到对应层位线 (${axisLabel}: ${v.depth ?? '--'})` : ''}">
-        <span>超标 ${axisLabel}: ${v.depth !== null ? `${formatAxisVal(v.depth)}${unitSuffix}` : '[未标定]'}</span>
+      <div class="qa-exception-row" data-row-px="${v.row_px ?? ''}" style="display: flex; justify-content: space-between; padding: 2px 4px; color: ${v.kind === 'over' ? 'var(--accent-red)' : 'var(--status-warning)'}; border-bottom: 1px solid rgba(0,0,0,0.04); ${v.row_px != null ? 'cursor: pointer;' : ''}" title="${v.row_px != null ? `点击高亮并平移到对应层位线 (${axisLabel}: ${v.depth ?? '--'})` : ''}">
+        <span>${v.kind === 'over' ? '高标' : '低标'} ${axisLabel}: ${v.depth !== null ? `${formatAxisVal(v.depth)}${unitSuffix}` : '[未标定]'}</span>
         <span>Σ = <strong>${v.sum}%</strong></span>
       </div>
     `
@@ -143,10 +157,13 @@ function mergedView(agg: QaAggregate): QaSummary {
     empty_horizons: parts.flatMap((p) => p.summary.empty_horizons),
     sum: { min: 0.0, p50: 0.0, max: agg.maxSum ?? 0.0, mean: 0.0 },
     tolerance: currentTolerance,
+    min_sum: currentMinSum,
+    max_sum: 100 + currentTolerance,
     // 不做 `as` 强转：`QaScopeSummary.violations_over` 与 `QaSummary.violations_over`
     // 现在共用 `QaHorizonSummary`（同一份后端契约，见 `core/qaVerdict.ts` 的类型注释），
     // flatMap 自然给出 `QaHorizonSummary[]`。强转曾是两份形状不一致的补丁（issue #17）。
     violations_over: parts.flatMap((p) => p.summary.violations_over),
+    violations_under: parts.flatMap((p) => p.summary.violations_under ?? []),
     shortfall: { min: 0.0, max: 0.0, mean: agg.shortfallMean ?? 0.0 },
     per_column_max: parts.flatMap((p) => p.summary.per_column_max),
     n_uncalibrated: agg.nUncalibrated,
@@ -169,7 +186,10 @@ export function render(data: DiagramData): string {
         empty_horizons: [],
         sum: { min: 0.0, p50: 0.0, max: 0.0, mean: 0.0 },
         tolerance: currentTolerance,
+        min_sum: currentMinSum,
+        max_sum: 100 + currentTolerance,
         violations_over: [],
+        violations_under: [],
         shortfall: { min: 0.0, max: 0.0, mean: 0.0 },
         per_column_max: [],
       };
@@ -219,14 +239,24 @@ export function render(data: DiagramData): string {
         </div>
       </div>
 
-      <!-- 诊断参数调整 -->
+      <!-- 诊断参数调整（默认 < 90% / > 105%） -->
       <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 700;">门禁容差 (Tolerance)</span>
+          <span style="font-size: 11px; font-weight: 700;">总和下限 (Min)</span>
           <div style="display: flex; align-items: center; gap: 4px;">
-            <input type="number" id="qa-inp-tolerance" value="${summary.tolerance}" step="0.5" min="0" max="10" style="width: 50px; font-size: 11px; padding: 2px 4px;" />
+            <input type="number" id="qa-inp-min-sum" value="${summary.min_sum ?? currentMinSum}" step="1" min="0" max="100" style="width: 54px; font-size: 11px; padding: 2px 4px; text-align: right;" />
             <span style="font-size: 11px;">%</span>
           </div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-size: 11px; font-weight: 700;" title="上限 = 100% + 容差（当前 ${100 + summary.tolerance}%）">上限容差 (+%)</span>
+          <div style="display: flex; align-items: center; gap: 4px;">
+            <input type="number" id="qa-inp-tolerance" value="${summary.tolerance}" step="0.5" min="0" max="20" style="width: 54px; font-size: 11px; padding: 2px 4px; text-align: right;" />
+            <span style="font-size: 11px;">%</span>
+          </div>
+        </div>
+        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 6px;">
+          左侧栏已展开 10 项质检明细（含轴粗漏墨一键修正）。
         </div>
         <button id="btn-run-qa" class="ui-btn ui-btn--quiet ui-btn--xs" style="width: 100%; font-size: 11px; padding: 4px;">
           重新执行 QA 诊断
@@ -237,7 +267,7 @@ export function render(data: DiagramData): string {
       <div class="inspector-section" style="margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px;">
           <span id="qa-exceptions-title" style="font-size: 11px; font-weight: 700;">
-            异常诊断列表 (${summary.violations_over.length} 超标 / ${summary.empty_horizons.length} 空层)
+            总和异常 (${summary.violations_over.length} 高 / ${(summary.violations_under ?? []).length} 低 / ${summary.empty_horizons.length} 空)
           </span>
           <button type="button" id="btn-qa-sort-exceptions" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 10px; padding: 1px 6px;" title="点击切换排序：按异常从大到小 / 从小到大 / 按层位">
             ${exceptionSortLabel(exceptionSortMode)}
@@ -310,7 +340,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
 
     const exceptionsTitle = root.querySelector('#qa-exceptions-title');
     if (exceptionsTitle) {
-      exceptionsTitle.textContent = `异常诊断列表 (${summary.violations_over.length} 超标 / ${summary.empty_horizons.length} 空层)`;
+      exceptionsTitle.textContent = `总和异常 (${summary.violations_over.length} 高 / ${(summary.violations_under ?? []).length} 低 / ${summary.empty_horizons.length} 空)`;
     }
 
     const exceptionsEl = root.querySelector('#qa-exceptions-container');
@@ -321,6 +351,10 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
 
     const peaksEl = root.querySelector('#qa-column-peaks-container');
     if (peaksEl) peaksEl.innerHTML = renderColumnPeaksHtml(summary);
+
+    qaAggregateConsumer?.(agg, () => {
+      void triggerSummarize(true);
+    });
   };
 
   const sortBtn = root.querySelector('#btn-qa-sort-exceptions');
@@ -357,9 +391,14 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
   };
 
   const triggerSummarize = async (force = false) => {
+    const inpMin = root.querySelector('#qa-inp-min-sum') as HTMLInputElement | null;
+    const minSumVal = inpMin ? parseFloat(inpMin.value) : currentMinSum;
+    currentMinSum = Number.isFinite(minSumVal) ? Math.max(0, Math.min(100, minSumVal)) : QA_DEFAULT_MIN_SUM;
+
     const inpTol = root.querySelector('#qa-inp-tolerance') as HTMLInputElement | null;
-    const tol = inpTol ? parseFloat(inpTol.value) || 2.0 : currentTolerance;
-    currentTolerance = tol;
+    const tol = inpTol ? parseFloat(inpTol.value) : currentTolerance;
+    currentTolerance = Number.isFinite(tol) ? Math.max(0, tol) : QA_DEFAULT_TOLERANCE;
+    const maxSumVal = 100 + currentTolerance;
     const runBtn = root.querySelector('#btn-run-qa') as HTMLButtonElement | null;
 
     const rpc = ctx.rpcClient as RpcClient | undefined;
@@ -385,7 +424,8 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
 
       const cal = cachedData?.calibration;
       const key = JSON.stringify({
-        tol,
+        minSum: currentMinSum,
+        tol: currentTolerance,
         scope: checked.map((s) => [s.roiId, s.columnCount]),
         samples: cachedData?.samples?.length ?? 0,
         yCal: cal ? [cal.primaryAxis ?? '', cal.unit ?? '', cal.top_cm ?? '', cal.bottom_cm ?? ''] : null,
@@ -395,7 +435,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
             (sum, p) => sum + p.x + (p.source === 'main_1x' ? 0.13 : 0),
             0
           );
-          return `${pts.length}:${c.exaggeration_mult ?? ''}:${sig.toFixed(3)}`;
+          return `${pts.length}:${c.exaggeration_mult ?? ''}:${c.axis_stroke_px ?? ''}:${sig.toFixed(3)}`;
         }),
       });
       if (!force && key === latestAggregateKey && latestAggregate) {
@@ -418,7 +458,12 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
 
       const parts: QaScopePart[] = [];
       for (const { roiId, roiName, columnCount } of checked) {
-        const params = { tolerance: tol, roi_id: roiId };
+        const params = {
+          tolerance: currentTolerance,
+          min_sum: currentMinSum,
+          max_sum: maxSumVal,
+          roi_id: roiId,
+        };
         // 走共享客户端的唯一通路。曾经这里自己拼 JSON-RPC 信封 + 裸 fetch，并写成
         // `if (response.ok) { if (json.result) ... }` —— 本后端的应用级错误是
         // `HTTP 200 + body.error`，于是 `response.ok` 为真、`json.result` 为空，
@@ -431,7 +476,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         parts.push({ roiId, roiName, columnCount, summary });
       }
 
-      const agg = aggregateQaScope(parts, skipped, tol);
+      const agg = aggregateQaScope(parts, skipped, currentTolerance, currentMinSum, maxSumVal);
       latestAggregateKey = key;
       updateDomWithAggregate(agg);
       // 这里**不能**每次无条件 `ctx.onDataChange?.()`：它会 `Inspector.render()`
@@ -454,8 +499,12 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     void triggerSummarize(true);
   });
 
+  root.querySelector('#qa-inp-min-sum')?.addEventListener('change', () => {
+    void triggerSummarize();
+  });
+
   root.querySelector('#qa-inp-tolerance')?.addEventListener('change', () => {
-    triggerSummarize();
+    void triggerSummarize();
   });
 
   root.querySelector('#btn-qa-export')?.addEventListener('click', () => {

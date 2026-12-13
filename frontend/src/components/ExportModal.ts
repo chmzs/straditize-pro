@@ -11,6 +11,8 @@ import {
 } from './exportRowSetCaption';
 import {
   aggregateQaScope,
+  QA_DEFAULT_MAX_SUM,
+  QA_DEFAULT_MIN_SUM,
   QA_DEFAULT_TOLERANCE,
   type QaAggregate,
   type QaScopePart,
@@ -878,15 +880,25 @@ export class ExportModal {
         const parts: QaScopePart[] = [];
         for (const { roiId, roiName, columnCount } of checked) {
           const summary = await this.rpcClient.call<
-            { tolerance: number; roi_id: string },
+            { min_sum: number; max_sum: number; roi_id: string },
             QaSummary
-          >('qa.summarize', { tolerance: QA_DEFAULT_TOLERANCE, roi_id: roiId });
+          >('qa.summarize', {
+            min_sum: QA_DEFAULT_MIN_SUM,
+            max_sum: QA_DEFAULT_MAX_SUM,
+            roi_id: roiId,
+          });
           if (!summary || typeof summary !== 'object') {
             throw new Error(`qa.summarize 未返回汇总对象（违反契约）：分区 ${roiId}`);
           }
           parts.push({ roiId, roiName, columnCount, summary });
         }
-        latestAggregate = aggregateQaScope(parts, skipped, QA_DEFAULT_TOLERANCE);
+        latestAggregate = aggregateQaScope(
+          parts,
+          skipped,
+          QA_DEFAULT_TOLERANCE,
+          QA_DEFAULT_MIN_SUM,
+          QA_DEFAULT_MAX_SUM
+        );
         latestQaError = null;
       } catch (err) {
         latestAggregate = null;

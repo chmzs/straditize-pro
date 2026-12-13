@@ -662,6 +662,32 @@ export type QaFlags = Record<QaFlagName, QaFlagBlock>;
  * 唯一的第二个例外是 `flags`（#91/#92），它不是"后端可能不给"，而是
  * `QaPanel.ts::mergedView` 的聚合视图不携带逐行明细；单个分区返回里它恒在。
  */
+export interface QaAxisStrokeSuspect {
+  column: string;
+  col_index: number;
+  floor_px: number;
+  floor_value: number | null;
+  repeat_count: number;
+  total_horizons: number;
+  current_stroke_px: number;
+  suggested_stroke_px: number;
+}
+
+export interface QaDepthAnomaly {
+  kind: 'close_rows' | 'duplicate_depth' | 'inverted_depth';
+  row_px?: number;
+  prev_row_px?: number;
+  depth?: number | null;
+  prev_depth?: number | null;
+}
+
+export interface QaAgeDepthOutOfRange {
+  depth: number;
+  row_px?: number;
+  min_cp_depth: number;
+  max_cp_depth: number;
+}
+
 export interface QaSummary {
   roi_id: string;
   roi_name: string;
@@ -672,7 +698,17 @@ export interface QaSummary {
   empty_horizons: QaHorizonSummary[];
   sum: { min: number; p50: number; max: number; mean: number };
   tolerance: number;
+  min_sum?: number;
+  max_sum?: number;
   violations_over: QaHorizonSummary[];
+  violations_under?: QaHorizonSummary[];
+  negative_depths?: Array<{ depth: number; row_px?: number }>;
+  depth_anomalies?: QaDepthAnomaly[];
+  agedepth_out_of_range?: QaAgeDepthOutOfRange[];
+  axis_stroke_suspects?: QaAxisStrokeSuspect[];
+  zero_only_columns?: Array<{ name: string; col_index: number }>;
+  duplicate_column_names?: Array<{ name: string; count: number; col_indices: number[] }>;
+  suspect_summary_columns?: Array<{ name: string; col_index: number }>;
   shortfall: { min: number; max: number; mean: number };
   per_column_max: QaColumnMax[];
   /** 逐行诊断旗标（#91/#92）。后端两条出口都给；可选性的来由见上方类注释。 */

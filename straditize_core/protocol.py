@@ -250,6 +250,7 @@ ALL_RPC_METHODS: tuple[str, ...] = (
     "samples.set",
     "shutdown",
     "straditize.getDiagramData",
+    "system.checkUpdate",
     "system.getConfig",
     "system.getLogInfo",
     "system.logClientError",

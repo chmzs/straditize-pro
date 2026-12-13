@@ -7,6 +7,8 @@ import { groupColorAt } from './canvas/groupColor';
 import { t, onLocaleChange } from '../i18n';
 import { notifyError } from '../ui/feedback';
 import { renderActiveColumnSuspectNotice } from './steps/SuspectBlockNotice';
+import type { QaAggregate } from '../core/qaVerdict';
+import { getQaIssueTotalCount, renderSidebarQaView } from './SidebarQaView';
 
 /** 标度值显示：整数原样，非整数保留 1 位小数。
  *  实测几何算出来的满刻度常是 49.799196787148595 这种，直接显示等于把浮点误差当读数。 */
@@ -57,6 +59,13 @@ export class Sidebar {
   private restoringInlineEdit = false;
   private delArmedAt: number = 0;
   private delArmedColId: string = '';
+  private workflowStage: number = 1;
+  private qaShowColumnsFallback: boolean = false;
+  private qaAggregate: QaAggregate | null = null;
+  private qaHandlers: {
+    onFocusSampleRow?: (rowPx: number) => void;
+    onApplySuggestedStroke?: (colIndex: number, suggestedPx: number, colName: string) => Promise<void>;
+  } = {};
 
   constructor(data: DiagramData, callbacks: SidebarCallbacks) {
     this.data = data;
@@ -95,6 +104,31 @@ export class Sidebar {
   public updateData(data: DiagramData): void {
     this.data = data;
     this.renderPreservingInlineEdit();
+  }
+
+  public setWorkflowStage(stage: number): void {
+    if (this.workflowStage === stage) return;
+    this.workflowStage = stage;
+    if (stage !== 8) {
+      this.qaShowColumnsFallback = false;
+    }
+    this.renderPreservingInlineEdit();
+  }
+
+  public setQaAggregate(
+    agg: QaAggregate | null,
+    handlers?: {
+      onFocusSampleRow?: (rowPx: number) => void;
+      onApplySuggestedStroke?: (colIndex: number, suggestedPx: number, colName: string) => Promise<void>;
+    }
+  ): void {
+    this.qaAggregate = agg;
+    if (handlers) {
+      this.qaHandlers = handlers;
+    }
+    if (this.workflowStage === 8 && !this.qaShowColumnsFallback) {
+      this.renderPreservingInlineEdit();
+    }
   }
 
   /**
@@ -213,8 +247,43 @@ export class Sidebar {
   }
 
   public render(): void {
-    const listEl = this.element.querySelector<HTMLElement>('#taxa-list-container');
+    const isQaSidebar = this.workflowStage === 8 && !this.qaShowColumnsFallback;
+    const listEl = this.element.querySelector<HTMLElement>(
+      isQaSidebar ? '#qa-sidebar-list-container' : '#taxa-list-container'
+    );
     const prevScrollTop = listEl ? listEl.scrollTop : 0;
+
+    if (isQaSidebar) {
+      const totalIssues = getQaIssueTotalCount(this.qaAggregate);
+      this.element.innerHTML = `
+        <div class="sidebar-header">
+          <div class="sidebar-title">
+            <svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+            </svg>
+            <span>质检排查清单</span>
+          </div>
+          <div class="sidebar-header-actions">
+            <span class="badge" title="发现的异常项总数">${totalIssues}</span>
+            <button id="btn-sidebar-qa-toggle-cols" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 10px; padding: 2px 6px;" title="临时切回属种列清单">
+              列清单
+            </button>
+            <button id="btn-collapse-sidebar" class="ui-icon-btn panel-toggle" aria-label="${t('sidebar.collapseTitle')}" title="${t('sidebar.collapseTitle')}">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        ${renderSidebarQaView(this.qaAggregate, this.data)}
+      `;
+      this.bindEvents();
+      const newQaListEl = this.element.querySelector<HTMLElement>('#qa-sidebar-list-container');
+      if (newQaListEl && prevScrollTop > 0) {
+        newQaListEl.scrollTop = prevScrollTop;
+      }
+      return;
+    }
 
     this.element.innerHTML = `
       <div class="sidebar-header">
@@ -226,6 +295,11 @@ export class Sidebar {
         </div>
         <div class="sidebar-header-actions">
           <span class="badge">${this.data.columns.length}</span>
+          ${
+            this.workflowStage === 8
+              ? `<button id="btn-sidebar-qa-toggle-cols" class="ui-btn ui-btn--primary ui-btn--xs" style="font-size: 10px; padding: 2px 6px;" title="切回 Step 8 质检排查清单">返回质检</button>`
+              : ''
+          }
           <button id="btn-collapse-sidebar" class="ui-icon-btn panel-toggle" aria-label="${t('sidebar.collapseTitle')}" title="${t('sidebar.collapseTitle')}">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="15 18 9 12 15 6"/>
@@ -575,6 +649,57 @@ export class Sidebar {
           searchInp.blur();
           this.render();
         }
+      });
+    }
+
+    // Step 8 质检排查清单 ↔ 列清单切换与交互
+    this.element.querySelector('#btn-sidebar-qa-toggle-cols')?.addEventListener('click', () => {
+      this.qaShowColumnsFallback = !this.qaShowColumnsFallback;
+      this.render();
+    });
+
+    const qaContainer = this.element.querySelector('#qa-sidebar-list-container');
+    if (qaContainer) {
+      qaContainer.querySelectorAll('.btn-apply-suggested-stroke').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const el = btn as HTMLButtonElement;
+          const colIdx = Number(el.getAttribute('data-col-index'));
+          const suggestedPx = Number(el.getAttribute('data-suggested-stroke'));
+          const colName = el.getAttribute('data-col-name') || '';
+          if (Number.isFinite(colIdx) && Number.isFinite(suggestedPx)) {
+            el.disabled = true;
+            void this.qaHandlers
+              .onApplySuggestedStroke?.(colIdx, suggestedPx, colName)
+              .finally(() => {
+                el.disabled = false;
+              });
+          }
+        });
+      });
+
+      qaContainer.querySelectorAll('.qa-jump-horizon').forEach((row) => {
+        row.addEventListener('click', () => {
+          const raw = row.getAttribute('data-row-px');
+          const rowPx = raw ? Number(raw) : Number.NaN;
+          if (Number.isFinite(rowPx)) {
+            this.qaHandlers.onFocusSampleRow?.(rowPx);
+          }
+        });
+      });
+
+      qaContainer.querySelectorAll('.qa-jump-col').forEach((row) => {
+        row.addEventListener('click', () => {
+          const colName = row.getAttribute('data-col-name');
+          const colIdxAttr = row.getAttribute('data-col-index');
+          const col =
+            (colIdxAttr !== null && colIdxAttr !== ''
+              ? this.data.columns.find((c) => c.col_index === Number(colIdxAttr))
+              : undefined) || this.data.columns.find((c) => c.name === colName);
+          if (col?.id) {
+            this.callbacks.onSelectTaxa(col.id);
+          }
+        });
       });
     }
 

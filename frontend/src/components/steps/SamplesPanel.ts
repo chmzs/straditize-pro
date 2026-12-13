@@ -9,6 +9,8 @@ import { showConfirmDialog } from '../../ui/confirm';
 import { renderResetButton } from '../../ui/resetButton';
 import { pushSamplesUndo } from '../../core/undoRuntime';
 import type { SampleRowSnapshot } from '../../core/undoActions';
+import { resolveAxisStroke } from '../../core/axisStroke';
+import { resolveColumnGroup } from '../../core/columnGroup';
 
 export const step = 7;
 export const title = '7. 拐点与采样层位';
@@ -32,6 +34,73 @@ function formatHorizonDepth(val: number): string {
   if (!Number.isFinite(val)) return String(val);
   const rounded = Number(val.toFixed(2));
   return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
+function collectStep7QuickWarnings(data: DiagramData): {
+  negativeRowPx: number | null;
+  negativeCount: number;
+  closeOrDupCount: number;
+  strokeSuspectCols: string[];
+} {
+  const samples = data.samples || [];
+  const cal = data.calibration;
+  const isAgeAxis = cal?.primaryAxis === 'age';
+  let negativeCount = 0;
+  let negativeRowPx: number | null = null;
+  let closeOrDupCount = 0;
+
+  const sorted = [...samples].sort((a, b) => a.row_px - b.row_px);
+  for (let i = 0; i < sorted.length; i++) {
+    const s = sorted[i];
+    if (!isAgeAxis && s.depth != null && Number.isFinite(s.depth) && s.depth < 0) {
+      negativeCount++;
+      if (negativeRowPx === null) negativeRowPx = s.row_px;
+    }
+    if (i > 0) {
+      const prev = sorted[i - 1];
+      if (Math.abs(s.row_px - prev.row_px) <= 2) {
+        closeOrDupCount++;
+      } else if (
+        s.depth != null &&
+        prev.depth != null &&
+        Number.isFinite(s.depth) &&
+        Number.isFinite(prev.depth) &&
+        Math.abs(s.depth - prev.depth) <= 1e-6
+      ) {
+        closeOrDupCount++;
+      }
+    }
+  }
+
+  const strokeSuspectCols: string[] = [];
+  if (samples.length > 0) {
+    const rois = data.rois || (data.roi ? [data.roi] : []);
+    for (const col of data.columns || []) {
+      const pts = col.curvePoints || [];
+      if (pts.length < 5) continue;
+      const roiOfCol = rois.find((r) => r.id === col.roi_id) || data.roi;
+      const group = resolveColumnGroup(col, roiOfCol);
+      const zero = col.startX + resolveAxisStroke(col, group);
+      let nZero = 0;
+      const posSpans: number[] = [];
+      for (const p of pts) {
+        const sp = p.x - zero;
+        if (sp <= 1e-9) nZero++;
+        else if (sp <= 6.0) posSpans.push(sp);
+      }
+      if (posSpans.length < 5) continue;
+      let bestCount = 0;
+      for (const sp of posSpans) {
+        const cnt = posSpans.filter((sp2) => Math.abs(sp2 - sp) <= 0.5).length;
+        if (cnt > bestCount) bestCount = cnt;
+      }
+      if (bestCount >= 5 && bestCount / pts.length >= 0.2 && (nZero === 0 || bestCount >= 3 * nZero)) {
+        strokeSuspectCols.push(col.name || col.id);
+      }
+    }
+  }
+
+  return { negativeRowPx, negativeCount, closeOrDupCount, strokeSuspectCols };
 }
 
 /** 自动共识提取参数状态缓存（默认按地学用户实测黄金组合：仅波峰 + 强共振(≥2列) + 自适应密度） */
@@ -88,10 +157,32 @@ export function render(data: DiagramData): string {
     spanPx > 0 && spanValue > 0
       ? `${(spanValue / spanPx).toFixed(3)} ${unitLabel}/px`
       : t('step7.resolutionUnknown');
+  const quickWarn = collectStep7QuickWarnings(data);
+  const warnParts: string[] = [];
+  if (quickWarn.negativeCount > 0) {
+    warnParts.push(
+      `<button type="button" id="btn-step7-jump-neg-depth" data-row-px="${quickWarn.negativeRowPx ?? ''}" style="background: none; border: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-weight: 600;">发现 ${quickWarn.negativeCount} 个负深度层位（&lt;0）</button>`
+    );
+  }
+  if (quickWarn.closeOrDupCount > 0) {
+    warnParts.push(`${quickWarn.closeOrDupCount} 处层位过近/重复`);
+  }
+  if (quickWarn.strokeSuspectCols.length > 0) {
+    const preview = quickWarn.strokeSuspectCols.slice(0, 2).join('、');
+    const extra = quickWarn.strokeSuspectCols.length > 2 ? ` 等 ${quickWarn.strokeSuspectCols.length} 列` : '';
+    warnParts.push(`疑似轴粗偏小漏墨：${preview}${extra}（进 Step 8 可一键修正）`);
+  }
+  const quickWarningBanner =
+    warnParts.length > 0
+      ? `<div id="step7-quick-warning" style="margin-bottom: 8px; padding: 6px 8px; border-radius: 5px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.45); color: var(--status-warning); font-size: 10.5px; line-height: 1.45;">
+          质检预提醒：${warnParts.join('；')}
+        </div>`
+      : '';
 
   return `
     <div class="step-panel" data-step="7" style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
       <div class="step-title">${t('step7.title')}</div>
+      ${quickWarningBanner}
 
       <!-- 自动采样共识发现 -->
       <div class="inspector-section" style="padding: 8px; background: var(--bg-tertiary); border-radius: 6px; margin-bottom: 8px; border: 1px solid var(--border-color);" title="${t('step7.consensusDesc')}">
@@ -476,6 +567,14 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         notifyError(err instanceof Error ? err.message : String(err));
       }
     });
+  });
+
+  root.querySelector('#btn-step7-jump-neg-depth')?.addEventListener('click', (e) => {
+    const raw = (e.currentTarget as HTMLElement).getAttribute('data-row-px');
+    const rowPx = raw ? Number(raw) : Number.NaN;
+    if (Number.isFinite(rowPx)) {
+      ctx.onFocusSampleRow?.(rowPx);
+    }
   });
 
   root.querySelector('#btn-apply-samples-next')?.addEventListener('click', () => {

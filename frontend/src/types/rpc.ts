@@ -149,6 +149,7 @@ export type RpcMethod =
   | 'samples.set'
   | 'shutdown'
   | 'straditize.getDiagramData'
+  | 'system.checkUpdate'
   | 'system.getConfig'
   | 'system.getLogInfo'
   | 'system.logClientError'

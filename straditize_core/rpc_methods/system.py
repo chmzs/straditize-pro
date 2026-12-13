@@ -256,6 +256,93 @@ def register(dispatcher: Any, session: Any) -> None:
 
     dispatcher.register_method("system.updateConfig", rpc_update_config)
 
+    def rpc_check_update(
+        repo: str = "chmzs/straditize-pro",
+    ) -> dict[str, Any]:
+        """Check latest GitHub release tag via release page 302 Location (avoids API rate limit)."""
+        import re
+        import socket
+        import urllib.error
+        import urllib.request
+
+        clean_repo = str(repo or "chmzs/straditize-pro").strip().strip("/")
+        releases_url = f"https://github.com/{clean_repo}/releases/latest"
+
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+                return None
+
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler(urllib.request.getproxies()),
+            _NoRedirect(),
+        )
+        req = urllib.request.Request(
+            releases_url,
+            method="HEAD",
+            headers={"User-Agent": "StraditizePro-UpdateChecker"},
+        )
+        try:
+            with opener.open(req, timeout=8) as resp:
+                final_url = str(getattr(resp, "url", "") or releases_url)
+                m = re.search(r"/releases/tag/v?([^/?#]+)", final_url)
+                if m:
+                    return {
+                        "ok": True,
+                        "latest_tag": m.group(1),
+                        "html_url": final_url,
+                    }
+                return {
+                    "ok": False,
+                    "error_kind": "parse",
+                    "message": "无法从 GitHub Releases 页面解析最新版本号。",
+                    "html_url": releases_url,
+                }
+        except urllib.error.HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308):
+                location = str(exc.headers.get("Location") or "")
+                m = re.search(r"/releases/tag/v?([^/?#]+)", location)
+                if m:
+                    return {
+                        "ok": True,
+                        "latest_tag": m.group(1),
+                        "html_url": location or releases_url,
+                    }
+                return {
+                    "ok": False,
+                    "error_kind": "parse",
+                    "message": "Releases 重定向地址中未包含版本号标签。",
+                    "html_url": location or releases_url,
+                }
+            if exc.code in (403, 429):
+                return {
+                    "ok": False,
+                    "error_kind": "rate_limit",
+                    "message": f"GitHub 请求受限 (HTTP {exc.code})，请直接访问 Releases 页面查看。",
+                    "html_url": releases_url,
+                }
+            return {
+                "ok": False,
+                "error_kind": "http",
+                "message": f"GitHub 返回 HTTP {exc.code}，请稍后再试或手动查看 Releases 页面。",
+                "html_url": releases_url,
+            }
+        except (TimeoutError, socket.timeout):
+            return {
+                "ok": False,
+                "error_kind": "timeout",
+                "message": "连接 GitHub 超时（>8s），请检查代理设置或手动访问 Releases 页面。",
+                "html_url": releases_url,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "error_kind": "network",
+                "message": f"无法连接 GitHub（{exc}），可手动访问 Releases 页面查看。",
+                "html_url": releases_url,
+            }
+
+    dispatcher.register_method("system.checkUpdate", rpc_check_update)
+
 
 _COLUMN_PALETTE: tuple[str, ...] = (
     "#38bdf8",

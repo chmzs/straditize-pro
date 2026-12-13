@@ -54,6 +54,7 @@ import { resolveColumnGroup } from './core/columnGroup';
 import { resolveAxisStroke } from './core/axisStroke';
 import { handleTickPicked } from './components/steps/XTicksPanel';
 import { setSplitConfirmed } from './components/steps/NamingPanel';
+import { setQaAggregateConsumer } from './components/steps/QaPanel';
 import { Toolbar } from './components/Toolbar';
 import { Sidebar } from './components/Sidebar';
 import { PropertyPanel } from './components/PropertyPanel';
@@ -754,6 +755,7 @@ async function bootstrap() {
       updateFooter: () => updateFooter(),
       getRoiCommitPromise: () => cleanupManager.getRoiCommitPromise(),
       onStageChange: (stage) => {
+        sidebar?.setWorkflowStage(stage);
         try {
           sessionStorage.setItem('straditize-workflow-stage', String(stage));
         } catch {
@@ -796,6 +798,42 @@ async function bootstrap() {
       setHudNotice,
     })
   );
+
+  setQaAggregateConsumer((agg, refreshQa) => {
+    sidebar?.setQaAggregate(agg, {
+      onFocusSampleRow: (rowPx: number) => {
+        canvasComponent.scrollToSampleRow(rowPx);
+      },
+      onApplySuggestedStroke: async (colIndex: number, suggestedPx: number, colName: string) => {
+        try {
+          const res = await rpcClient.updateColumn(colIndex, { axis_stroke_px: suggestedPx });
+          const targetCol = canvasComponent.data.columns.find((c) => c.col_index === colIndex);
+          if (targetCol) {
+            targetCol.axis_stroke_px = res?.column?.axis_stroke_px ?? suggestedPx;
+          }
+          if (res?.updated_group?.id) {
+            const rois = canvasComponent.data.rois || (canvasComponent.data.roi ? [canvasComponent.data.roi] : []);
+            for (const r of rois) {
+              const grp = r.x_groups?.find((g) => g.id === res.updated_group?.id);
+              if (grp) {
+                Object.assign(grp, res.updated_group);
+                if ('calib_mark' in res.updated_group) {
+                  setGroupCalibMark(grp.id, res.updated_group.calib_mark ?? null);
+                }
+                break;
+              }
+            }
+          }
+          canvasComponent.requestRender();
+          inspector?.updateData(canvasComponent.data);
+          setHudNotice(`已将「${colName}」单列轴线粗设为 ${suggestedPx}px 并重算标定斜率`);
+          refreshQa();
+        } catch (err) {
+          reportBackendFailure('应用建议轴粗', err);
+        }
+      },
+    });
+  });
 
   function interpolate1D(xTarget: number, xs: number[], ys: number[]): number | null {
     if (xs.length === 0 || ys.length === 0 || xs.length !== ys.length) return null;

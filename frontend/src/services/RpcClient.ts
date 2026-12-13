@@ -1502,6 +1502,16 @@ export class RpcClient {
     return this.call<void, SystemConfig>('system.getConfig');
   }
 
+  public async checkUpdate(): Promise<{
+    ok: boolean;
+    latest_tag?: string;
+    html_url?: string;
+    error_kind?: string;
+    message?: string;
+  }> {
+    return this.call('system.checkUpdate', {});
+  }
+
   public async updateSystemConfig(
     updates: Partial<SystemConfig> & { allowed_hosts?: string[] | string }
   ): Promise<{ success: boolean; config: SystemConfig; message?: string }> {
