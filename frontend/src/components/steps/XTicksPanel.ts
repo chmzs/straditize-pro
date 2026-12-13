@@ -13,7 +13,7 @@ import {
   renderActiveColumnSuspectNotice,
   renderOtherSuspectColumnsSummary,
 } from './SuspectBlockNotice';
-import { DEFAULT_AXIS_STROKE_PX, resolveAxisStroke } from '../../core/axisStroke';
+import { DEFAULT_AXIS_STROKE_PX, resolveAxisStroke, roundPx } from '../../core/axisStroke';
 import { resolveColumnGroup } from '../../core/columnGroup';
 import { resolveColumnAtX } from '../../core/tickRouting';
 import { clearAllGroupCalibMarks, getGroupCalibMark, setGroupCalibMark } from '../canvas/groupCalibMarks';
@@ -178,9 +178,10 @@ export function render(data: DiagramData): string {
 
   // 统计各组包含的列
   const groupCols = cols.filter((c) => (c.x_group_id || activeRoi?.default_group_id) === currentGroupId);
-  // 仅本列作用域必须锁定在当前选中的组内，避免切换组 Tab 后继续显示/编辑上一组活动列的轴粗覆盖。
-  const activeColForGroup =
-    groupCols.find((c) => c.id === data.activeTaxaId) || groupCols[0] || null;
+  // 仅当画布显式选中了属于当前组的列时，才展示「单列(列名)」覆盖；未选列时不静默绑定第一列。
+  const activeColForGroup = data.activeTaxaId
+    ? groupCols.find((c) => c.id === data.activeTaxaId) || null
+    : null;
   // 「删除本组」恒常渲染，但默认组 / 只有一个组时不可用：位置固定，禁用态即状态。
   const canDeleteGroup = groups.length > 1 && currentGroupId !== activeRoi?.default_group_id;
 
@@ -503,8 +504,8 @@ export function render(data: DiagramData): string {
           <div style="display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 6px 6px; margin-bottom: 6px;">
             <label for="inp-axis-stroke" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap;">轴线粗细</label>
             <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
-              <input type="number" id="inp-axis-stroke" value="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : ''}" placeholder="${DEFAULT_AXIS_STROKE_PX}" min="0" max="20" step="1"
-                     title="Y 轴轴线的描边宽度（像素）。0 点 = 左缘 + 它。填了就不再从像素里猜。目视估读即可（0–20px）。"
+              <input type="number" id="inp-axis-stroke" value="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : ''}" placeholder="${DEFAULT_AXIS_STROKE_PX}" min="0" max="20" step="0.1"
+                     title="Y 轴轴线的描边宽度（像素，支持 0.1px）。0 点 = 左缘 + 它。填了就不再从像素里猜（0–20px）。"
                      style="width: 54px; font-size: var(--font-size-xs); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
               <span style="font-size: var(--font-size-xs); color: var(--text-muted); flex-shrink: 0;">px</span>
               <button type="button" id="btn-apply-axis-stroke-all-groups" class="ui-btn ui-btn--secondary ui-btn--xs"
@@ -512,15 +513,15 @@ export function render(data: DiagramData): string {
                       title="将当前轴线粗细一键应用到本 ROI 的全部分组">应用到全组</button>
             </div>
 
-            <label for="inp-col-axis-stroke" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${activeColForGroup ? `仅覆盖当前列「${activeColForGroup.name}」的轴线粗（留空 = 跟随组）` : '当前组内暂无列'}">单列${activeColForGroup ? `(${activeColForGroup.name})` : '覆盖'}</label>
+            <label for="inp-col-axis-stroke" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${activeColForGroup ? `仅覆盖当前列「${activeColForGroup.name}」的轴线粗（留空 = 跟随组）` : '请先在画布上点选一列后再设置单列覆盖'}">单列${activeColForGroup ? `(${activeColForGroup.name})` : '覆盖'}</label>
             <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
-              <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : String(DEFAULT_AXIS_STROKE_PX)}" min="0" max="20" step="1" ${activeColForGroup ? '' : 'disabled'}
-                     title="${activeColForGroup ? '只改当前这一列的 0 点位置。留空 = 跟随组值。' : '当前组内暂无列'}"
+              <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${activeColForGroup ? (currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : String(DEFAULT_AXIS_STROKE_PX)) : ''}" min="0" max="20" step="0.1" ${activeColForGroup ? '' : 'disabled'}
+                     title="${activeColForGroup ? '只改当前这一列的 0 点位置（支持 0.1px）。留空 = 跟随组值。' : '请先在画布上点选一列后再设置单列覆盖'}"
                      style="width: 54px; font-size: var(--font-size-xs); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
               <span style="font-size: var(--font-size-xs); color: var(--text-muted); flex-shrink: 0;">px</span>
               ${axisStrokeColOverride != null
                 ? `<button type="button" id="btn-clear-col-axis-stroke" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 1px 6px; margin-left: auto; white-space: nowrap;" title="清除本列的轴粗覆盖，回到组值（发 axis_stroke_px: null）">回到组值</button>`
-                : `<span style="font-size: 10px; color: var(--text-muted); white-space: nowrap;">留空跟随组</span>`}
+                : `<span style="font-size: 10px; color: var(--text-muted); white-space: nowrap;">${activeColForGroup ? '留空跟随组' : '点选列后可改'}</span>`}
             </div>
 
             <label for="inp-zero-value" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap;" title="绿线（0 点）对应的真实数值，默认 0；z-score 或非零起点列可设为如 -3 或 20">0 线起始值</label>
@@ -844,7 +845,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       notifyError('请点在绿线（0 点）右侧的刻度上；0 点及其左侧无法确定斜率。');
       return;
     }
-    state.pendingTick = { px: Math.round(pt.x), dist: pt.x - zero, col_id: col.id };
+    state.pendingTick = { px: roundPx(pt.x), dist: pt.x - zero, col_id: col.id };
     if (g?.id) {
       state.selectedGroupId = g.id;
     }
@@ -871,7 +872,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       const raw = (e.target as HTMLInputElement).value.trim();
       const parsed = raw === '' ? null : Number.parseFloat(raw);
       const next =
-        parsed != null && Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, 20) : null;
+        parsed != null && Number.isFinite(parsed) && parsed >= 0 ? roundPx(Math.min(parsed, 20)) : null;
       const group = activeRoi()?.x_groups?.find((g) => g.id === effectiveGroupId());
       if (!group) return;
       const previous = group.axis_stroke_px ?? null;
@@ -907,7 +908,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         notifyError('轴线粗细必须是 0–20 之间的数字（或留空恢复默认）。');
         return;
       }
-      const next = parsed != null ? parsed : null;
+      const next = parsed != null ? roundPx(parsed) : null;
       try {
         for (const g of roi.x_groups) {
           const existingMark = getGroupCalibMark(g.id, g);
@@ -993,6 +994,20 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     // 单列覆盖：只改当前列的 0 点位置（组值仍是初值）。留空 = 清掉覆盖、回到组值。
     // 列级字段分列时不会写，所以这里写的值跨会话保留；改完必须整块重渲染——
     // 0 点像素是渲染时写进模板的（与上面组输入框同理）。
+    const activeColumnInCurrentGroup = () => {
+      const cols = state.cachedData?.columns || [];
+      const activeId = state.cachedData?.activeTaxaId;
+      if (!activeId) return null;
+      const rois = state.cachedData?.rois || [];
+      const curRoi = rois.find((r) => r.id === state.cachedData?.active_roi_id) || rois[0];
+      const gid = state.selectedGroupId || curRoi?.default_group_id;
+      return (
+        cols.find(
+          (c) => c.id === activeId && (!gid || (c.x_group_id || curRoi?.default_group_id) === gid)
+        ) || null
+      );
+    };
+
     root.querySelector('#inp-col-axis-stroke')?.addEventListener('change', (e) => {
       const raw = (e.target as HTMLInputElement).value.trim();
       const parsed = raw === '' ? null : Number.parseFloat(raw);
@@ -1000,16 +1015,16 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         notifyError('单列轴线粗必须是 0–20 之间的数值；要清除覆盖请留空。');
         return;
       }
-      const col = activeColumn();
+      const col = activeColumnInCurrentGroup();
       if (!col) return;
-      void applyColumnAxisStrokeUpdate(col, parsed);
+      void applyColumnAxisStrokeUpdate(col, parsed != null ? roundPx(parsed) : null);
     });
 
     // 清除本列覆盖：显式入口（`null` = 回到组值）。
     // 不写 0：后端 `column.update` 会当场拒绝 0/负数（那会把绿线压到红线上，
     // 整列读数系统性偏小一个轴粗），见 tests/unit/test_edit_and_export_api.py。
     root.querySelector('#btn-clear-col-axis-stroke')?.addEventListener('click', () => {
-      const col = activeColumn();
+      const col = activeColumnInCurrentGroup();
       if (!col) return;
       void applyColumnAxisStrokeUpdate(col, null, '清除本列轴粗覆盖失败：');
     });

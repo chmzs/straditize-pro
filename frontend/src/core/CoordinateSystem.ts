@@ -2,6 +2,8 @@
 // （见 frontend/test-roi-calibration.mjs），不会留下指向 .ts 的运行时依赖。
 import type { Point2D, Column, DepthCalibration } from '../types/pollen';
 
+const roundPx = (value: number): number => Math.round(value * 10) / 10;
+
 export interface ViewportTransform {
   offsetX: number;
   offsetY: number;
@@ -127,13 +129,13 @@ export class CoordinateSystem {
       const sortedByVal = isAsc ? marks : [...marks].reverse();
       if (depth <= sortedByVal[0].val) {
         const s0 = (sortedByVal[1].val - sortedByVal[0].val) / (sortedByVal[1].pixel - sortedByVal[0].pixel || 1);
-        return Math.round(sortedByVal[0].pixel + (depth - sortedByVal[0].val) / (s0 || 1));
+        return roundPx(sortedByVal[0].pixel + (depth - sortedByVal[0].val) / (s0 || 1));
       }
       if (depth >= sortedByVal[sortedByVal.length - 1].val) {
         const last = sortedByVal[sortedByVal.length - 1];
         const prev = sortedByVal[sortedByVal.length - 2];
         const s1 = (last.val - prev.val) / (last.pixel - prev.pixel || 1);
-        return Math.round(last.pixel + (depth - last.val) / (s1 || 1));
+        return roundPx(last.pixel + (depth - last.val) / (s1 || 1));
       }
       let idx = 0;
       while (idx < sortedByVal.length - 1 && sortedByVal[idx + 1].val < depth) {
@@ -142,7 +144,7 @@ export class CoordinateSystem {
       const p0 = sortedByVal[idx];
       const p1 = sortedByVal[idx + 1];
       const t = (depth - p0.val) / (p1.val - p0.val || 1);
-      return Math.round(p0.pixel + t * (p1.pixel - p0.pixel));
+      return roundPx(p0.pixel + t * (p1.pixel - p0.pixel));
     }
 
     const bounds = CoordinateSystem.calibrationBounds(cal);
@@ -152,7 +154,7 @@ export class CoordinateSystem {
     if (depthRange === 0) return undefined;
 
     const t = (depth - bounds.topValue) / depthRange;
-    return Math.round(bounds.topPx + t * (bounds.bottomPx - bounds.topPx));
+    return roundPx(bounds.topPx + t * (bounds.bottomPx - bounds.topPx));
   }
 
   /**

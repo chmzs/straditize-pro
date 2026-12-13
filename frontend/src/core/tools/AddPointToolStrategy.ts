@@ -2,6 +2,7 @@ import { ControlPoint, Point2D, ToolMode } from '../../types/pollen';
 import { AddPointCommand } from '../Commands';
 import { CoordinateSystem } from '../CoordinateSystem';
 import { ToolContext, ToolStrategy } from './ToolStrategy';
+import { roundPx } from '../axisStroke.ts';
 
 export class AddPointToolStrategy implements ToolStrategy {
   public readonly mode: ToolMode = 'addPoint';
@@ -35,7 +36,7 @@ export class AddPointToolStrategy implements ToolStrategy {
       return true;
     }
     {
-      let targetY = Math.round(worldPt.y);
+      let targetY = roundPx(worldPt.y);
 
       // 磁力吸附到标准层位高度（仅在已完成 Y 轴标定时才有层位可言）
       const calib = CoordinateSystem.calibrationBounds(ctx.data.calibration);
@@ -43,7 +44,7 @@ export class AddPointToolStrategy implements ToolStrategy {
         const depthFraction =
           (ctx.hoveredDepthHorizon - calib.topValue) /
           (calib.bottomValue - calib.topValue || 1);
-        const horizonY = Math.round(calib.topPx + depthFraction * (calib.bottomPx - calib.topPx));
+        const horizonY = roundPx(calib.topPx + depthFraction * (calib.bottomPx - calib.topPx));
         if (Math.abs(worldPt.y - horizonY) <= 10 / ctx.viewport.scale) {
           targetY = horizonY;
         }
@@ -51,7 +52,7 @@ export class AddPointToolStrategy implements ToolStrategy {
 
       const newPoint: ControlPoint = {
         id: `pt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        x: Math.round(worldPt.x),
+        x: roundPx(worldPt.x),
         y: targetY,
         type: 'manual',
         isManual: true,
@@ -87,8 +88,8 @@ export class AddPointToolStrategy implements ToolStrategy {
       if (col) {
         const pt = col.controlPoints.find((p) => p.id === this.draggingAnchor!.pointId);
         if (pt) {
-          pt.x = Math.round(worldPt.x);
-          pt.y = Math.round(worldPt.y);
+          pt.x = roundPx(worldPt.x);
+          pt.y = roundPx(worldPt.y);
           pt.isManual = true;
           col.controlPoints.sort((a, b) => a.y - b.y);
           ctx.requestRender();

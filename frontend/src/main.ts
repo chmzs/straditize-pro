@@ -2,6 +2,7 @@ import './style.css';
 import { RpcClient } from './services/RpcClient';
 import { HistoryManager } from './core/HistoryManager';
 import { undoStack, refreshUndoButtons, bindUndoButtons, pushSamplesUndo } from './core/undoRuntime';
+import { roundPx } from './core/axisStroke';
 
 /** 后端 `controlPoints` 的读取形态（row 可能是 y 的别名，见 types/pollen.ts）。 */
 interface ControlPointLike {
@@ -482,11 +483,11 @@ async function bootstrap() {
                   colId ? c.id === colId : (c.col_index ?? idx) === colIndex
                 );
                 return {
-                  startX: Math.round(target?.startX ?? 0),
-                  endX: Math.round(target?.endX ?? 0),
+                  startX: roundPx(target?.startX ?? 0),
+                  endX: roundPx(target?.endX ?? 0),
                 };
               },
-              (a, b) => Math.round(a.startX) === Math.round(b.startX) && Math.round(a.endX) === Math.round(b.endX)
+              (a, b) => roundPx(a.startX) === roundPx(b.startX) && roundPx(a.endX) === roundPx(b.endX)
             )
           );
           refreshUndoButtons({
@@ -678,7 +679,7 @@ async function bootstrap() {
           // ka，缺一次单位就把 cm 种进模型（#111 的实际写回入口）。
           void applyDepthCalibration(marks, [Number(cal.top_cm), Number(cal.bottom_cm)], cal.unit ?? '');
         } else {
-          setHudNotice(`已拾取两点像素行 (Y1=${Math.round(topPx)}px, Y2=${Math.round(botPx)}px)。在右侧侧栏填入对应真实数值后点【应用标定】。`, 5000);
+          setHudNotice(`已拾取两点像素行 (Y1=${roundPx(topPx)}px, Y2=${roundPx(botPx)}px)。在右侧侧栏填入对应真实数值后点【应用标定】。`, 5000);
         }
       }
     },

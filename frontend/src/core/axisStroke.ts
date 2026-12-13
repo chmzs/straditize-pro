@@ -32,6 +32,11 @@ export const DEFAULT_AXIS_STROKE_PX = 2;
 export const AXIS_STROKE_MIN_PX = 0;
 export const AXIS_STROKE_MAX_PX = 20;
 
+/** 像素坐标统一保留 1 位小数（0.1 px 精度），消除 1 px 整像素跳变与浮点长尾。 */
+export function roundPx(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
 export function resolveAxisStroke(
   col: AxisStrokeHolder | null | undefined,
   group: AxisStrokeHolder | null | undefined

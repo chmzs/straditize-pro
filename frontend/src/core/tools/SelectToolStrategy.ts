@@ -2,6 +2,7 @@ import type { Point2D, ToolMode } from '../../types/pollen';
 import { hitTestSampleHorizon } from '../../components/canvas/SampleOverlay.ts';
 import { showsSampleHorizons } from '../WorkflowStage.ts';
 import type { ToolContext, ToolStrategy } from './ToolStrategy';
+import { roundPx } from '../axisStroke.ts';
 
 export class SelectToolStrategy implements ToolStrategy {
   public readonly mode: ToolMode = 'select';
@@ -225,8 +226,8 @@ export class SelectToolStrategy implements ToolStrategy {
       if (col) {
         const pt = col.controlPoints.find((p) => p.id === this.draggingAnchor!.pointId);
         if (pt) {
-          pt.x = Math.round(worldPt.x);
-          pt.y = Math.round(worldPt.y);
+          pt.x = roundPx(worldPt.x);
+          pt.y = roundPx(worldPt.y);
           pt.isManual = true;
           col.controlPoints.sort((a, b) => a.y - b.y);
           ctx.requestRender();
@@ -241,7 +242,7 @@ export class SelectToolStrategy implements ToolStrategy {
       const colIndex = ctx.data.columns.findIndex((c) => c.id === taxaId);
       if (colIndex !== -1) {
         const targetCol = ctx.data.columns[colIndex];
-        const newX = Math.round(worldPt.x);
+        const newX = roundPx(worldPt.x);
 
         const MIN_COL_WIDTH = 4;
         if (type === 'start') {

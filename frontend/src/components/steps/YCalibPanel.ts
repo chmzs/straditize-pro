@@ -68,7 +68,7 @@ export function render(data: DiagramData): string {
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
             <div>
               <label style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 2px;">像素 (px):</label>
-              <input type="number" id="ycal-inp-top-px" value="${topPx}" placeholder="556" style="width: 100%; font-size: 11px; padding: 4px 6px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" />
+              <input type="number" id="ycal-inp-top-px" value="${topPx}" step="0.1" placeholder="556" style="width: 100%; font-size: 11px; padding: 4px 6px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" />
             </div>
             <div>
               <label style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 2px;">${t('step3.value')}:</label>
@@ -86,7 +86,7 @@ export function render(data: DiagramData): string {
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
             <div>
               <label style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 2px;">像素 (px):</label>
-              <input type="number" id="ycal-inp-bot-px" value="${botPx}" placeholder="1320" style="width: 100%; font-size: 11px; padding: 4px 6px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" />
+              <input type="number" id="ycal-inp-bot-px" value="${botPx}" step="0.1" placeholder="1320" style="width: 100%; font-size: 11px; padding: 4px 6px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" />
             </div>
             <div>
               <label style="font-size: 10px; color: var(--text-muted); display: block; margin-bottom: 2px;">${t('step3.value')}:</label>

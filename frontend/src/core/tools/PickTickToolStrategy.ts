@@ -1,5 +1,6 @@
 import { Point2D, ToolMode } from '../../types/pollen';
 import { ToolContext, ToolStrategy } from './ToolStrategy';
+import { roundPx } from '../axisStroke.ts';
 
 /**
  * 点选 X 轴刻度齿（步骤 6 的组级标定用）。
@@ -23,8 +24,8 @@ export class PickTickToolStrategy implements ToolStrategy {
     if (ctx.workflowStage < 6) return false;
     const maxW = ctx.data.imageWidth || 8000;
     const maxH = ctx.data.imageHeight || 12000;
-    const x = Math.max(0, Math.min(Math.round(worldPt.x), maxW));
-    const y = Math.max(0, Math.min(Math.round(worldPt.y), maxH));
+    const x = Math.max(0, Math.min(roundPx(worldPt.x), maxW));
+    const y = Math.max(0, Math.min(roundPx(worldPt.y), maxH));
     ctx.callbacks.onTickPicked?.({ x, y });
     return true;
   }

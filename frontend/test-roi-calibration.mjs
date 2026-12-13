@@ -60,7 +60,7 @@ assert.strictEqual(CoordinateSystem.imageYToDepth(556, calibrated), 1500);
 assert.strictEqual(CoordinateSystem.imageYToDepth(1311, calibrated), 4500);
 const midPx = (556 + 1311) / 2; // 933.5
 assert.strictEqual(CoordinateSystem.imageYToDepth(midPx, calibrated), 3000);
-assert.strictEqual(CoordinateSystem.depthToImageY(3000, calibrated), 934, '反向换算取整到像素');
+assert.strictEqual(CoordinateSystem.depthToImageY(3000, calibrated), 933.5, '反向换算保留 0.1px 精度');
 
 // 4. 深度换算完全不依赖 ROI：把"ROI"改到任何地方都不影响标定结果。
 //    这正是本次修复的判据 —— 标定结构里根本没有 ROI 字段可用。

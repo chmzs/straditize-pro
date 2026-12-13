@@ -1,5 +1,6 @@
 import { Point2D, TaxaColumn, ToolMode } from '../../types/pollen';
 import { ToolContext, ToolStrategy } from './ToolStrategy';
+import { roundPx } from '../axisStroke.ts';
 
 export class AddColToolStrategy implements ToolStrategy {
   public readonly mode: ToolMode = 'addCol';
@@ -12,7 +13,7 @@ export class AddColToolStrategy implements ToolStrategy {
   ): boolean {
     if (e.button !== 0) return false;
 
-    const newX = Math.round(worldPt.x);
+    const newX = roundPx(worldPt.x);
     const colWidth = 80;
     const colNum = String(ctx.data.columns.length + 1).padStart(2, '0');
     const newCol: TaxaColumn = {

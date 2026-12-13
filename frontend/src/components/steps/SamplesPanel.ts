@@ -9,7 +9,7 @@ import { showConfirmDialog } from '../../ui/confirm';
 import { renderResetButton } from '../../ui/resetButton';
 import { pushSamplesUndo } from '../../core/undoRuntime';
 import type { SampleRowSnapshot } from '../../core/undoActions';
-import { resolveAxisStroke } from '../../core/axisStroke';
+import { resolveAxisStroke, roundPx } from '../../core/axisStroke';
 import { resolveColumnGroup } from '../../core/columnGroup';
 
 export const step = 7;
@@ -179,9 +179,32 @@ export function render(data: DiagramData): string {
         </div>`
       : '';
 
+  const activeCol = data.activeTaxaId
+    ? (data.columns || []).find((c) => c.id === data.activeTaxaId) || null
+    : null;
+  const activeRoi =
+    data.rois?.find((r) => r.id === (activeCol?.roi_id || data.active_roi_id || data.rois[0]?.id)) ||
+    data.rois?.[0];
+  const activeGroup = activeCol ? resolveColumnGroup(activeCol, activeRoi) : undefined;
+  const step7ColStrokeOverride =
+    activeCol?.axis_stroke_px != null && Number(activeCol.axis_stroke_px) >= 0
+      ? Number(activeCol.axis_stroke_px)
+      : null;
+  const step7EffectiveStroke = resolveAxisStroke(activeCol ?? undefined, activeGroup);
+
   return `
     <div class="step-panel" data-step="7" style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
       <div class="step-title">${t('step7.title')}</div>
+      <div data-role="step7-active-col-bar" style="display: flex; align-items: center; gap: 6px; padding: 5px 8px; margin-bottom: 8px; border-radius: 6px; background: var(--bg-tertiary); border: 1px solid var(--border-color); font-size: 11px;">
+        <span style="color: var(--text-muted); white-space: nowrap;">当前列</span>
+        <strong style="color: ${activeCol ? 'var(--text-primary)' : 'var(--text-muted)'}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0;" title="${activeCol ? activeCol.name : '点击画布上的列即可选中'}">${activeCol ? activeCol.name : '未选中（点画布列）'}</strong>
+        <span style="color: var(--text-muted); white-space: nowrap;">轴粗</span>
+        <input type="number" id="step7-inp-col-axis-stroke" value="${step7ColStrokeOverride != null ? String(step7ColStrokeOverride) : ''}" placeholder="${activeCol ? String(step7EffectiveStroke) : ''}" min="0" max="20" step="0.1" ${activeCol ? '' : 'disabled'}
+               title="${activeCol ? '单列轴粗覆盖（0.1px 精度，留空跟随组值）' : '请先在画布上点选一列'}"
+               style="width: 50px; font-size: 11px; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary); text-align: right;" />
+        <span style="color: var(--text-muted); font-size: 10px;">px</span>
+        ${step7ColStrokeOverride != null ? `<button type="button" id="step7-btn-clear-col-axis-stroke" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 10px; padding: 1px 5px; white-space: nowrap;" title="清除本列覆盖，回到组值">回组值</button>` : ''}
+      </div>
       ${quickWarningBanner}
 
       <!-- 自动采样共识发现 -->
@@ -395,6 +418,37 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       tolerance_px: consensusTolerancePx,
       min_taxa_support: consensusMinSupport,
     });
+  });
+
+  // Step 7 内直接微调当前选中列的轴线粗（0.1px），免去切回 Step 6。
+  const applyStep7ColStroke = async (nextPx: number | null): Promise<void> => {
+    const rpc = ctx.rpcClient;
+    const cols = cachedSamplesData?.columns || [];
+    const activeId = cachedSamplesData?.activeTaxaId;
+    const col = activeId ? cols.find((c) => c.id === activeId) : undefined;
+    if (!rpc || !col) return;
+    const colIndex = col.col_index ?? cols.indexOf(col);
+    try {
+      const res = await rpc.updateColumn(colIndex, { axis_stroke_px: nextPx });
+      col.axis_stroke_px = res?.column?.axis_stroke_px ?? (nextPx ?? undefined);
+      ctx.onDataChange?.();
+    } catch (err) {
+      notifyError(`更新轴线粗失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  root.querySelector('#step7-inp-col-axis-stroke')?.addEventListener('change', (e) => {
+    const raw = (e.target as HTMLInputElement).value.trim();
+    const parsed = raw === '' ? null : Number.parseFloat(raw);
+    if (parsed != null && (!Number.isFinite(parsed) || parsed < 0 || parsed > 20)) {
+      notifyError('单列轴线粗必须是 0–20 之间的数值；要清除覆盖请留空。');
+      return;
+    }
+    void applyStep7ColStroke(parsed != null ? roundPx(parsed) : null);
+  });
+
+  root.querySelector('#step7-btn-clear-col-axis-stroke')?.addEventListener('click', () => {
+    void applyStep7ColStroke(null);
   });
 
   // 导入自定义深度（步骤 7 的职责：决定「在哪些深度出数」）

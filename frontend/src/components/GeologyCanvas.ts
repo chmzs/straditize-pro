@@ -13,7 +13,7 @@ import { HistoryManager } from '../core/HistoryManager';
 import { ToolModeManager } from '../core/ToolModeManager';
 import { CoordinateSystem } from '../core/CoordinateSystem';
 import { controlPointsForWriteback, deduplicateControlPointsByRow } from '../core/controlPointWriteback';
-import { AXIS_STROKE_MAX_PX, AXIS_STROKE_MIN_PX, resolveAxisStroke } from '../core/axisStroke';
+import { AXIS_STROKE_MAX_PX, AXIS_STROKE_MIN_PX, resolveAxisStroke, roundPx } from '../core/axisStroke';
 import { resolvePlotType } from '../core/plotType';
 import { resolveColumnGroup } from '../core/columnGroup';
 import { columnPick, setPickedColumnIds } from './steps/columnPick';
@@ -1580,15 +1580,15 @@ private pointer: PointerState = {
     if (this.zeroDrag) {
       const col = this.data.columns.find((c) => c.id === this.zeroDrag!.colId);
       if (col) {
-        const span = Math.max(1, Math.round(col.endX - col.startX));
-        // 三重钳制：① 后端只接受 1–20px（越界会被 -32602 拒绝并回滚）；
-        // ② 不越过列右界（0 点落进下一列就等于改列宽）；③ 至少 1px。
+        const span = Math.max(1, col.endX - col.startX);
+        // 三重钳制：① 后端只接受 0–20px（越界会被 -32602 拒绝并回滚）；
+        // ② 不越过列右界（0 点落进下一列就等于改列宽）；③ 支持 0.1px 精细拖动。
         const next = Math.max(
           AXIS_STROKE_MIN_PX,
           Math.min(
             AXIS_STROKE_MAX_PX,
             span - 1,
-            Math.round(worldPt.x - this.zeroDrag.leftEdgeX)
+            roundPx(worldPt.x - this.zeroDrag.leftEdgeX)
           )
         );
         this.zeroDrag.stroke = next;

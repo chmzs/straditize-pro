@@ -2,6 +2,7 @@ import { Point2D, ToolMode } from '../../types/pollen';
 import { canPickYCalibMark, STAGE } from '../WorkflowStage';
 import { ToolContext, ToolStrategy } from './ToolStrategy';
 import { calUnitLabel } from '../calUnit';
+import { roundPx } from '../axisStroke.ts';
 
 export class YCalibToolStrategy implements ToolStrategy {
   public readonly mode: ToolMode = 'ycalib';
@@ -28,8 +29,8 @@ export class YCalibToolStrategy implements ToolStrategy {
     if (canPickYCalibMark(ctx.workflowStage, this.mode)) {
       const maxH = ctx.data.imageHeight || 12000;
       const maxW = ctx.data.imageWidth || 8000;
-      const markY = Math.max(0, Math.min(Math.round(worldPt.y), maxH));
-      const markX = Math.max(0, Math.min(Math.round(worldPt.x), maxW));
+      const markY = Math.max(0, Math.min(roundPx(worldPt.y), maxH));
+      const markX = Math.max(0, Math.min(roundPx(worldPt.x), maxW));
 
       let marks = [...ctx.yCalibMarks];
       if (marks.length >= 2) {
@@ -182,7 +183,7 @@ export class YCalibToolStrategy implements ToolStrategy {
 
     // 悬停指引线（仅在步骤 3 且处于 ycalib 拾取工具模式时显示）
     if (toolCtx.workflowStage === STAGE.Y_CALIB && toolCtx.toolMode === 'ycalib' && toolCtx.hoverWorldPt) {
-      const hy = Math.round(toolCtx.hoverWorldPt.y);
+      const hy = roundPx(toolCtx.hoverWorldPt.y);
       ctx.beginPath();
       ctx.setLineDash([3 / scale, 3 / scale]);
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
