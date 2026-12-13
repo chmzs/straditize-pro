@@ -512,13 +512,6 @@ export function render(data: DiagramData): string {
                       title="将当前轴线粗细一键应用到本 ROI 的全部分组">应用到全组</button>
             </div>
 
-            <label for="inp-zero-value" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap;" title="绿线（0 点）对应的真实数值，默认 0；z-score 或非零起点列可设为如 -3 或 20">0 线起始值</label>
-            <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
-              <input type="number" id="inp-zero-value" value="${currentGroup?.zero_value != null && Number.isFinite(Number(currentGroup.zero_value)) ? String(Number(currentGroup.zero_value)) : ''}" placeholder="0" step="any"
-                     style="width: 54px; font-size: var(--font-size-xs); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
-              <span style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${groupUnit} (默认 0)</span>
-            </div>
-
             <label for="inp-col-axis-stroke" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${activeColForGroup ? `仅覆盖当前列「${activeColForGroup.name}」的轴线粗（留空 = 跟随组）` : '当前组内暂无列'}">单列${activeColForGroup ? `(${activeColForGroup.name})` : '覆盖'}</label>
             <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
               <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : String(DEFAULT_AXIS_STROKE_PX)}" min="0" max="20" step="1" ${activeColForGroup ? '' : 'disabled'}
@@ -528,6 +521,13 @@ export function render(data: DiagramData): string {
               ${axisStrokeColOverride != null
                 ? `<button type="button" id="btn-clear-col-axis-stroke" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 1px 6px; margin-left: auto; white-space: nowrap;" title="清除本列的轴粗覆盖，回到组值（发 axis_stroke_px: null）">回到组值</button>`
                 : `<span style="font-size: 10px; color: var(--text-muted); white-space: nowrap;">留空跟随组</span>`}
+            </div>
+
+            <label for="inp-zero-value" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap;" title="绿线（0 点）对应的真实数值，默认 0；z-score 或非零起点列可设为如 -3 或 20">0 线起始值</label>
+            <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
+              <input type="number" id="inp-zero-value" value="${currentGroup?.zero_value != null && Number.isFinite(Number(currentGroup.zero_value)) ? String(Number(currentGroup.zero_value)) : ''}" placeholder="0" step="any"
+                     style="width: 54px; font-size: var(--font-size-xs); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
+              <span style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${groupUnit} (默认 0)</span>
             </div>
           </div>
           ${
