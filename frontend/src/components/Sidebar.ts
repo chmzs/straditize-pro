@@ -66,6 +66,7 @@ export class Sidebar {
   private qaHandlers: {
     onFocusSampleRow?: (rowPx: number) => void;
     onApplySuggestedStroke?: (colIndex: number, suggestedPx: number, colName: string) => Promise<void>;
+    onApplyAllSuggestedStrokes?: (items: Array<{ colIndex: number; suggestedPx: number; colName: string }>) => Promise<void>;
     onExcludeGroupFromSum?: (roiId: string, groupId: string, colName: string) => Promise<void>;
   } = {};
 
@@ -122,6 +123,7 @@ export class Sidebar {
     handlers?: {
       onFocusSampleRow?: (rowPx: number) => void;
       onApplySuggestedStroke?: (colIndex: number, suggestedPx: number, colName: string) => Promise<void>;
+      onApplyAllSuggestedStrokes?: (items: Array<{ colIndex: number; suggestedPx: number; colName: string }>) => Promise<void>;
       onExcludeGroupFromSum?: (roiId: string, groupId: string, colName: string) => Promise<void>;
     }
   ): void {
@@ -677,6 +679,26 @@ export class Sidebar {
             ? 'horizon'
             : 'dev_desc';
         this.render();
+      });
+      qaContainer.querySelector('#btn-qa-apply-all-strokes')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const el = e.currentTarget as HTMLButtonElement;
+        try {
+          const items = JSON.parse(el.getAttribute('data-items') || '[]') as Array<{
+            colIndex: number;
+            suggestedPx: number;
+            colName: string;
+          }>;
+          if (items.length > 0) {
+            el.disabled = true;
+            void this.qaHandlers.onApplyAllSuggestedStrokes?.(items).finally(() => {
+              el.disabled = false;
+            });
+          }
+        } catch {
+          // ignore malformed items payload
+        }
       });
       qaContainer.querySelectorAll('.btn-apply-suggested-stroke').forEach((btn) => {
         btn.addEventListener('click', (e) => {

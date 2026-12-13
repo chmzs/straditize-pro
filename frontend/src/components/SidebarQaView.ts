@@ -199,9 +199,15 @@ export function renderSidebarQaView(
 
   // ── 2. 列质量异常 ────────────────────────────────────────────────────
   const colRowsHtml: string[] = [];
+  const allStrokeSuspects: Array<{ colIndex: number; suggestedPx: number; colName: string }> = [];
   for (const part of agg.parts) {
     const s = part.summary as unknown as QaSummary;
     for (const ax of s.axis_stroke_suspects ?? []) {
+      allStrokeSuspects.push({
+        colIndex: ax.col_index,
+        suggestedPx: ax.suggested_stroke_px,
+        colName: ax.column,
+      });
       const floorDesc =
         ax.floor_value != null ? `底噪 ${ax.floor_value}` : `底噪 +${ax.floor_px}px`;
       colRowsHtml.push(`
@@ -322,11 +328,15 @@ export function renderSidebarQaView(
     counts.horizonCount > 0
       ? `<button type="button" id="btn-qa-sidebar-sort" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 9.5px; padding: 1px 5px;" title="切换层位异常排序">${qaHorizonSortLabel(sortMode)}</button>`
       : '';
+  const applyAllStrokesHtml =
+    allStrokeSuspects.length >= 2
+      ? `<button type="button" id="btn-qa-apply-all-strokes" class="ui-btn ui-btn--primary ui-btn--xs" data-items='${esc(JSON.stringify(allStrokeSuspects))}' style="font-size: 9.5px; padding: 1px 5px;" title="一键按建议值修正全部疑似漏墨列的轴线粗">全部修正 (${allStrokeSuspects.length})</button>`
+      : '';
 
   return `
     <div id="qa-sidebar-list-container" style="padding: 8px; overflow-y: auto; flex: 1; min-height: 0;">
       ${renderGroup('1. 层位异常', counts.horizonCount, horizonRowsHtml, '层位总和与深度均正常', sortBtnHtml)}
-      ${renderGroup('2. 列质量异常', counts.columnCount, colRowsHtml, '未发现轴粗漏墨或几何异常')}
+      ${renderGroup('2. 列质量异常', counts.columnCount, colRowsHtml, '未发现轴粗漏墨或几何异常', applyAllStrokesHtml)}
       ${renderGroup('3. 导出前提示', counts.metaCount, metaRowsHtml, '列名与汇总口径无冲突')}
     </div>
   `;

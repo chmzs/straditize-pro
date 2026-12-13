@@ -562,6 +562,7 @@ export interface QaHorizonSummary {
 /** 单列峰值与声明刻度的对照（`per_column_max` 的一条，见 `qa.py:131-140`）。 */
 export interface QaColumnMax {
   name: string;
+  unit?: string;
   peak: number | null;
   declared_max: number;
   over: boolean;

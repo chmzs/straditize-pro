@@ -947,21 +947,24 @@
      "declared_max": 100.0,
      "name": "col01",
      "over": false,
-     "peak": 99.3
+     "peak": 99.3,
+     "unit": "%"
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col02",
      "over": false,
-     "peak": 99.3
+     "peak": 99.3,
+     "unit": "%"
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col03",
      "over": false,
-     "peak": 99.1
+     "peak": 99.1,
+     "unit": "%"
     }
    ],
    "roi_id": "roi_1",
@@ -3907,14 +3910,16 @@
       "declared_max": 100.0,
       "name": "col01",
       "over": false,
-      "peak": 99.3
+      "peak": 99.3,
+      "unit": "%"
      },
      {
       "calibrated": true,
       "declared_max": 100.0,
       "name": "col02",
       "over": false,
-      "peak": 99.3
+      "peak": 99.3,
+      "unit": "%"
      }
     ],
     "roi_id": "roi_1",
@@ -7946,14 +7951,16 @@
       "declared_max": 100.0,
       "name": "col03",
       "over": false,
-      "peak": 99.1
+      "peak": 99.1,
+      "unit": "%"
      },
      {
       "calibrated": true,
       "declared_max": 100.0,
       "name": "col04",
       "over": false,
-      "peak": 98.9
+      "peak": 98.9,
+      "unit": "%"
      }
     ],
     "roi_id": "roi_2",
@@ -11654,21 +11661,24 @@
      "declared_max": 100.0,
      "name": "col01",
      "over": false,
-     "peak": 40.4
+     "peak": 40.4,
+     "unit": "%"
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col02",
      "over": false,
-     "peak": 35.4
+     "peak": 35.4,
+     "unit": "%"
     },
     {
      "calibrated": true,
      "declared_max": 100.0,
      "name": "col03",
      "over": false,
-     "peak": 99.1
+     "peak": 99.1,
+     "unit": "%"
     }
    ],
    "roi_id": "roi_1",

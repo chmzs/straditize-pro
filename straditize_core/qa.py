@@ -936,6 +936,7 @@ def compute_qa_summary(
         per_column_max.append(
             {
                 "name": c_name,
+                "unit": str(col.get("unit") or "%"),
                 "peak": int(round(peak)) if is_counts else round(peak, 1),
                 "declared_max": int(round(declared_max)) if is_counts else round(declared_max, 1),
                 "over": over,

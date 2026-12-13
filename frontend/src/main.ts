@@ -799,6 +799,27 @@ async function bootstrap() {
     })
   );
 
+  const applySuggestedStrokeToCol = async (colIndex: number, suggestedPx: number): Promise<void> => {
+    const res = await rpcClient.updateColumn(colIndex, { axis_stroke_px: suggestedPx });
+    const targetCol = canvasComponent.data.columns.find((c) => c.col_index === colIndex);
+    if (targetCol) {
+      targetCol.axis_stroke_px = res?.column?.axis_stroke_px ?? suggestedPx;
+    }
+    if (res?.updated_group?.id) {
+      const rois = canvasComponent.data.rois || (canvasComponent.data.roi ? [canvasComponent.data.roi] : []);
+      for (const r of rois) {
+        const grp = r.x_groups?.find((g) => g.id === res.updated_group?.id);
+        if (grp) {
+          Object.assign(grp, res.updated_group);
+          if ('calib_mark' in res.updated_group) {
+            setGroupCalibMark(grp.id, res.updated_group.calib_mark ?? null);
+          }
+          break;
+        }
+      }
+    }
+  };
+
   setQaAggregateConsumer((agg, refreshQa) => {
     sidebar?.setQaAggregate(agg, {
       onFocusSampleRow: (rowPx: number) => {
@@ -806,30 +827,28 @@ async function bootstrap() {
       },
       onApplySuggestedStroke: async (colIndex: number, suggestedPx: number, colName: string) => {
         try {
-          const res = await rpcClient.updateColumn(colIndex, { axis_stroke_px: suggestedPx });
-          const targetCol = canvasComponent.data.columns.find((c) => c.col_index === colIndex);
-          if (targetCol) {
-            targetCol.axis_stroke_px = res?.column?.axis_stroke_px ?? suggestedPx;
-          }
-          if (res?.updated_group?.id) {
-            const rois = canvasComponent.data.rois || (canvasComponent.data.roi ? [canvasComponent.data.roi] : []);
-            for (const r of rois) {
-              const grp = r.x_groups?.find((g) => g.id === res.updated_group?.id);
-              if (grp) {
-                Object.assign(grp, res.updated_group);
-                if ('calib_mark' in res.updated_group) {
-                  setGroupCalibMark(grp.id, res.updated_group.calib_mark ?? null);
-                }
-                break;
-              }
-            }
-          }
+          await applySuggestedStrokeToCol(colIndex, suggestedPx);
           canvasComponent.requestRender();
           inspector?.updateData(canvasComponent.data);
           setHudNotice(`已将「${colName}」单列轴线粗设为 ${suggestedPx}px 并重算标定斜率`);
           refreshQa();
         } catch (err) {
           reportBackendFailure('应用建议轴粗', err);
+        }
+      },
+      onApplyAllSuggestedStrokes: async (
+        items: Array<{ colIndex: number; suggestedPx: number; colName: string }>
+      ) => {
+        try {
+          for (const item of items) {
+            await applySuggestedStrokeToCol(item.colIndex, item.suggestedPx);
+          }
+          canvasComponent.requestRender();
+          inspector?.updateData(canvasComponent.data);
+          setHudNotice(`已批量修正 ${items.length} 列的轴线粗并重算标定斜率`);
+          refreshQa();
+        } catch (err) {
+          reportBackendFailure('批量应用建议轴粗', err);
         }
       },
       onExcludeGroupFromSum: async (roiId: string, groupId: string, colName: string) => {

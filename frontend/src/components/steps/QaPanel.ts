@@ -64,12 +64,18 @@ function renderColumnPeaksHtml(summary: QaSummary): string {
   if (summary.per_column_max.length === 0) {
     return '<div style="color: var(--text-muted); text-align: center; padding: 8px;">暂无列刻度信息</div>';
   }
-  return summary.per_column_max
+  const priority = (col: QaSummary['per_column_max'][number]): number => {
+    if (col.over) return 0;
+    if (col.calibrated === false) return 1;
+    return 2;
+  };
+  const sortedCols = [...summary.per_column_max].sort((a, b) => priority(a) - priority(b));
+  return sortedCols
     .map(
       (col) => `
-    <div style="display: flex; justify-content: space-between; padding: 2px 4px; border-bottom: 1px solid rgba(0,0,0,0.04); ${col.over ? 'color: var(--status-warning); font-weight: 700;' : ''}">
-      <span>${col.name}</span>
-      <span>峰值: ${col.calibrated === false || col.peak == null ? '--' : col.peak} / 标度: ${col.calibrated === false ? '--' : col.declared_max} ${
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 2px 4px; border-bottom: 1px solid rgba(0,0,0,0.04); ${col.over ? 'color: var(--status-warning); font-weight: 700;' : ''}">
+      <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${col.name}${col.unit ? ` <span style="font-size: 9px; padding: 0 3px; border-radius: 3px; background: var(--bg-tertiary); color: var(--text-muted); font-weight: 400;">${col.unit}</span>` : ''}</span>
+      <span style="flex-shrink: 0;">峰值: ${col.calibrated === false || col.peak == null ? '--' : col.peak} / 标度: ${col.calibrated === false ? '--' : col.declared_max} ${
         col.calibrated === false
           ? '<span style="color: var(--status-warning);">未标定</span>'
           : col.over
@@ -192,9 +198,10 @@ export function render(data: DiagramData): string {
           </div>
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <span style="font-size: 11px; font-weight: 700;" title="上限 = 100% + 容差（当前 ${100 + summary.tolerance}%）">上限容差 (+%)</span>
+          <span style="font-size: 11px; font-weight: 700;">总和上限 (= <span id="qa-max-sum-preview">${(100 + summary.tolerance).toFixed(1).replace(/\.0$/, '')}</span>%)</span>
           <div style="display: flex; align-items: center; gap: 4px;">
-            <input type="number" id="qa-inp-tolerance" value="${summary.tolerance}" step="0.5" min="0" max="20" style="width: 54px; font-size: 11px; padding: 2px 4px; text-align: right;" />
+            <span style="font-size: 10.5px; color: var(--text-muted);">100 +</span>
+            <input type="number" id="qa-inp-tolerance" value="${summary.tolerance}" step="0.5" min="0" max="20" style="width: 48px; font-size: 11px; padding: 2px 4px; text-align: right;" />
             <span style="font-size: 11px;">%</span>
           </div>
         </div>
@@ -249,6 +256,11 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
 
     const nEmpty = root.querySelector('#qa-n-empty');
     if (nEmpty) nEmpty.textContent = String(summary.n_horizons_empty);
+
+    const maxSumPreview = root.querySelector('#qa-max-sum-preview');
+    if (maxSumPreview) {
+      maxSumPreview.textContent = (100 + summary.tolerance).toFixed(1).replace(/\.0$/, '');
+    }
 
     const peaksEl = root.querySelector('#qa-column-peaks-container');
     if (peaksEl) peaksEl.innerHTML = renderColumnPeaksHtml(summary);
