@@ -2521,6 +2521,25 @@ class CoreMixin:
         from .digitize import DigitizeSessionMixin
         from .xscale import resolve_column_scale
 
+        zero_fn = getattr(self, "_zero_point_x", None)
+        bar_col_specs: list[tuple[list[dict[str, float]], float, float | None]] = []
+        for _c_idx in range(len(self.columns)):
+            _col = self.columns[_c_idx]
+            if self._resolve_col_plot_type(_col) in ("bar", "symbol"):
+                _pts = self.column_points.get(_c_idx) or []
+                _cs = float(_col.get("start", _col.get("startX", 0.0)))
+                _zx = (
+                    float(zero_fn(_c_idx))
+                    if callable(zero_fn) and zero_fn(_c_idx) is not None
+                    else float(resolve_column_scale(self, _col, _c_idx).abs_px0)
+                )
+                bar_col_specs.append((_pts, _cs, _zx))
+        global_bar_h = (
+            DigitizeSessionMixin._estimate_typical_bar_height(bar_col_specs)
+            if bar_col_specs
+            else None
+        )
+
         for _c_idx in range(len(self.columns)):
             col = self.columns[_c_idx]
             col_plot_type = self._resolve_col_plot_type(col)
@@ -2568,7 +2587,7 @@ class CoreMixin:
                 elif pts:
                     bar_rows = sorted(
                         DigitizeSessionMixin._extract_bar_centers_map(
-                            pts, c_start, zero_x=zero_x
+                            pts, c_start, zero_x=zero_x, typical_height=global_bar_h
                         ).keys()
                     )
                 elif existing_cps:

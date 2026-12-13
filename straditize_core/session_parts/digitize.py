@@ -2444,26 +2444,18 @@ class DigitizeSessionMixin:
         return {"success": False, "message": "Point not found"}
 
     @staticmethod
-    def _extract_bar_centers_map(
+    def _extract_bar_runs(
         pts: list[dict[str, float]],
         c_start: float,
         noise_margin: float = 1.5,
         *,
         zero_x: float | None = None,
-    ) -> dict[int, float]:
-        """对水平柱状图 (bar/symbol) 提取柱体垂直中心行与柱端读数 (#133-2)。
-
-        以真实 0 点（或左缘基线）+ noise_margin (默认 1.5px) 过滤低分辨率轴线抗锯齿/JPEG 噪点，
-        防止轴线毛刺被误判为小柱条，同时避免 10% 分位数在密集柱列（如 Σ Conc.）中落入柱体内部。
-        """
+    ) -> tuple[list[tuple[int, int]], np.ndarray, np.ndarray, float]:
+        """Extract valid foreground runs (filtering 1-row <=1.2px axis ripples)."""
         if not pts:
-            return {}
+            return [], np.empty(0, dtype=int), np.empty(0, dtype=float), float(c_start)
         p_rows = np.array([p["row"] for p in pts], dtype=int)
         p_x = np.array([p["x"] for p in pts], dtype=float)
-
-        dyn_range = float(np.ptp(p_x)) if len(p_x) > 0 else 0.0
-        if dyn_range < 0.75:
-            return {}
 
         if zero_x is not None:
             baseline_x = max(float(c_start), float(zero_x))
@@ -2476,15 +2468,77 @@ class DigitizeSessionMixin:
         threshold = baseline_x + min(float(noise_margin), 0.9)
         is_bar = p_x > threshold
 
-        def _commit_run(s_idx: int, e_idx: int) -> None:
-            bar_rows = p_rows[s_idx:e_idx]
-            bar_xs = p_x[s_idx:e_idx]
+        raw_runs: list[tuple[int, int]] = []
+        in_bar = False
+        start_idx = 0
+        for i in range(len(is_bar)):
+            gap_split = in_bar and (p_rows[i] - p_rows[i - 1] > 1)
+            if gap_split:
+                raw_runs.append((start_idx, i))
+                in_bar = False
+            if is_bar[i] and not in_bar:
+                in_bar = True
+                start_idx = i
+            elif not is_bar[i] and in_bar:
+                raw_runs.append((start_idx, i))
+                in_bar = False
+        if in_bar:
+            raw_runs.append((start_idx, len(is_bar)))
+
+        valid_runs: list[tuple[int, int]] = []
+        for s_idx, e_idx in raw_runs:
+            if (e_idx - s_idx) == 1 and (float(np.max(p_x[s_idx:e_idx])) - baseline_x) <= 1.2:
+                continue
+            valid_runs.append((s_idx, e_idx))
+        return valid_runs, p_rows, p_x, baseline_x
+
+    @classmethod
+    def _estimate_typical_bar_height(
+        cls,
+        col_specs: list[tuple[list[dict[str, float]], float, float | None]],
+    ) -> float | None:
+        """Estimate typical single bar/symbol height across all bar/symbol columns."""
+        all_heights: list[int] = []
+        for pts, c_start, z_x in col_specs:
+            runs, p_rows, _, _ = cls._extract_bar_runs(pts, c_start, zero_x=z_x)
+            for s_idx, e_idx in runs:
+                h = int(p_rows[e_idx - 1] - p_rows[s_idx] + 1)
+                if h >= 2:
+                    all_heights.append(h)
+        if len(all_heights) >= 3:
+            return float(np.clip(np.percentile(all_heights, 35), 3.0, 12.0))
+        if len(all_heights) == 2:
+            return float(np.clip(min(all_heights), 3.0, 12.0))
+        return None
+
+    @classmethod
+    def _extract_bar_centers_map(
+        cls,
+        pts: list[dict[str, float]],
+        c_start: float,
+        noise_margin: float = 1.5,
+        *,
+        zero_x: float | None = None,
+        typical_height: float | None = None,
+    ) -> dict[int, float]:
+        """对水平柱状图 (bar/symbol) 提取柱体垂直中心行与柱端读数 (#133-2)。
+
+        以真实 0 点（或左缘基线）过滤低分辨率轴线 1px 毛刺；遇到密集粘连或部分重叠柱/符号时，
+        优先用局部波峰拆分，若为等宽平顶粘连则按全图/本列典型单柱高度等分拆出中心行。
+        """
+        if not pts:
+            return {}
+        raw_runs, p_rows, p_x, baseline_x = cls._extract_bar_runs(
+            pts, c_start, noise_margin, zero_x=zero_x
+        )
+        dyn_range = float(np.ptp(p_x)) if len(p_x) > 0 else 0.0
+        if dyn_range < 0.75 or not raw_runs:
+            return {}
+
+        def _commit_slice(bar_rows: np.ndarray, bar_xs: np.ndarray) -> None:
             if not len(bar_rows):
                 return
             max_x = float(np.max(bar_xs))
-            # 单行且仅凸出 ≤1.2px 的孤立毛刺属于低分辨率轴线抗锯齿/JPEG 噪点，不作为独立柱条
-            if len(bar_rows) == 1 and (max_x - baseline_x) <= 1.2:
-                return
             best_rows = bar_rows[bar_xs >= max_x - 0.5]
             if len(best_rows) >= 2 and (best_rows[-1] - best_rows[0] + 1) == len(
                 best_rows
@@ -2500,36 +2554,17 @@ class DigitizeSessionMixin:
                 )
             centers_map[center_y] = max_x
 
-        raw_runs: list[tuple[int, int]] = []
-        in_bar = False
-        start_idx = 0
-
-        for i in range(len(is_bar)):
-            gap_split = in_bar and (p_rows[i] - p_rows[i - 1] > 1)
-            if gap_split:
-                raw_runs.append((start_idx, i))
-                in_bar = False
-            if is_bar[i] and not in_bar:
-                in_bar = True
-                start_idx = i
-            elif not is_bar[i] and in_bar:
-                raw_runs.append((start_idx, i))
-                in_bar = False
-
-        if in_bar:
-            raw_runs.append((start_idx, len(is_bar)))
-
-        if not raw_runs:
-            return {}
-
         run_heights = [int(p_rows[e - 1] - p_rows[s] + 1) for s, e in raw_runs]
-        if len(run_heights) >= 3:
+        has_measured_h = typical_height is not None or len(run_heights) >= 2
+        if typical_height is not None:
+            typical_h = float(np.clip(typical_height, 2.5, 12.0))
+        elif len(run_heights) >= 3:
             typical_h = float(np.clip(np.percentile(run_heights, 35), 3.0, 12.0))
         elif len(run_heights) == 2:
             typical_h = float(np.clip(min(run_heights), 3.0, 12.0))
         else:
             typical_h = 5.0
-        merged_height_thresh = max(8.0, 1.8 * typical_h)
+        merged_height_thresh = max(7.0, 1.65 * typical_h) if has_measured_h else max(8.0, 1.8 * typical_h)
 
         centers_map: dict[int, float] = {}
         try:
@@ -2538,23 +2573,27 @@ class DigitizeSessionMixin:
             _find_peaks = None
 
         for s_idx, e_idx in raw_runs:
-            h_run = int(p_rows[e_idx - 1] - p_rows[s_idx] + 1)
-            if h_run <= merged_height_thresh or _find_peaks is None or (e_idx - s_idx) < 5:
-                _commit_run(s_idx, e_idx)
-                continue
-
             bar_rows = p_rows[s_idx:e_idx]
             bar_xs = p_x[s_idx:e_idx]
-            # 两端加哨兵，确保紧贴粘连块上下边缘的首尾子柱也能被 find_peaks 检出
-            padded_xs = np.concatenate([[baseline_x], bar_xs, [baseline_x]])
-            min_dist = max(2, int(round(typical_h * 0.6)))
-            prom = max(1.0, dyn_range * 0.03)
-            peaks, props = _find_peaks(
-                padded_xs,
-                prominence=prom,
-                distance=min_dist,
-                plateau_size=True,
-            )
+            h_run = int(bar_rows[-1] - bar_rows[0] + 1)
+            if h_run <= merged_height_thresh or (e_idx - s_idx) < 5:
+                _commit_slice(bar_rows, bar_xs)
+                continue
+
+            peaks = np.empty(0, dtype=int)
+            props: dict[str, Any] = {}
+            if _find_peaks is not None:
+                # 两端加哨兵，确保紧贴粘连块上下边缘的首尾子柱也能被 find_peaks 检出
+                padded_xs = np.concatenate([[baseline_x], bar_xs, [baseline_x]])
+                min_dist = max(2, int(round(typical_h * 0.6)))
+                prom = max(0.35, dyn_range * 0.02)
+                peaks, props = _find_peaks(
+                    padded_xs,
+                    prominence=prom,
+                    distance=min_dist,
+                    plateau_size=True,
+                )
+
             if len(peaks) >= 2:
                 left_edges = props.get("left_edges")
                 right_edges = props.get("right_edges")
@@ -2565,8 +2604,16 @@ class DigitizeSessionMixin:
                         c_idx_pad = int(pk)
                     local_idx = int(np.clip(c_idx_pad - 1, 0, len(bar_rows) - 1))
                     centers_map[int(bar_rows[local_idx])] = float(bar_xs[local_idx])
+            elif has_measured_h:
+                n_split = max(2, int(round(h_run / typical_h)))
+                n_pts = len(bar_rows)
+                for k in range(n_split):
+                    seg_s = (k * n_pts) // n_split
+                    seg_e = ((k + 1) * n_pts) // n_split
+                    if seg_e > seg_s:
+                        _commit_slice(bar_rows[seg_s:seg_e], bar_xs[seg_s:seg_e])
             else:
-                _commit_run(s_idx, e_idx)
+                _commit_slice(bar_rows, bar_xs)
 
         return centers_map
 
