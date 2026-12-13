@@ -63,7 +63,19 @@ export function getQaIssueTotalCount(agg: QaAggregate | null): number {
   return countAllQaFlags(agg.parts.map((p) => p.summary as unknown as QaSummary)).total;
 }
 
-export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData): string {
+export type QaHorizonSortMode = 'dev_desc' | 'dev_asc' | 'horizon';
+
+export function qaHorizonSortLabel(mode: QaHorizonSortMode): string {
+  if (mode === 'dev_desc') return '按异常 ↓';
+  if (mode === 'dev_asc') return '按异常 ↑';
+  return '按层位';
+}
+
+export function renderSidebarQaView(
+  agg: QaAggregate | null,
+  data: DiagramData,
+  sortMode: QaHorizonSortMode = 'dev_desc'
+): string {
   if (!agg) {
     return `
       <div style="padding: 16px 12px; text-align: center; color: var(--text-muted); font-size: 11px;">
@@ -79,7 +91,7 @@ export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData):
   const unitSuffix = cal?.unit ? ` ${calUnitLabel(cal)}` : '';
 
   // ── 1. 层位异常 ──────────────────────────────────────────────────────
-  const horizonRowsHtml: string[] = [];
+  const horizonEntries: Array<{ sortDev: number; sortRow: number; html: string }> = [];
   for (const part of agg.parts) {
     const s = part.summary as unknown as QaSummary;
     const minSum = s.min_sum ?? 90;
@@ -87,7 +99,10 @@ export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData):
     const roiTag = agg.parts.length > 1 ? `<span style="color: var(--text-muted);">[${esc(part.roiName)}]</span> ` : '';
 
     for (const v of s.violations_over) {
-      horizonRowsHtml.push(`
+      horizonEntries.push({
+        sortDev: Math.abs((v.sum ?? 100) - 100),
+        sortRow: v.row_px ?? Number.MAX_SAFE_INTEGER,
+        html: `
         <div class="qa-sidebar-row qa-jump-horizon" data-row-px="${v.row_px ?? ''}"
              style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); cursor: ${v.row_px != null ? 'pointer' : 'default'};">
           <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
@@ -95,10 +110,14 @@ export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData):
           </span>
           <strong style="color: var(--accent-red); flex-shrink: 0;">${v.sum}%</strong>
         </div>
-      `);
+      `,
+      });
     }
     for (const v of s.violations_under ?? []) {
-      horizonRowsHtml.push(`
+      horizonEntries.push({
+        sortDev: Math.abs((v.sum ?? 100) - 100),
+        sortRow: v.row_px ?? Number.MAX_SAFE_INTEGER,
+        html: `
         <div class="qa-sidebar-row qa-jump-horizon" data-row-px="${v.row_px ?? ''}"
              style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); cursor: ${v.row_px != null ? 'pointer' : 'default'};">
           <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
@@ -106,16 +125,21 @@ export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData):
           </span>
           <strong style="color: var(--status-warning); flex-shrink: 0;">${v.sum}%</strong>
         </div>
-      `);
+      `,
+      });
     }
     for (const n of s.negative_depths ?? []) {
-      horizonRowsHtml.push(`
+      horizonEntries.push({
+        sortDev: 1000 + Math.abs(n.depth ?? 0),
+        sortRow: n.row_px ?? Number.MAX_SAFE_INTEGER,
+        html: `
         <div class="qa-sidebar-row qa-jump-horizon" data-row-px="${n.row_px ?? ''}"
              style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); cursor: ${n.row_px != null ? 'pointer' : 'default'};">
           <span>${roiTag}<span style="color: var(--accent-red); font-weight: 700;">负深度</span> · ${fmtAxisVal(n.depth)}${esc(unitSuffix)}</span>
           <span style="color: var(--text-muted); font-size: 9.5px;">&lt; 0</span>
         </div>
-      `);
+      `,
+      });
     }
     for (const d of s.depth_anomalies ?? []) {
       const label =
@@ -124,33 +148,53 @@ export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData):
           : d.kind === 'duplicate_depth'
           ? '重复深度'
           : '深度倒置';
-      horizonRowsHtml.push(`
+      horizonEntries.push({
+        sortDev: 500,
+        sortRow: d.row_px ?? Number.MAX_SAFE_INTEGER,
+        html: `
         <div class="qa-sidebar-row qa-jump-horizon" data-row-px="${d.row_px ?? ''}"
              style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); cursor: ${d.row_px != null ? 'pointer' : 'default'};">
           <span>${roiTag}<span style="color: var(--status-warning); font-weight: 700;">${label}</span></span>
           <span style="color: var(--text-muted);">${fmtAxisVal(d.depth)}${esc(unitSuffix)}</span>
         </div>
-      `);
+      `,
+      });
     }
     for (const o of s.agedepth_out_of_range ?? []) {
-      horizonRowsHtml.push(`
+      horizonEntries.push({
+        sortDev: 400,
+        sortRow: o.row_px ?? Number.MAX_SAFE_INTEGER,
+        html: `
         <div class="qa-sidebar-row qa-jump-horizon" data-row-px="${o.row_px ?? ''}"
              style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); cursor: ${o.row_px != null ? 'pointer' : 'default'};">
           <span>${roiTag}<span style="color: var(--status-warning); font-weight: 700;">模型外推</span> · ${fmtAxisVal(o.depth)}${esc(unitSuffix)}</span>
           <span style="color: var(--text-muted); font-size: 9.5px;">[${fmtAxisVal(o.min_cp_depth)}~${fmtAxisVal(o.max_cp_depth)}]</span>
         </div>
-      `);
+      `,
+      });
     }
     for (const e of s.empty_horizons) {
-      horizonRowsHtml.push(`
+      horizonEntries.push({
+        sortDev: 100,
+        sortRow: e.row_px ?? Number.MAX_SAFE_INTEGER,
+        html: `
         <div class="qa-sidebar-row qa-jump-horizon" data-row-px="${e.row_px ?? ''}"
              style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); cursor: ${e.row_px != null ? 'pointer' : 'default'};">
           <span>${roiTag}<span style="color: var(--text-muted); font-weight: 600;">空层</span> · ${axisLabel} ${fmtAxisVal(e.depth)}${esc(unitSuffix)}</span>
           <span style="color: var(--text-muted); font-size: 9.5px;">0%</span>
         </div>
-      `);
+      `,
+      });
     }
   }
+  if (sortMode === 'dev_desc') {
+    horizonEntries.sort((a, b) => b.sortDev - a.sortDev || a.sortRow - b.sortRow);
+  } else if (sortMode === 'dev_asc') {
+    horizonEntries.sort((a, b) => a.sortDev - b.sortDev || a.sortRow - b.sortRow);
+  } else {
+    horizonEntries.sort((a, b) => a.sortRow - b.sortRow);
+  }
+  const horizonRowsHtml = horizonEntries.map((e) => e.html);
 
   // ── 2. 列质量异常 ────────────────────────────────────────────────────
   const colRowsHtml: string[] = [];
@@ -228,12 +272,21 @@ export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData):
     }
   }
 
-  const renderGroup = (title: string, count: number, itemsHtml: string[], emptyText: string): string => `
+  const renderGroup = (
+    title: string,
+    count: number,
+    itemsHtml: string[],
+    emptyText: string,
+    extraRightHtml = ''
+  ): string => `
     <details ${count > 0 ? 'open' : ''} style="margin-bottom: 8px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-card); overflow: hidden;">
       <summary style="display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; font-size: 11px; font-weight: 700; cursor: pointer; background: var(--bg-tertiary); user-select: none;">
         <span>${title}</span>
-        <span style="font-size: 10px; padding: 1px 6px; border-radius: 10px; background: ${count > 0 ? 'rgba(239, 68, 68, 0.14)' : 'rgba(16, 185, 129, 0.14)'}; color: ${count > 0 ? 'var(--accent-red)' : 'var(--status-success)'};">
-          ${count}
+        <span style="display: inline-flex; align-items: center; gap: 6px;">
+          ${extraRightHtml}
+          <span style="font-size: 10px; padding: 1px 6px; border-radius: 10px; background: ${count > 0 ? 'rgba(239, 68, 68, 0.14)' : 'rgba(16, 185, 129, 0.14)'}; color: ${count > 0 ? 'var(--accent-red)' : 'var(--status-success)'};">
+            ${count}
+          </span>
         </span>
       </summary>
       <div style="font-size: 10.5px; max-height: 280px; overflow-y: auto;">
@@ -242,9 +295,14 @@ export function renderSidebarQaView(agg: QaAggregate | null, data: DiagramData):
     </details>
   `;
 
+  const sortBtnHtml =
+    counts.horizonCount > 0
+      ? `<button type="button" id="btn-qa-sidebar-sort" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: 9.5px; padding: 1px 5px;" title="切换层位异常排序">${qaHorizonSortLabel(sortMode)}</button>`
+      : '';
+
   return `
     <div id="qa-sidebar-list-container" style="padding: 8px; overflow-y: auto; flex: 1; min-height: 0;">
-      ${renderGroup('1. 层位异常', counts.horizonCount, horizonRowsHtml, '层位总和与深度均正常')}
+      ${renderGroup('1. 层位异常', counts.horizonCount, horizonRowsHtml, '层位总和与深度均正常', sortBtnHtml)}
       ${renderGroup('2. 列质量异常', counts.columnCount, colRowsHtml, '未发现轴粗漏墨或几何异常')}
       ${renderGroup('3. 导出前提示', counts.metaCount, metaRowsHtml, '列名与汇总口径无冲突')}
     </div>

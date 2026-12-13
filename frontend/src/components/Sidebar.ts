@@ -8,7 +8,7 @@ import { t, onLocaleChange } from '../i18n';
 import { notifyError } from '../ui/feedback';
 import { renderActiveColumnSuspectNotice } from './steps/SuspectBlockNotice';
 import type { QaAggregate } from '../core/qaVerdict';
-import { getQaIssueTotalCount, renderSidebarQaView } from './SidebarQaView';
+import { getQaIssueTotalCount, renderSidebarQaView, type QaHorizonSortMode } from './SidebarQaView';
 
 /** 标度值显示：整数原样，非整数保留 1 位小数。
  *  实测几何算出来的满刻度常是 49.799196787148595 这种，直接显示等于把浮点误差当读数。 */
@@ -62,6 +62,7 @@ export class Sidebar {
   private workflowStage: number = 1;
   private qaShowColumnsFallback: boolean = false;
   private qaAggregate: QaAggregate | null = null;
+  private qaSortMode: QaHorizonSortMode = 'dev_desc';
   private qaHandlers: {
     onFocusSampleRow?: (rowPx: number) => void;
     onApplySuggestedStroke?: (colIndex: number, suggestedPx: number, colName: string) => Promise<void>;
@@ -275,7 +276,7 @@ export class Sidebar {
             </button>
           </div>
         </div>
-        ${renderSidebarQaView(this.qaAggregate, this.data)}
+        ${renderSidebarQaView(this.qaAggregate, this.data, this.qaSortMode)}
       `;
       this.bindEvents();
       const newQaListEl = this.element.querySelector<HTMLElement>('#qa-sidebar-list-container');
@@ -660,6 +661,17 @@ export class Sidebar {
 
     const qaContainer = this.element.querySelector('#qa-sidebar-list-container');
     if (qaContainer) {
+      qaContainer.querySelector('#btn-qa-sidebar-sort')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.qaSortMode =
+          this.qaSortMode === 'dev_desc'
+            ? 'dev_asc'
+            : this.qaSortMode === 'dev_asc'
+            ? 'horizon'
+            : 'dev_desc';
+        this.render();
+      });
       qaContainer.querySelectorAll('.btn-apply-suggested-stroke').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();

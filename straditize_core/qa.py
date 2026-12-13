@@ -471,9 +471,21 @@ def _is_full_scale_bar_row(
 
 
 _SUMMARY_COLUMN_RE = re.compile(
-    r"^(?:total|sum|ap|nap|trees|herbs|shrubs|total\s+pollen|total\s+spores|总计|合计|总和)$",
+    r"^(?:total|sum|ap|nap|trees?|herbs?|shrubs?|total\s+.+|.+\s+(?:percent|sum|total)|总计|合计|总和)$",
     re.IGNORECASE,
 )
+
+
+def _axis_leak_thresholds(plot_type: str) -> tuple[float, float, float, int, int]:
+    """Return (max_floor_px, band_tol, min_ratio, min_count, min_total_rows) per plot_type."""
+    pt = (plot_type or "area").strip().lower()
+    if pt == "line":
+        return 3.0, 0.3, 0.35, 8, 10
+    if pt in ("bar", "bars"):
+        return 4.5, 0.5, 0.20, 5, 5
+    if pt in ("symbol", "symbols"):
+        return 5.0, 0.5, 0.25, 5, 15
+    return 6.0, 0.5, 0.20, 5, 5
 
 
 def _detect_axis_stroke_suspects(
@@ -484,24 +496,27 @@ def _detect_axis_stroke_suspects(
     for idx, col in enumerate(columns_info):
         series = _column_series(col)
         zero_px = col.get("zero_px")
-        if series is None or not _is_number(zero_px) or len(series) < 5:
+        max_floor_px, band_tol, min_ratio, min_count, min_total_rows = _axis_leak_thresholds(
+            str(col.get("plot_type") or "area")
+        )
+        if series is None or not _is_number(zero_px) or len(series) < min_total_rows:
             continue
         zero = float(zero_px)
         n_total = len(series)
         n_zero = sum(1 for _, x in series if (x - zero) <= 1e-9)
-        pos_spans = [x - zero for _, x in series if 0.0 < (x - zero) <= 6.0]
-        if len(pos_spans) < 5:
+        pos_spans = [x - zero for _, x in series if 0.0 < (x - zero) <= max_floor_px]
+        if len(pos_spans) < min_count:
             continue
 
         best_floor = 0.0
         best_count = 0
         for sp in pos_spans:
-            cnt = sum(1 for sp2 in pos_spans if abs(sp2 - sp) <= 0.5)
+            cnt = sum(1 for sp2 in pos_spans if abs(sp2 - sp) <= band_tol)
             if cnt > best_count:
                 best_count = cnt
                 best_floor = sp
 
-        if best_count < 5 or (best_count / n_total) < 0.20:
+        if best_count < min_count or (best_count / n_total) < min_ratio:
             continue
         if n_zero > 0 and best_count < 3 * n_zero:
             continue

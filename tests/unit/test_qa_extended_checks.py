@@ -187,12 +187,61 @@ def test_zero_only_duplicate_and_summary_column_warnings() -> None:
                 "calibrated": True,
                 "include_in_sum": True,
             },
+            {
+                "name": "Conifer Percent",
+                "col_index": 3,
+                "declared_max": 100.0,
+                "col_values": [50.0],
+                "calibrated": True,
+                "include_in_sum": True,
+            },
         ],
     )
     assert [z["name"] for z in summary["zero_only_columns"]] == ["Abies"]
     assert len(summary["duplicate_column_names"]) == 1
     assert summary["duplicate_column_names"][0]["count"] == 2
-    assert [s["name"] for s in summary["suspect_summary_columns"]] == ["Total Pollen"]
+    assert [s["name"] for s in summary["suspect_summary_columns"]] == [
+        "Total Pollen",
+        "Conifer Percent",
+    ]
+
+
+def test_line_plot_type_uses_stricter_axis_leak_guard() -> None:
+    # 12 rows at +3.5px above zero: triggers area (max_floor_px=6.0) but NOT line (max_floor_px=3.0).
+    rows = list(range(10, 22))
+    xs = [105.5] * 12
+    vals = [1.2] * 12
+    col_base = {
+        "name": "LowCurve",
+        "col_index": 0,
+        "declared_max": 100.0,
+        "col_values": vals,
+        "calibrated": True,
+        "include_in_sum": True,
+        "rows_px": rows,
+        "xs_px": xs,
+        "zero_px": 102.0,
+        "right_px": 202.0,
+        "axis_px": 2.0,
+        "current_stroke_px": 2.0,
+    }
+    res_line = compute_qa_summary(
+        roi_id="pollen",
+        roi_name="pollen",
+        composition=True,
+        horizons=[{"row_px": r, "depth": float(r), "values": [100.0]} for r in rows],
+        columns_info=[{**col_base, "plot_type": "line"}],
+    )
+    assert res_line["axis_stroke_suspects"] == []
+
+    res_area = compute_qa_summary(
+        roi_id="pollen",
+        roi_name="pollen",
+        composition=True,
+        horizons=[{"row_px": r, "depth": float(r), "values": [100.0]} for r in rows],
+        columns_info=[{**col_base, "plot_type": "area"}],
+    )
+    assert len(res_area["axis_stroke_suspects"]) == 1
 
 
 def test_system_check_update_registered_and_parses_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
