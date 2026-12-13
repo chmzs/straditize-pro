@@ -1483,7 +1483,10 @@ export class RpcClient {
     return this.call('algorithm.detectColumns', roiId ? { roi_id: roiId } : undefined);
   }
 
-  public async updateColumn(colIndex: number, updates: Partial<Column>): Promise<{ column: Column }> {
+  public async updateColumn(
+    colIndex: number,
+    updates: Partial<Column>
+  ): Promise<{ column: Column; updated_group?: ColumnGroup }> {
     return this.call('column.update', { col_index: colIndex, updates });
   }
 

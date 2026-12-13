@@ -18,7 +18,11 @@ from ..protocol import (
     JsonRpcError,
 )
 from .digitize import normalize_reader_type
-from .xscale import store_exaggeration
+from .xscale import (
+    column_matches_calib_mark,
+    recalculate_group_slope_from_calib_mark,
+    store_exaggeration,
+)
 
 #: 「填满整列的色块/空框」的判据阈值（task-21）。
 #:
@@ -2396,7 +2400,38 @@ class CoreMixin:
                             if float(rec.get("x", new_zero)) < float(new_zero) - 1e-9
                         ]:
                             m_col.pop(m_row, None)
-            return {"success": True, "column": col}
+            updated_group: dict[str, Any] | None = None
+            if zero_changed and "axis_stroke_px" in updates:
+                col_roi_id = col.get("roi_id") or getattr(self, "primary_roi_id", None)
+                rois = getattr(self, "rois", []) or []
+                target_roi = next((r for r in rois if r.get("id") == col_roi_id), None)
+                if target_roi is None and len(rois) <= 1 and rois:
+                    target_roi = rois[0]
+                if target_roi is not None:
+                    gid = col.get("x_group_id") or target_roi.get("default_group_id")
+                    target_group = next(
+                        (
+                            g
+                            for g in target_roi.get("x_groups", []) or []
+                            if g.get("id") == gid
+                        ),
+                        None,
+                    )
+                    if (
+                        target_group is not None
+                        and isinstance(target_group.get("calib_mark"), dict)
+                        and column_matches_calib_mark(
+                            col, target_idx, target_group["calib_mark"]
+                        )
+                        and recalculate_group_slope_from_calib_mark(
+                            target_group, calib_col_override=col
+                        )
+                    ):
+                        updated_group = target_group
+            res_payload: dict[str, Any] = {"success": True, "column": col}
+            if updated_group is not None:
+                res_payload["updated_group"] = updated_group
+            return res_payload
         raise JsonRpcError(INVALID_PARAMS, f"Column index out of bounds: {target_idx}")
 
     def algorithm_detect_columns(

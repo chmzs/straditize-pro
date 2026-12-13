@@ -7,6 +7,7 @@ calibration produce identical scientific values everywhere.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Iterator, Sequence
 
@@ -16,7 +17,9 @@ from ..protocol import CALIBRATION_ERROR, INVALID_PARAMS, JsonRpcError
 __all__ = [
     "SCALE_TYPES",
     "ColumnScale",
+    "column_matches_calib_mark",
     "normalize_scale_type",
+    "recalculate_group_slope_from_calib_mark",
     "resolve_column_scale",
 ]
 
@@ -69,6 +72,106 @@ def resolve_axis_stroke(
     if group_stroke is not None and group_stroke >= 0:
         return group_stroke
     return DEFAULT_AXIS_STROKE_PX
+
+
+def column_matches_calib_mark(
+    col: dict[str, Any], col_index: int, calib_mark: dict[str, Any]
+) -> bool:
+    """Return True if *col* is the column referenced by *calib_mark.col_id*."""
+    cm_col_id = calib_mark.get("col_id")
+    if isinstance(cm_col_id, str) and cm_col_id:
+        if col.get("id") == cm_col_id:
+            return True
+        if col.get("col_index") is not None and f"col_{col['col_index']}" == cm_col_id:
+            return True
+        if f"col_{col_index}" == cm_col_id or f"col-{col_index}" == cm_col_id:
+            return True
+    return False
+
+
+def _col_bounds(col: dict[str, Any]) -> tuple[float | None, float | None]:
+    raw_start = col.get("startX", col.get("start"))
+    raw_end = col.get("endX", col.get("end"))
+    try:
+        start = float(raw_start) if raw_start is not None else None
+    except (TypeError, ValueError):
+        start = None
+    try:
+        end = float(raw_end) if raw_end is not None else None
+    except (TypeError, ValueError):
+        end = None
+    if start is not None and not math.isfinite(start):
+        start = None
+    if end is not None and not math.isfinite(end):
+        end = None
+    return start, end
+
+
+def recalculate_group_slope_from_calib_mark(
+    group: dict[str, Any],
+    columns: Sequence[tuple[int, dict[str, Any]] | dict[str, Any]] | None = None,
+    *,
+    old_group_stroke: float | None = None,
+    calib_col_override: dict[str, Any] | None = None,
+) -> bool:
+    """Recompute ``group['value_per_px']`` and ``group['calib_mark']['dist']`` from the persisted tick anchor.
+
+    When ``axis_stroke_px`` changes, the column 0-point shifts to ``start + new_stroke``, while
+    the physical tick mark pixel ``calib_mark['px']`` and its reading remain fixed. Keeping those
+    two physical facts invariant means the new pixel distance is ``px - (start + new_stroke)`` and
+    ``value_per_px = reading / new_dist``.
+    """
+    calib_mark = group.get("calib_mark")
+    if not isinstance(calib_mark, dict):
+        return False
+
+    try:
+        px = float(calib_mark.get("px"))  # type: ignore[arg-type]
+        reading = float(calib_mark.get("reading"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    if not (math.isfinite(px) and math.isfinite(reading)) or reading == 0.0:
+        return False
+
+    calib_col: dict[str, Any] | None = calib_col_override
+    if calib_col is None and columns:
+        normalized_cols: list[tuple[int, dict[str, Any]]] = [
+            item if isinstance(item, tuple) else (idx, item)
+            for idx, item in enumerate(columns)
+        ]
+        for idx, col in normalized_cols:
+            if column_matches_calib_mark(col, idx, calib_mark):
+                calib_col = col
+                break
+        if calib_col is None:
+            for _idx, col in normalized_cols:
+                c_start, c_end = _col_bounds(col)
+                if c_start is not None and c_end is not None and c_start <= px <= c_end:
+                    calib_col = col
+                    break
+
+    new_dist: float | None = None
+    if calib_col is not None:
+        c_start, _ = _col_bounds(calib_col)
+        if c_start is not None:
+            new_stroke = resolve_axis_stroke(calib_col, group)
+            new_dist = px - (c_start + new_stroke)
+
+    if new_dist is None and old_group_stroke is not None:
+        try:
+            old_dist = float(calib_mark.get("dist"))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            old_dist = math.nan
+        if math.isfinite(old_dist):
+            new_stroke = resolve_axis_stroke(None, group)
+            new_dist = old_dist - (new_stroke - old_group_stroke)
+
+    if new_dist is None or not math.isfinite(new_dist) or new_dist <= 0.0:
+        return False
+
+    group["value_per_px"] = reading / new_dist
+    group["calib_mark"] = {**calib_mark, "dist": new_dist}
+    return True
 
 
 def normalize_scale_type(scale_type: Any) -> str:

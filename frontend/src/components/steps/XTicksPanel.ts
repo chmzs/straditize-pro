@@ -16,7 +16,7 @@ import {
 import { DEFAULT_AXIS_STROKE_PX, resolveAxisStroke } from '../../core/axisStroke';
 import { resolveColumnGroup } from '../../core/columnGroup';
 import { resolveColumnAtX } from '../../core/tickRouting';
-import { clearAllGroupCalibMarks, setGroupCalibMark } from '../canvas/groupCalibMarks';
+import { clearAllGroupCalibMarks, getGroupCalibMark, setGroupCalibMark } from '../canvas/groupCalibMarks';
 // 组色的唯一取色点：画布「组归属条」也 import 这个函数，两处逐字节同色（issue #108）。
 import { groupColorAt } from '../canvas/groupColor';
 import { renderResetButton } from '../../ui/resetButton';
@@ -680,6 +680,35 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     return roi?.x_groups?.find((g) => g.id === gid)?.unit || '%';
   };
 
+  const syncGroupFromBackend = (
+    group: ColumnGroup,
+    updated: Partial<ColumnGroup> | undefined
+  ): void => {
+    if (!updated) return;
+    Object.assign(group, updated);
+    if ('calib_mark' in updated) {
+      setGroupCalibMark(group.id, updated.calib_mark ?? null);
+    }
+  };
+
+  const refreshPendingTickDist = (): void => {
+    if (!state.pendingTick) return;
+    const pickedCol = state.cachedData?.columns?.find((c) => c.id === state.pendingTick?.col_id);
+    if (!pickedCol) return;
+    const pickedRoi =
+      state.cachedData?.rois?.find(
+        (r) => r.id === (pickedCol.roi_id ?? state.cachedData?.active_roi_id)
+      ) || activeRoi();
+    const pickedGroup = resolveColumnGroup(pickedCol, pickedRoi);
+    const newZero = pickedCol.startX + resolveAxisStroke(pickedCol, pickedGroup);
+    const nextDist = state.pendingTick.px - newZero;
+    if (Number.isFinite(nextDist) && nextDist > 0) {
+      state.pendingTick = { ...state.pendingTick, dist: nextDist };
+    } else {
+      state.pendingTick = null;
+    }
+  };
+
   // 组级写入的唯一通路：形态 / 尺度 / 单位 / 单位刻度长度 / 轴线粗 都是组的属性。
   // **放在所有使用点之前** —— 之前它在 axis-stroke 的 handler 之后，直接引用会撞 TDZ。
   // #37 把这里改成 async + notifyError（失败必须冒泡）；本分支补上生效组回退。
@@ -692,7 +721,13 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     const gid = targetGid || effectiveGroupId();
     const roiId = activeRoi()?.id;
     const client = ctx.rpcClient as
-      | { roiGroupUpdate?: (r: string, g: string, p: Record<string, unknown>) => Promise<unknown> }
+      | {
+          roiGroupUpdate?: (
+            r: string,
+            g: string,
+            p: Record<string, unknown>
+          ) => Promise<{ roi_id?: string; group?: Partial<ColumnGroup> } | void>;
+        }
       | undefined;
     if (!gid || !roiId || !client?.roiGroupUpdate) return false;
     const group = activeRoi()?.x_groups?.find((g) => g.id === gid);
@@ -700,7 +735,10 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       Object.assign(group, field);
     }
     try {
-      await client.roiGroupUpdate(roiId, gid, field);
+      const res = await client.roiGroupUpdate(roiId, gid, field);
+      if (group && res && typeof res === 'object' && 'group' in res && res.group) {
+        syncGroupFromBackend(group, res.group);
+      }
     } catch (err) {
       // 失败必须冒泡：旧实现是 `void client.roiGroupUpdate(...).then(...)`，没有
       // `.catch` —— 后端拒绝时用户看到的是"点了没反应"，连一条提示都没有。
@@ -721,6 +759,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         }
       }
     }
+    refreshPendingTickDist();
     ctx.onDataChange?.();
     return true;
   };
@@ -802,13 +841,23 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       const group = activeRoi()?.x_groups?.find((g) => g.id === effectiveGroupId());
       if (!group) return;
       const previous = group.axis_stroke_px ?? null;
+      const previousSlope = group.value_per_px;
+      const previousCalibMark = group.calib_mark ? { ...group.calib_mark } : null;
+      const existingMark = getGroupCalibMark(group.id, group);
+      const payload: Record<string, unknown> = { axis_stroke_px: next };
+      if (!group.calib_mark && existingMark) {
+        payload.calib_mark = existingMark;
+      }
       group.axis_stroke_px = next ?? undefined;
       ctx.onDataChange?.();
-      void patchGroup({ axis_stroke_px: next }).then((ok) => {
+      void patchGroup(payload).then((ok) => {
         // 写失败必须把本组的值撤回原样：继续显示 1 等于骗用户「已经设上了」。
         // （`patchGroup` 自己已经 `notifyError` 冒泡过失败原因。）
         if (!ok) {
           group.axis_stroke_px = previous ?? undefined;
+          group.value_per_px = previousSlope;
+          group.calib_mark = previousCalibMark;
+          setGroupCalibMark(group.id, previousCalibMark);
           ctx.onDataChange?.();
         }
       });
@@ -827,12 +876,22 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       const next = parsed != null ? parsed : null;
       try {
         for (const g of roi.x_groups) {
-          await ctx.rpcClient.roiGroupUpdate(roi.id, g.id, { axis_stroke_px: next });
-          g.axis_stroke_px = next ?? undefined;
+          const existingMark = getGroupCalibMark(g.id, g);
+          const payload: Record<string, unknown> = { axis_stroke_px: next };
+          if (!g.calib_mark && existingMark) {
+            payload.calib_mark = existingMark;
+          }
+          const res = await ctx.rpcClient.roiGroupUpdate(
+            roi.id,
+            g.id,
+            payload as Partial<ColumnGroup>
+          );
+          syncGroupFromBackend(g, res?.group ?? { axis_stroke_px: next ?? undefined });
         }
         if (state.cachedData?.roi && state.cachedData.roi.id === roi.id) {
           state.cachedData.roi.x_groups = roi.x_groups;
         }
+        refreshPendingTickDist();
         notify(
           next != null
             ? `已将全部 ${roi.x_groups.length} 个分组的轴线粗细统一设为 ${next}px。`
@@ -844,6 +903,41 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         notifyError(err instanceof Error ? err.message : String(err));
       }
     });
+
+    const applyColumnAxisStrokeUpdate = async (
+      col: NonNullable<ReturnType<typeof activeColumn>>,
+      axisStrokePx: number | null,
+      errorPrefix?: string
+    ): Promise<void> => {
+      const rpc = ctx.rpcClient;
+      if (!rpc) {
+        notifyError('面板拿不到后端通道（ctx.rpcClient 未注入）。');
+        return;
+      }
+      try {
+        const res = await rpc.updateColumn(columnIndex(col), { axis_stroke_px: axisStrokePx });
+        if (res?.column) {
+          col.axis_stroke_px = res.column.axis_stroke_px ?? undefined;
+        } else {
+          col.axis_stroke_px = axisStrokePx ?? undefined;
+        }
+        if (res?.updated_group?.id) {
+          const allRois = state.cachedData?.rois ?? (activeRoi() ? [activeRoi()!] : []);
+          for (const r of allRois) {
+            const grp = r.x_groups?.find((g) => g.id === res.updated_group?.id);
+            if (grp) {
+              syncGroupFromBackend(grp, res.updated_group);
+              break;
+            }
+          }
+        }
+        refreshPendingTickDist();
+        ctx.onDataChange?.();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        notifyError(errorPrefix ? `${errorPrefix}${msg}` : msg);
+      }
+    };
 
     // 单列覆盖：只改当前列的 0 点位置（组值仍是初值）。留空 = 清掉覆盖、回到组值。
     // 列级字段分列时不会写，所以这里写的值跨会话保留；改完必须整块重渲染——
@@ -857,14 +951,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       }
       const col = activeColumn();
       if (!col) return;
-      const rpc = ctx.rpcClient;
-      if (!rpc) {
-        notifyError('面板拿不到后端通道（ctx.rpcClient 未注入）。');
-        return;
-      }
-      void rpc
-        .updateColumn(columnIndex(col), { axis_stroke_px: parsed })
-        .then(() => ctx.onDataChange?.());
+      void applyColumnAxisStrokeUpdate(col, parsed);
     });
 
     // 清除本列覆盖：显式入口（`null` = 回到组值）。
@@ -873,19 +960,7 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     root.querySelector('#btn-clear-col-axis-stroke')?.addEventListener('click', () => {
       const col = activeColumn();
       if (!col) return;
-      const rpc = ctx.rpcClient;
-      if (!rpc) {
-        notifyError('面板拿不到后端通道（ctx.rpcClient 未注入）。');
-        return;
-      }
-      void rpc
-        .updateColumn(columnIndex(col), { axis_stroke_px: null })
-        .then(() => ctx.onDataChange?.())
-        .catch((err: unknown) =>
-          notifyError(
-            `清除本列轴粗覆盖失败：${err instanceof Error ? err.message : String(err)}`
-          )
-        );
+      void applyColumnAxisStrokeUpdate(col, null, '清除本列轴粗覆盖失败：');
     });
 
     // 单位刻度长度（cell_px）：标定的几何锚点。刻度位置 = 0 点 + k × 它。

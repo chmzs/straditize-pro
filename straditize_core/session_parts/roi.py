@@ -8,7 +8,12 @@ import re
 from typing import Any
 
 from ..protocol import INVALID_PARAMS, JsonRpcError
-from .xscale import normalize_scale_type, store_exaggeration
+from .xscale import (
+    normalize_scale_type,
+    recalculate_group_slope_from_calib_mark,
+    resolve_axis_stroke,
+    store_exaggeration,
+)
 
 ROI_NAME_PATTERN = re.compile(r"^[\w\u4e00-\u9fa5-]{1,31}$")
 
@@ -594,6 +599,8 @@ class RoiMixin:
                     # 否则用户会看到"标定丢了"却实际已经能读数（自相矛盾）。
                     col["x_ticks_dropped"] = None
 
+        old_group_stroke = resolve_axis_stroke(None, target)
+
         for field in allowed_fields:
             if field not in updates:
                 continue
@@ -690,6 +697,18 @@ class RoiMixin:
                         )
                     value = val_str
             target[field] = value
+
+        # 改了组级 axis_stroke_px 且未显式覆写 value_per_px 时，若组内已存标定齿锚点（calib_mark），
+        # 按「新 0 点 = start + new_stroke」自动重算斜率与距 0 点像素，保持蓝色标定线仍锁在原刻度齿上。
+        if "axis_stroke_px" in updates and "value_per_px" not in updates:
+            group_cols = [
+                (idx, col)
+                for idx, col in enumerate(getattr(self, "columns", []) or [])
+                if _col_in_group(col)
+            ]
+            recalculate_group_slope_from_calib_mark(
+                target, group_cols, old_group_stroke=old_group_stroke
+            )
 
         return {"roi_id": roi_id, "group": target}
 
