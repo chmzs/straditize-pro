@@ -468,13 +468,17 @@ export class Sidebar {
     let maxValStr = scale ? `${formatScaleValue(scale.val1)}${scale.unit}` : t('sidebar.uncalibrated');
     if (scale && col.controlPoints && col.controlPoints.length > 0) {
       // 峰值必须与导出表同口径：逐点根据是否为截断内线 (main_1x) 换算为科学读数后取最大值
-      let maxVal = 0;
+      const normUnit = String(scale.unit || '').trim().toLowerCase();
+      const allowNeg = ['±num.', '±num', 'z-score', 'zscore'].includes(normUnit) || scale.val0 < 0;
+      const isCounts = ['counts', 'count'].includes(normUnit);
+      let maxVal = Number.NEGATIVE_INFINITY;
       for (const pt of col.controlPoints) {
         const is1x = pt.source === 'main_1x';
-        const val = peakValueFromScale(scale, pt.x, is1x);
+        const val = peakValueFromScale(scale, pt.x, is1x, allowNeg);
         if (val > maxVal) maxVal = val;
       }
-      maxValStr = `${maxVal.toFixed(1)}${scale.unit}`;
+      if (!Number.isFinite(maxVal)) maxVal = 0;
+      maxValStr = isCounts ? `${Math.round(maxVal)}${scale.unit}` : `${maxVal.toFixed(1)}${scale.unit}`;
     }
 
     const roi = this.data.rois?.find((r) => r.id === col.roi_id) || this.data.rois?.[0];

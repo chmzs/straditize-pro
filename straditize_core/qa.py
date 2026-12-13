@@ -932,11 +932,12 @@ def compute_qa_summary(
         c_vals = col.get("col_values", [])
         peak = float(np.max(c_vals)) if len(c_vals) > 0 else 0.0
         over = bool(declared_max > 0.0 and peak > declared_max)
+        is_counts = str(col.get("unit") or "").strip().lower() in ("counts", "count")
         per_column_max.append(
             {
                 "name": c_name,
-                "peak": round(peak, 1),
-                "declared_max": round(declared_max, 1),
+                "peak": int(round(peak)) if is_counts else round(peak, 1),
+                "declared_max": int(round(declared_max)) if is_counts else round(declared_max, 1),
                 "over": over,
                 "calibrated": True,
             }

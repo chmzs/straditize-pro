@@ -43,7 +43,8 @@ export function exaggerationOf(scale: PeakScaleLike | null | undefined): number 
 export function peakValueFromScale(
   scale: PeakScaleLike,
   maxX: number,
-  is1x: boolean = false
+  is1x: boolean = false,
+  allowNegative: boolean = false
 ): number {
   const px0 = Number(scale.px0);
   const val0 = Number(scale.val0);
@@ -51,7 +52,8 @@ export function peakValueFromScale(
   const val1 = scale.val1 === null ? val0 : Number(scale.val1);
   const span = Math.max(1, px1 - px0);
   const raw = val0 + ((maxX - px0) / span) * (val1 - val0);
-  return is1x ? Math.max(0, raw) : Math.max(0, raw) / exaggerationOf(scale);
+  const effective = allowNegative || val0 < 0 || val1 < 0 ? raw : Math.max(0, raw);
+  return is1x ? effective : effective / exaggerationOf(scale);
 }
 
 /**

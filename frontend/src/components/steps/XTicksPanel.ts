@@ -499,42 +499,44 @@ export function render(data: DiagramData): string {
               标签隔一根齿才标数字时取差值的一半。软件不替你猜：填错会让全组读数按同一比例偏掉。
             </details>
           </div>
-          <!-- 轴线粗：决定绿线「0 点 = 左缘 + 轴粗」的位置，同时给刻度检测定轴右缘。 -->
-          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px;">
-            <label for="inp-axis-stroke" style="font-size: var(--font-size-sm); color: var(--text-muted);">轴线粗细:</label>
-            <!-- 显示值**只认当前组自己的** axis_stroke_px。
-                 曾经这里还有一个 state.axisStrokeOverride 兜底（全局变量、「全图共用」），
-                 于是给 grp2 填 1 之后切到 grp1/grp3，那两个输入框会显示 1 —— 用户读作
-                 「已经接过值了」就不再手动设，后端其实仍是 None、绿线回落兜底值
-                 （用户原话：「其他两组的线粗框自动就显示 1 了，我以为它直接接过值了」）。
-                 本组没值就**显示空**，兜底值只出现在 placeholder 里。 -->
-            <input type="number" id="inp-axis-stroke" value="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : ''}" placeholder="${DEFAULT_AXIS_STROKE_PX}（兜底）" min="0" max="20" step="1"
-                   title="Y 轴轴线的描边宽度（像素）。0 点 = 左缘 + 它。填了就不再从像素里猜。目视估读即可（0–20px）。"
-                   style="width: 66px; font-size: var(--font-size-sm); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
-            <span style="font-size: var(--font-size-xs); color: var(--text-muted);">px</span>
-            <button type="button" id="btn-apply-axis-stroke-all-groups" class="ui-btn ui-btn--secondary ui-btn--xs"
-                    style="font-size: var(--font-size-xs); padding: 1px 6px;"
-                    title="将当前轴线粗细一键应用到本 ROI 的全部分组">应用到全部组</button>
-            <div style="display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 2px;">
-              <label for="inp-zero-value" style="font-size: var(--font-size-sm); color: var(--text-muted);" title="绿线（0 点）对应的真实数值，默认 0；z-score 或非零起点列可设为如 -3 或 20">0 线起始值:</label>
-              <input type="number" id="inp-zero-value" value="${currentGroup?.zero_value != null && Number.isFinite(Number(currentGroup.zero_value)) ? String(Number(currentGroup.zero_value)) : ''}" placeholder="0" step="any"
-                     style="width: 66px; font-size: var(--font-size-sm); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
-              <span style="font-size: var(--font-size-xs); color: var(--text-muted);">${groupUnit}（默认 0）</span>
+          <!-- 轴线粗 / 0 线起始值 / 单列覆盖：用 2 列对齐网格，杜绝窄栏换行挤压 -->
+          <div style="display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 6px 6px; margin-bottom: 6px;">
+            <label for="inp-axis-stroke" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap;">轴线粗细</label>
+            <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
+              <input type="number" id="inp-axis-stroke" value="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : ''}" placeholder="${DEFAULT_AXIS_STROKE_PX}" min="0" max="20" step="1"
+                     title="Y 轴轴线的描边宽度（像素）。0 点 = 左缘 + 它。填了就不再从像素里猜。目视估读即可（0–20px）。"
+                     style="width: 54px; font-size: var(--font-size-xs); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
+              <span style="font-size: var(--font-size-xs); color: var(--text-muted); flex-shrink: 0;">px</span>
+              <button type="button" id="btn-apply-axis-stroke-all-groups" class="ui-btn ui-btn--secondary ui-btn--xs"
+                      style="font-size: var(--font-size-xs); padding: 1px 6px; margin-left: auto; white-space: nowrap;"
+                      title="将当前轴线粗细一键应用到本 ROI 的全部分组">应用到全组</button>
             </div>
-           <!-- 单列覆盖：组值是初值，逐列差异真实存在（实测 beginner 3/5/5/5），
-                只调某列时不该把整组一起改。留空 = 跟随组。 -->
-           <div style="display: flex; align-items: center; gap: 6px; width: 100%; margin-bottom: 6px;">
-             <label for="inp-col-axis-stroke" style="font-size: var(--font-size-sm); color: var(--text-muted);" title="${activeColForGroup ? `仅作用于当前列「${activeColForGroup.name}」，不影响同组其他列` : ''}">仅本列${activeColForGroup ? ` (${activeColForGroup.name})` : ''}:</label>
-             <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : '5'}" min="0" max="20" step="1" ${activeColForGroup ? '' : 'disabled'}
-                    title="${activeColForGroup ? '只改当前这一列的 0 点位置。留空 = 跟随组值。' : '当前组内暂无列'}"
-                    style="width: 66px; font-size: var(--font-size-sm); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
-             <span style="font-size: var(--font-size-xs); color: var(--text-muted);">px（留空 = 跟随组）</span>
-             <!-- 「留空」是隐性操作：用户看不出它等于清除覆盖。给一个显式入口。 -->
-             ${axisStrokeColOverride != null
-               ? `<button type="button" id="btn-clear-col-axis-stroke" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 1px 6px;" title="清除本列的轴粗覆盖，回到组值（发 axis_stroke_px: null）">回到组值</button>`
-               : ''}
-           </div>
+
+            <label for="inp-zero-value" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap;" title="绿线（0 点）对应的真实数值，默认 0；z-score 或非零起点列可设为如 -3 或 20">0 线起始值</label>
+            <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
+              <input type="number" id="inp-zero-value" value="${currentGroup?.zero_value != null && Number.isFinite(Number(currentGroup.zero_value)) ? String(Number(currentGroup.zero_value)) : ''}" placeholder="0" step="any"
+                     style="width: 54px; font-size: var(--font-size-xs); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
+              <span style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${groupUnit} (默认 0)</span>
+            </div>
+
+            <label for="inp-col-axis-stroke" style="font-size: var(--font-size-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${activeColForGroup ? `仅覆盖当前列「${activeColForGroup.name}」的轴线粗（留空 = 跟随组）` : '当前组内暂无列'}">单列${activeColForGroup ? `(${activeColForGroup.name})` : '覆盖'}</label>
+            <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
+              <input type="number" id="inp-col-axis-stroke" value="${axisStrokeColOverride != null ? String(axisStrokeColOverride) : ''}" placeholder="${currentGroup?.axis_stroke_px != null && Number(currentGroup.axis_stroke_px) >= 0 ? String(Number(currentGroup.axis_stroke_px)) : String(DEFAULT_AXIS_STROKE_PX)}" min="0" max="20" step="1" ${activeColForGroup ? '' : 'disabled'}
+                     title="${activeColForGroup ? '只改当前这一列的 0 点位置。留空 = 跟随组值。' : '当前组内暂无列'}"
+                     style="width: 54px; font-size: var(--font-size-xs); padding: 2px 4px; border-radius: 3px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); text-align: right;" />
+              <span style="font-size: var(--font-size-xs); color: var(--text-muted); flex-shrink: 0;">px</span>
+              ${axisStrokeColOverride != null
+                ? `<button type="button" id="btn-clear-col-axis-stroke" class="ui-btn ui-btn--quiet ui-btn--xs" style="font-size: var(--font-size-xs); padding: 1px 6px; margin-left: auto; white-space: nowrap;" title="清除本列的轴粗覆盖，回到组值（发 axis_stroke_px: null）">回到组值</button>`
+                : `<span style="font-size: 10px; color: var(--text-muted); white-space: nowrap;">留空跟随组</span>`}
+            </div>
           </div>
+          ${
+            currentGroup?.scale_type === 'log' && (currentGroup?.zero_value == null || Number(currentGroup.zero_value) <= 0)
+              ? `<div data-role="log-zero-warning" style="font-size: 10.5px; line-height: 1.4; margin: 2px 0 6px 0; padding: 4px 6px; border-radius: 4px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--status-warning);">
+                   对数尺度要求「0 线起始值」&gt; 0（当前 ≤ 0 无法执行对数标定，请设为正数如 0.1 或 1）。
+                 </div>`
+              : ''
+          }
           <!-- 轴线粗的来源必须明示（用户原话：「y 轴轴线粗细不需要我提供，就自动给出绿色线吗？」）：
                分列时按灰度层次实测（columns.measure_axis_stroke），测得出就直接用；
                测不出就说清楚是估算，不要静默拿 5px 冒充实测值。 -->
@@ -554,12 +556,12 @@ export function render(data: DiagramData): string {
                → 斜率 = 数字 / 距0点px。组内所有列共用斜率，每列 0 点各自算。
                不依赖"检测到几个齿"，所以漏齿、齿数不一致都不影响。 -->
           <div data-role="tick-calib" style="border-top: 1px dashed var(--border-color); margin-top: 8px; padding-top: 8px;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px;">
-              <span style="font-size: var(--font-size-sm); font-weight: 600; color: var(--text-secondary);">X 轴标定（本组共用）</span>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 5px;">
+              <span style="font-size: var(--font-size-sm); font-weight: 600; color: var(--text-secondary); white-space: nowrap;">X 轴标定</span>
               ${
                 currentGroup?.value_per_px != null && Number(currentGroup.value_per_px) !== 0
-                  ? `<span data-role="slope-readout" style="font-size: var(--font-size-xs); color: var(--status-success);">已标定 · ${Number(currentGroup.value_per_px).toFixed(4)} ${groupUnit}/px</span>`
-                  : '<span style="font-size: var(--font-size-xs); color: var(--status-warning);">未标定</span>'
+                  ? `<span data-role="slope-readout" style="font-size: var(--font-size-xs); color: var(--status-success); white-space: nowrap;">已标定 · ${Number(currentGroup.value_per_px).toFixed(4)} ${groupUnit}/px</span>`
+                  : '<span style="font-size: var(--font-size-xs); color: var(--status-warning); white-space: nowrap;">未标定</span>'
               }
             </div>
             <!-- 防双重折算：这组列画的是放大后的高度，图上满刻度 = 真实量程 × 倍率。
@@ -702,6 +704,24 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
     Object.assign(group, updated);
     if ('calib_mark' in updated) {
       setGroupCalibMark(group.id, updated.calib_mark ?? null);
+    }
+    const roiObj = activeRoi();
+    const zeroVal = Number(group.zero_value ?? 0);
+    const slope = Number(group.value_per_px);
+    if (Number.isFinite(slope) && slope !== 0 && Number.isFinite(zeroVal)) {
+      for (const col of state.cachedData?.columns ?? []) {
+        if (resolveColumnGroup(col, roiObj)?.id === group.id && col.scaleCalib) {
+          const px0 = col.startX + resolveAxisStroke(col, group);
+          col.scaleCalib = {
+            ...col.scaleCalib,
+            originX: px0,
+            originVal: zeroVal,
+            calibX: px0 + 1,
+            calibVal: zeroVal + slope,
+            unit: group.unit || col.scaleCalib.unit,
+          };
+        }
+      }
     }
   };
 
