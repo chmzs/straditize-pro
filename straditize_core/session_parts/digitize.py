@@ -2503,12 +2503,12 @@ class DigitizeSessionMixin:
             runs, p_rows, _, _ = cls._extract_bar_runs(pts, c_start, zero_x=z_x)
             for s_idx, e_idx in runs:
                 h = int(p_rows[e_idx - 1] - p_rows[s_idx] + 1)
-                if h >= 2:
+                if h >= 3:
                     all_heights.append(h)
         if len(all_heights) >= 3:
-            return float(np.clip(np.percentile(all_heights, 35), 3.0, 12.0))
+            return float(np.clip(np.percentile(all_heights, 50), 3.5, 16.0))
         if len(all_heights) == 2:
-            return float(np.clip(min(all_heights), 3.0, 12.0))
+            return float(np.clip(min(all_heights), 3.5, 16.0))
         return None
 
     @classmethod
@@ -2555,16 +2555,17 @@ class DigitizeSessionMixin:
             centers_map[center_y] = max_x
 
         run_heights = [int(p_rows[e - 1] - p_rows[s] + 1) for s, e in raw_runs]
-        has_measured_h = typical_height is not None or len(run_heights) >= 2
+        valid_heights = [h for h in run_heights if h >= 3]
+        has_measured_h = typical_height is not None or len(valid_heights) >= 2
         if typical_height is not None:
-            typical_h = float(np.clip(typical_height, 2.5, 12.0))
-        elif len(run_heights) >= 3:
-            typical_h = float(np.clip(np.percentile(run_heights, 35), 3.0, 12.0))
-        elif len(run_heights) == 2:
-            typical_h = float(np.clip(min(run_heights), 3.0, 12.0))
+            typical_h = float(np.clip(typical_height, 3.0, 16.0))
+        elif len(valid_heights) >= 3:
+            typical_h = float(np.clip(np.percentile(valid_heights, 50), 3.5, 16.0))
+        elif len(valid_heights) == 2:
+            typical_h = float(np.clip(min(valid_heights), 3.5, 16.0))
         else:
             typical_h = 5.0
-        merged_height_thresh = max(7.0, 1.65 * typical_h) if has_measured_h else max(8.0, 1.8 * typical_h)
+        merged_height_thresh = (1.8 * typical_h) if has_measured_h else max(9.0, 1.8 * typical_h)
 
         centers_map: dict[int, float] = {}
         try:
@@ -2586,7 +2587,7 @@ class DigitizeSessionMixin:
                 # 两端加哨兵，确保紧贴粘连块上下边缘的首尾子柱也能被 find_peaks 检出
                 padded_xs = np.concatenate([[baseline_x], bar_xs, [baseline_x]])
                 min_dist = max(2, int(round(typical_h * 0.6)))
-                prom = max(0.35, dyn_range * 0.02)
+                prom = max(1.0, dyn_range * 0.03)
                 peaks, props = _find_peaks(
                     padded_xs,
                     prominence=prom,
@@ -2604,7 +2605,7 @@ class DigitizeSessionMixin:
                         c_idx_pad = int(pk)
                     local_idx = int(np.clip(c_idx_pad - 1, 0, len(bar_rows) - 1))
                     centers_map[int(bar_rows[local_idx])] = float(bar_xs[local_idx])
-            elif has_measured_h:
+            elif has_measured_h and h_run >= 1.8 * typical_h:
                 n_split = max(2, int(round(h_run / typical_h)))
                 n_pts = len(bar_rows)
                 for k in range(n_split):
