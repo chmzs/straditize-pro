@@ -118,3 +118,55 @@ def test_flat_top_overlapping_bars_split_using_cross_column_typical_height() -> 
     in_flat = [r for r in rows if 18 <= r <= 25]
     assert len(in_flat) == 2
     assert len(rows) == 5
+
+
+def test_high_res_tall_single_bars_not_split_and_cross_tol_scales() -> None:
+    session = StraditizeSession()
+    session.data_ylim = [0, 200]
+    session.columns = [
+        {
+            "id": "col_a",
+            "col_index": 0,
+            "name": "TaxonA",
+            "species": "TaxonA",
+            "start": 10.0,
+            "end": 90.0,
+            "axis_stroke_px": 0.0,
+            "plot_type": "bar",
+        },
+        {
+            "id": "col_b",
+            "col_index": 1,
+            "name": "TaxonB",
+            "species": "TaxonB",
+            "start": 100.0,
+            "end": 180.0,
+            "axis_stroke_px": 0.0,
+            "plot_type": "bar",
+        },
+    ]
+    session.taxa_names = ["TaxonA", "TaxonB"]
+
+    # High-res bars: 22px tall each (col_a at 20..41 center 30, 100..121 center 110;
+    # col_b shifted by 3px at 23..44 center 33 -> must merge into 1 horizon, and 22px bar must NOT split).
+    pts_a = [
+        {
+            "row": r,
+            "x": 60.0 if (20 <= r <= 41 or 100 <= r <= 121) else 10.0,
+            "y": float(r),
+            "source": "read",
+        }
+        for r in range(200)
+    ]
+    pts_b = [
+        {
+            "row": r,
+            "x": 150.0 if (23 <= r <= 44 or 102 <= r <= 123) else 100.0,
+            "y": float(r),
+            "source": "read",
+        }
+        for r in range(200)
+    ]
+    session.column_points = {0: pts_a, 1: pts_b}
+    res = session.extract_horizon_consensus(tolerance_px=2.5, min_taxa_support=1, mode="dual")
+    assert len(res["pixel_y"]) == 2

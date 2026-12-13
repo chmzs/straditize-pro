@@ -2735,7 +2735,12 @@ class CoreMixin:
                         rs[i + 1] - rs[i] for i in range(len(rs) - 1) if rs[i + 1] > rs[i]
                     )
             min_gap = min(same_col_gaps) if same_col_gaps else 10
-            cross_tol = min(2.0, max(0.0, 0.4 * float(min_gap)))
+            max_cross_tol = (
+                float(np.clip(0.35 * global_bar_h, 1.5, 5.0))
+                if global_bar_h is not None
+                else 2.0
+            )
+            cross_tol = min(max_cross_tol, max(0.0, 0.4 * float(min_gap)))
 
             bar_sorted = sorted(bar_points, key=lambda p: p[0])
             bar_clusters: list[list[tuple[int, int]]] = []

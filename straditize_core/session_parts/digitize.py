@@ -2498,17 +2498,21 @@ class DigitizeSessionMixin:
         col_specs: list[tuple[list[dict[str, float]], float, float | None]],
     ) -> float | None:
         """Estimate typical single bar/symbol height across all bar/symbol columns."""
-        all_heights: list[int] = []
+        h_ge2: list[int] = []
+        h_ge3: list[int] = []
         for pts, c_start, z_x in col_specs:
             runs, p_rows, _, _ = cls._extract_bar_runs(pts, c_start, zero_x=z_x)
             for s_idx, e_idx in runs:
                 h = int(p_rows[e_idx - 1] - p_rows[s_idx] + 1)
+                if h >= 2:
+                    h_ge2.append(h)
                 if h >= 3:
-                    all_heights.append(h)
-        if len(all_heights) >= 3:
-            return float(np.clip(np.percentile(all_heights, 50), 3.5, 16.0))
-        if len(all_heights) == 2:
-            return float(np.clip(min(all_heights), 3.5, 16.0))
+                    h_ge3.append(h)
+        heights = h_ge3 if len(h_ge3) >= 2 else h_ge2
+        if len(heights) >= 3:
+            return float(np.clip(np.percentile(heights, 50), 2.0, 40.0))
+        if len(heights) == 2:
+            return float(np.clip(min(heights), 2.0, 40.0))
         return None
 
     @classmethod
@@ -2555,14 +2559,16 @@ class DigitizeSessionMixin:
             centers_map[center_y] = max_x
 
         run_heights = [int(p_rows[e - 1] - p_rows[s] + 1) for s, e in raw_runs]
-        valid_heights = [h for h in run_heights if h >= 3]
+        h_ge3 = [h for h in run_heights if h >= 3]
+        h_ge2 = [h for h in run_heights if h >= 2]
+        valid_heights = h_ge3 if len(h_ge3) >= 2 else h_ge2
         has_measured_h = typical_height is not None or len(valid_heights) >= 2
         if typical_height is not None:
-            typical_h = float(np.clip(typical_height, 3.0, 16.0))
+            typical_h = float(np.clip(typical_height, 2.0, 40.0))
         elif len(valid_heights) >= 3:
-            typical_h = float(np.clip(np.percentile(valid_heights, 50), 3.5, 16.0))
+            typical_h = float(np.clip(np.percentile(valid_heights, 50), 2.0, 40.0))
         elif len(valid_heights) == 2:
-            typical_h = float(np.clip(min(valid_heights), 3.5, 16.0))
+            typical_h = float(np.clip(min(valid_heights), 2.0, 40.0))
         else:
             typical_h = 5.0
         merged_height_thresh = (1.8 * typical_h) if has_measured_h else max(9.0, 1.8 * typical_h)
