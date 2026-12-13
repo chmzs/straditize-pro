@@ -2533,9 +2533,14 @@ class CoreMixin:
                 bar_col_indices.add(int(_c_idx))
                 # 提取真实柱体行段 (b_start, b_end)
                 col_runs: list[tuple[int, int]] = []
+                zero_fn = getattr(self, "_zero_point_x", None)
+                zero_x = (
+                    float(zero_fn(_c_idx))
+                    if callable(zero_fn) and zero_fn(_c_idx) is not None
+                    else float(resolve_column_scale(self, col, _c_idx).abs_px0)
+                )
                 if pts:
-                    zero_x = float(resolve_column_scale(self, col, _c_idx).abs_px0)
-                    thresh_x = max(c_start, zero_x) + 0.5
+                    thresh_x = max(c_start, zero_x) + 0.9
                     run_s: int | None = None
                     prev_r: int | None = None
                     for p in pts:
@@ -2555,12 +2560,19 @@ class CoreMixin:
                     if run_s is not None and prev_r is not None:
                         col_runs.append((run_s, prev_r))
 
-                # 优先使用已有的控制点（保留用户在 Step 7 手工增删的柱体），否则从柱形像素提取中心行
+                # 仅锁定或手工锚点编辑过的 bar 列沿用既有控制点，其余一律按最新 zero_x 与像素重提柱中心
                 existing_cps = (getattr(self, "control_points", None) or {}).get(_c_idx)
-                if existing_cps:
+                edited_cols = set(getattr(self, "control_point_columns", None) or ())
+                if existing_cps and (col.get("is_locked") or _c_idx in edited_cols):
                     bar_rows = sorted(int(r) for r in existing_cps.keys())
                 elif pts:
-                    bar_rows = sorted(DigitizeSessionMixin._extract_bar_centers_map(pts, c_start).keys())
+                    bar_rows = sorted(
+                        DigitizeSessionMixin._extract_bar_centers_map(
+                            pts, c_start, zero_x=zero_x
+                        ).keys()
+                    )
+                elif existing_cps:
+                    bar_rows = sorted(int(r) for r in existing_cps.keys())
                 else:
                     bar_rows = []
                 for _row in bar_rows:
@@ -2704,7 +2716,7 @@ class CoreMixin:
                         rs[i + 1] - rs[i] for i in range(len(rs) - 1) if rs[i + 1] > rs[i]
                     )
             min_gap = min(same_col_gaps) if same_col_gaps else 10
-            cross_tol = min(1.0, max(0.0, 0.4 * float(min_gap)))
+            cross_tol = min(2.0, max(0.0, 0.4 * float(min_gap)))
 
             bar_sorted = sorted(bar_points, key=lambda p: p[0])
             bar_clusters: list[list[tuple[int, int]]] = []

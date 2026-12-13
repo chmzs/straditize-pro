@@ -532,7 +532,8 @@ class DigitizeSessionMixin:
         self._interpolate_across_hlines(points, c_start)
 
         if reader_type in ("bar", "symbol"):
-            sym_centers = self._extract_bar_centers_map(points, c_start)
+            col_zero = self._zero_point_x(col_index)
+            sym_centers = self._extract_bar_centers_map(points, c_start, zero_x=col_zero)
             control_points = {int(r): float(x_v) for r, x_v in sym_centers.items()}
             ctrl_pts_list = [
                 {
@@ -2447,11 +2448,13 @@ class DigitizeSessionMixin:
         pts: list[dict[str, float]],
         c_start: float,
         noise_margin: float = 1.5,
+        *,
+        zero_x: float | None = None,
     ) -> dict[int, float]:
         """对水平柱状图 (bar/symbol) 提取柱体垂直中心行与柱端读数 (#133-2)。
 
-        结合基线相对阈值与横向墨迹投影重心，兼顾 1–2px 超细柱条与平顶柱体，
-        确保每个柱体只有 1 个位于几何正中心的控制点。
+        以真实 0 点（或左缘基线）+ noise_margin (默认 1.5px) 过滤低分辨率轴线抗锯齿/JPEG 噪点，
+        防止轴线毛刺被误判为小柱条，同时避免 10% 分位数在密集柱列（如 Σ Conc.）中落入柱体内部。
         """
         if not pts:
             return {}
@@ -2462,13 +2465,14 @@ class DigitizeSessionMixin:
         if dyn_range < 0.75:
             return {}
 
-        baseline_x = (
-            max(float(c_start), float(np.percentile(p_x, 10)))
-            if len(p_x) >= 10
-            else float(c_start)
-        )
-        # 不用 dyn_range * 0.04 抬高门槛（否则宽柱列会漏掉 1–3px 稀有柱条），
-        # 统一以基线 + min(noise_margin, 0.9) 作为稳定阈值。
+        if zero_x is not None:
+            baseline_x = max(float(c_start), float(zero_x))
+        elif len(p_x) >= 10:
+            p10 = float(np.percentile(p_x, 10))
+            baseline_x = p10 if p10 <= float(c_start) + 3.0 else float(c_start)
+        else:
+            baseline_x = float(c_start)
+
         threshold = baseline_x + min(float(noise_margin), 0.9)
         is_bar = p_x > threshold
 
@@ -2478,6 +2482,9 @@ class DigitizeSessionMixin:
             if not len(bar_rows):
                 return
             max_x = float(np.max(bar_xs))
+            # 单行且仅凸出 ≤1.2px 的孤立毛刺属于低分辨率轴线抗锯齿/JPEG 噪点，不作为独立柱条
+            if len(bar_rows) == 1 and (max_x - baseline_x) <= 1.2:
+                return
             best_rows = bar_rows[bar_xs >= max_x - 0.5]
             if len(best_rows) >= 2 and (best_rows[-1] - best_rows[0] + 1) == len(
                 best_rows
@@ -2615,7 +2622,10 @@ class DigitizeSessionMixin:
 
             detected_rows_map: dict[int, float] | None = None
             if is_bar_like:
-                detected_rows_map = self._extract_bar_centers_map(pts, c_start)
+                col_zero = self._zero_point_x(c_idx)
+                detected_rows_map = self._extract_bar_centers_map(
+                    pts, c_start, zero_x=col_zero
+                )
                 detected_rows = set(detected_rows_map.keys())
             else:
                 prominence = max(1.0, dyn_range * prominence_ratio)
