@@ -85,3 +85,24 @@ def test_fallback_to_default_range_when_no_mult() -> None:
     col_out = _build_col(ZERO_PX + 10.0, ZERO_PX + 60.0)  # ratio = 6.0 (超 5.5)
     flags_out = compute_qa_flags([col_out])
     assert len(flags_out[FLAG_EXAGG_RATIO]["rows"]) == 1
+
+
+def test_undeclared_mult_never_gets_a_fabricated_expected_ratio() -> None:
+    """未声明倍率时不得凭空用 4.25× 当期望值来放过异常行（2026-12-14 修）。
+
+    构造的正是旧实现会被"描边容差"短路的一行：inner=2px、outer=5.6px。
+    旧实现 `|5.6 − 4.25×2| = 2.9 ≤ 3` → 直接跳过；按比值判据它只有 2.8×，低于
+    基础区间 3.0，属于**该报的倍率失配**。
+    """
+    col = _build_col(ZERO_PX + 2.0, ZERO_PX + 5.6)  # 未声明 exaggeration_mult
+    flags = compute_qa_flags([col])
+    rows = flags[FLAG_EXAGG_RATIO]["rows"]
+    assert len(rows) == 1, "虚构期望倍率把真实倍率失配放过了"
+    assert rows[0]["ratio"] == 2.8
+
+
+def test_declared_mult_stroke_tolerance_does_not_mask_real_mismatch() -> None:
+    """已声明 5× 时，描边容差只兜 1–3px；8× 的实打实失配必须报出。"""
+    col = _build_col(ZERO_PX + 10.0, ZERO_PX + 80.0, mult=5.0)  # ratio = 8.0 > 7.25
+    flags = compute_qa_flags([col])
+    assert len(flags[FLAG_EXAGG_RATIO]["rows"]) == 1

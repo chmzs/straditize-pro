@@ -102,6 +102,8 @@ export const zhCN = {
   'toolbar.ticksTitle': '显示/隐藏单位刻度外推竖线 (仅步骤 6 可见)',
   'toolbar.samples': '层位',
   'toolbar.samplesTitle': '显示/隐藏共识采样层位虚线 (仅步骤 7 可见)',
+  'toolbar.curves': '轮廓',
+  'toolbar.curvesTitle': '显示/隐藏拟合曲线与柱状填充（关闭后保留拐点圆点以便对照底图）',
   'toolbar.metadata': '元数据',
   'toolbar.metadataTitle': '编辑文献、站点与 LiPD 元数据',
   'toolbar.ocr': 'OCR',

@@ -1498,11 +1498,14 @@ private pointer: PointerState = {
       return;
     }
 
-    // 步骤 6：拖动绿线（0 点）改轴线粗。必须**先于**工具策略——否则 pickTick 之类会把
-    // 这次按下当成「点选刻度齿」，用户拖半天没反应还多出一个刻度。
-    // 只在**非点选刻度**工具下抢这一步：pickTick 模式下用户点绿线附近是在「把 0 点
-    // 当成第一个刻度齿」——若被拖拽吃掉，刻度就永远点不上，表现为「step 6 乱掉」。
-    if (e.button === 0 && !this.isSpaceDown && mode !== 'pickTick') {
+    // 步骤 6/7：拖动绿线（0 点）改轴线粗。必须**先于**工具策略——否则 pickTick 之类会把
+    // 这次按下当成「点选刻度齿」。在步骤 7 仅在 select 模式且未命中控制锚点时抢这一步，
+    // 避免把压在绿线上的控制点拖拽吃掉。
+    const allowZeroDrag =
+      this.workflowStage === STAGE.CALIBRATE_COLUMNS
+        ? mode !== 'pickTick'
+        : this.workflowStage === STAGE.SPEARS_AND_SAMPLES && mode === 'select' && !this.pointer.anchor;
+    if (e.button === 0 && !this.isSpaceDown && allowZeroDrag) {
       const zeroHit = this.findHitZeroLine(screenPt);
       if (zeroHit) {
         this.zeroDrag = {
@@ -2115,7 +2118,12 @@ private pointer: PointerState = {
   private findHitZeroLine(
     screenPt: Point2D
   ): { col: TaxaColumn; colIndex: number; leftEdgeX: number; stroke: number } | null {
-    if (this.workflowStage !== STAGE.CALIBRATE_COLUMNS) return null;
+    if (
+      this.workflowStage !== STAGE.CALIBRATE_COLUMNS &&
+      this.workflowStage !== STAGE.SPEARS_AND_SAMPLES
+    ) {
+      return null;
+    }
     const worldPt = this.viewport.screenToWorld(screenPt);
     const roi = this.data.roi;
     if (!roi) return null;
@@ -2128,7 +2136,11 @@ private pointer: PointerState = {
       if (!col.visible) continue;
       const stroke = resolveAxisStroke(col, this.groupOfColumn(col));
       const zeroX = col.startX + stroke;
-      if (Math.abs(worldPt.x - zeroX) <= tol) {
+      const distZero = Math.abs(worldPt.x - zeroX);
+      const distStart = Math.abs(worldPt.x - col.startX);
+      // 绿线与红线距离很近（如 1-2px）时，点在红线一侧优先命中红线（列边界），
+      // 点在绿线一侧才命中绿线（0 点/轴粗），避免绿线把红线拖拽全部吃掉。
+      if (distZero <= tol && distZero < distStart) {
         return { col, colIndex: col.col_index ?? i, leftEdgeX: col.startX, stroke };
       }
     }
@@ -2493,6 +2505,7 @@ private pointer: PointerState = {
 
   /** 花粉曲线：实现见 canvas/pollenCurves.ts（只读 columns / activeTaxaId / scale）。 */
   private drawPollenCurves(ctx: CanvasRenderingContext2D): void {
+    if (!this.viewport.showPollenCurves) return;
     drawPollenCurvesOverlay({
       ctx,
       scale: this.viewport.scale,

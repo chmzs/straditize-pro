@@ -490,6 +490,12 @@ export function createToolbarCallbacks(p: ToolbarBridgeParams) {
       p.getToolbar()?.updateSamplesState(active);
       p.setHudNotice(active ? '采样层位线: [已开启]' : '采样层位线: [已关闭]');
     },
+    onTogglePollenCurves: () => {
+      const active = p.canvasComponent.viewport.togglePollenCurves();
+      p.canvasComponent.requestRender();
+      p.getToolbar()?.updatePollenCurvesState(active);
+      p.setHudNotice(active ? '曲线/柱条填充: [已开启]' : '曲线/柱条填充: [已隐藏，仅显拐点]');
+    },
     onSelectToolMode: (mode: any) => {
       p.canvasComponent.setToolMode(mode);
       p.getToolbar()?.setToolMode(mode);

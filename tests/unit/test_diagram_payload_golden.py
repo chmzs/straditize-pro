@@ -77,7 +77,8 @@ def _loaded() -> StraditizeSession:
     for column in session.columns:
         column["x_group_id"] = group["id"]
     session.control_points[0] = {300: 120.0, 400: 140.0}
-    session.digitize(0, "area")
+    for column in session.columns:
+        session.digitize(column["col_index"], "area")
     session.line_candidates = [
         {
             "id": "cand_a",

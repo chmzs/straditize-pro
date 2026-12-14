@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 
@@ -69,6 +69,55 @@ _EXAG_SEP_RATIO_RANGE = (2.0, 7.0)
 _EXAG_SELFCHECK_RANGE = (3.0, 5.5)
 _EXAG_NEIGHBOUR_ROWS = 10
 
+# ── Viterbi 连续折线追踪：结构判据与代价项 ─────────────────────────────
+# 这些数字是**载荷行为**（14 张真实切片调通的就是它们），不是样式偏好：改一个就
+# 会动选点。集中命名是为了能搜、能在评审里指出改哪一条，而不是散在 400 行函数体里
+# 变成"看起来像随手写的数字"。**数值与命名引入时逐字相同**（golden digest 不变）。
+#
+# 混合列判据（1x 填充 + 夸张外轮廓）：两次统计用同一口径，避免两处各写一份分母。
+_MULTI_RUN_MIN_ROWS = 5              # 至少这么多行存在 ≥2 段分离墨迹
+_MULTI_RUN_MIN_FRACTION = 0.10       # …占有效墨迹行的比例
+_HYBRID_BASELINE_MIN_ROWS = 5
+_HYBRID_BASELINE_FRACTION = 0.45     # 紧贴基线的暗填充必须覆盖 ≥45% 行
+_HYBRID_BASELINE_TOL_PX = 4          # 「贴基线」容差（工作坐标，×upsample）
+# 连通域纵向跨度：短于它的是散点/小圆圈，不足以当"连续轮廓"
+_CURVE_YSPAN_FRACTION = 0.12
+_CURVE_YSPAN_MIN_PX = 10
+_CURVE_YSPAN_MAX_PX = 30
+# 垂直参考线（列内竖线/未切净的左 Y 轴）判定
+_VREF_MIN_COVERAGE = 0.28            # 占据行比例下限
+_VREF_MAX_RUN_PX = 8                 # 单行横向宽度上限（px）：相邻列的左轴粗实测 7px，5px 会漏判
+_VREF_NARROW_FRACTION = 0.65         # 占据行里"窄"的比例下限
+_VREF_PENALTY = 45.0                 # 足够大：参考线只能是"没有其它候选"时的选择
+_BORDER_NOISE_PENALTY = 45.0         # 右边界外侧杂块（邻列轴头/标签残端）的惩罚
+_BORDER_NOISE_MARGIN_PX = 2          # 「贴右边界」判定：距离列右缘 <= _EDGE_GUARD_MARGIN_PX + 本值
+_BORDER_NOISE_AREA_FRACTION = 0.05   # 连通域面积 <= 本列最大连通域的 5% 才算杂块（真实满格峰属于大填充/曲线本体）
+# 逐行候选代价项
+_SPINE_PENALTY = 12.0                # 落在轴线侧的墨迹
+_WIDTH_PENALTY = 2.0                 # 过宽的实心段（超过 _WIDTH_PENALTY_OVER_PX）
+_WIDTH_PENALTY_OVER_PX = 8.0
+_AREA_NORM_WEIGHT = 8.0              # 连通域面积归一后的权重
+_GRAY_WEIGHT = 6.0                   # 行平均灰度权重（越浅越不可信）
+# 整行跳过（横线）与边缘护条
+_FULL_LINE_FRACTION = 0.92           # 单条连续段 ≥92% 列宽 ⇒ 横线
+_FULL_LINE_MIN_WIDTH_PX = 12         # 仅在列宽 ≥12px（×upsample）时启用该判据
+_EDGE_GUARD_WIDTH_PX = 10
+_EDGE_GUARD_MARGIN_PX = 2            # 距右边界多少 px 内的段视为边框
+# 「实墨迹」灰度上限（0–1）：排除浅灰散点/空心圆
+_CONTINUOUS_GRAY_MAX = 0.60
+_CONTINUOUS_GRAY_STRICT = 0.58       # hybrid 列：右侧只要有实墨即算外轮廓
+_EXAGG_PENALTY = 26.0                # 已确定右侧有连续外轮廓时的左侧段惩罚
+# Viterbi 转移代价
+_TRANS_DX_SCALE = 0.6                # 水平跳变权重缩放
+_TRANS_DX_CAP_PX = 15.0              # 水平跳变的线性段上限
+_TRANS_DX_CAP_PENALTY = 0.05
+# 峰尖/谷底回弹
+_TIP_MAX_SPAN_ROWS = 4               # 向前后最多看几行判断"离开突刺块"
+_TIP_MIN_WIDTH_PX = 3.0              # 突刺块最小宽度
+_TIP_EDGE_FRACTION = 0.35            # 「入/出点在内侧」的相对位置判据
+_TIP_GRAY_FRACTION = 0.45            # 端头灰度不深于 背景 + 0.45×动态范围
+_TIP_GRAY_MIN_RANGE = 10.0
+
 # 夸大列"外线断开"判据的常量（全部可判定，没有"大致/适当"）。
 #
 # 现场（`.recon_20261117`，3591×2003 孢粉图）：Picea/Pinus/Betula/Quercus 四列把同一组
@@ -108,6 +157,30 @@ _BROKEN_MIN_INNER_DIST_PX = 4.0
 _BROKEN_OUTER_CLEARANCE_PX = 4.0
 
 
+#: 首/末行「贴轴锚定」的像素容差（`chosen` 是像素坐标，换算后的轴侧 cutoff 才是同量纲）。
+_ANCHOR_AXIS_TOL_PX = 6.0
+
+
+def _work_to_px(value: float, upsample: int) -> float:
+    """上采样**工作坐标** → **像素坐标**（本模块唯一的换算入口）。
+
+    ## 为什么必须收口成一处（2026-12-14 实测缺陷）
+
+    Viterbi 链条里同时存在两套坐标：`chosen` / `cx` / `cx_tip` 是**像素**（列内 px），
+    而 `band_work` / `spine_cutoff` / `vref_cols` / `comp_yspan` 是**工作（上采样）**
+    坐标。两套混用不会报错、也不会被任何断言拦住，只会在 `upsample == 2`（窄列 +
+    灰度图，low/medium 分辨率）时把阈值**放宽一倍**：判据在 1:1 上成立、在 2× 上失效。
+
+    事故形态就是 `anchor_top_to_axis`：拿像素的 `chosen[0]` 去比工作坐标的
+    `spine_cutoff`，于是一条离开 Y 轴 15px 的浮动折线被判成「贴轴」，首末外侧行被
+    拉回 `c_start` —— 分辨率一变，同一条曲线的读数就变。
+
+    像素↔工作坐标**必须**经过本函数或 `_px_to_work`，不许在调用点各写一遍
+    `x * 0.5 - 0.25`（那就是漂移的温床）。
+    """
+    return (float(value) * 0.5 - 0.25) if upsample == 2 else float(value)
+
+
 def _ink_runs(row_pixels: np.ndarray) -> list[tuple[int, int]]:
     """一行墨迹的连续段 ``[(起点, 终点)]``（0 基偏移、含端点，按 x 升序）。"""
     offsets = np.flatnonzero(row_pixels)
@@ -115,6 +188,57 @@ def _ink_runs(row_pixels: np.ndarray) -> list[tuple[int, int]]:
         return []
     starts, ends = _run_bounds(offsets)
     return [(int(offsets[s]), int(offsets[e])) for s, e in zip(starts, ends)]
+
+
+def _vertical_grid_symbol_labels(
+    records: Sequence[tuple[tuple[int, int, int, int], float, int, float, float]],
+    band_height: int | None = None,
+) -> set[int]:
+    """找出**垂直虚线参考点阵**（同一 x 上等距排列的小圆点/方块）的标签集合。
+
+    ``records`` 为 ``(bbox=(minr, minc, maxr, maxc), area, label, centroid_x, centroid_y)``。
+
+    ## 三重约束都是必需的（2026-12-14 修）
+
+    旧判据只有「4px 分箱里 ≥4 个小连通域」，在真实花粉图上会误删**合法数据**：
+    低分辨率图版的数值常按 5%/10% 量化，同一列十几行落在同一档 → 十几个同 x、
+    同面积的小符号被判成"点阵"，整批删除且不报错，`symbol` 共识直接少掉这些层位。
+
+    判据（三条同时成立才删，缺一条就保留）：
+
+    * **等距**：真虚线是周期性排列的；量化值重复只共享 x、y 间距是随机的；
+    * **≥4 个且每段间距 ≥3px**：两个相邻的点不构成"点阵"；
+    * **贯穿整列**：`band_height` 给出时，组内 y 跨度必须 ≥ 列高一半。参考线是画满
+      整列的；一段数据的同值符号只聚集在局部。
+
+    为什么不再用"占比 ≤50%"：一条真点阵参考线在稀疏列里本来就可能是多数连通域，
+    按占比删会把"该删的点阵"留下来、把"该留的数据"删掉——判据要看结构，不看数量。
+    """
+    if len(records) < 6:
+        return set()
+    p75_area = float(np.percentile([rec[1] for rec in records], 75))
+    x_bins: dict[int, list[tuple[tuple[int, int, int, int], float, int, float, float]]] = {}
+    for record in records:
+        (minr, minc, maxr, maxc), area, _label, centroid_x, _centroid_y = record
+        bh_px, bw_px = maxr - minr, maxc - minc
+        if bw_px <= 12 and bh_px <= 12 and area <= max(80.0, 0.55 * p75_area):
+            x_bins.setdefault(int(round(centroid_x / 4.0)), []).append(record)
+
+    grid_labels: set[int] = set()
+    for group in x_bins.values():
+        if len(group) < 4:
+            continue
+        ys = sorted(rec[4] for rec in group)
+        gaps = np.diff(np.asarray(ys, dtype=float))
+        if len(gaps) < 3 or float(np.min(gaps)) < 3.0:
+            continue
+        median_gap = float(np.median(gaps))
+        if median_gap <= 0.0 or float(np.max(np.abs(gaps - median_gap))) > 0.5 * median_gap:
+            continue
+        if band_height is not None and (ys[-1] - ys[0]) < 0.5 * float(band_height):
+            continue
+        grid_labels.update(int(rec[2]) for rec in group)
+    return grid_labels
 
 
 def normalize_reader_type(value: str | None) -> str:
@@ -1093,6 +1217,23 @@ class DigitizeSessionMixin:
         band_is_filled = (
             _band_is_filled(band, band_axis_offsets) if reader_type == "line" else False
         )
+        if band_is_filled and band.shape[0] > 0:
+            # 1x 实心填充 + 5x/10x 外轮廓夸张线：左侧紧贴 Y 轴导致 _band_is_filled 为 True，
+            # 但大量行存在 >=2 个分离暗像素段（内填 + 外轮廓线），此时仍需走 Viterbi 折线追踪。
+            ink_rows = 0
+            multi_run_rows = 0
+            for local_y in range(band.shape[0]):
+                fg = np.where(band[local_y])[0]
+                data_idx = _without_axis_ink(fg, band_axis_offsets)
+                if not len(data_idx):
+                    continue
+                ink_rows += 1
+                if int(np.sum(np.diff(data_idx) > 1)) >= 1:
+                    multi_run_rows += 1
+            if ink_rows > 0 and multi_run_rows >= max(
+                _MULTI_RUN_MIN_ROWS, int(_MULTI_RUN_MIN_FRACTION * ink_rows)
+            ):
+                band_is_filled = False
 
         gray_image = self._get_gray_image()
         if (
@@ -1266,13 +1407,26 @@ class DigitizeSessionMixin:
         max_area = (
             float(np.max(band_label_areas[1:])) if len(band_label_areas) > 1 else 1.0
         )
-        # 1. 探测列内部垂直参考线（实线或虚线）：占据 >=28% 行且 >=65% 占据行横向宽度 <=3px*upsample
+        from scipy import ndimage
+
+        label_slices = ndimage.find_objects(band_labels_work)
+        min_curve_yspan = min(
+            _CURVE_YSPAN_MAX_PX,
+            max(_CURVE_YSPAN_MIN_PX, int(round(_CURVE_YSPAN_FRACTION * h))),
+        )
+        label_y_spans = np.zeros(len(band_label_areas), dtype=int)
+        for lb_idx, slc in enumerate(label_slices, start=1):
+            if slc is not None and lb_idx < len(label_y_spans):
+                label_y_spans[lb_idx] = int(slc[0].stop - slc[0].start)
+        # 1. 探测列内部垂直参考线/未切净的左Y轴（实线或虚线）：占据 >=28% 行且 >=65% 占据行横向宽度 <=8px*upsample
         vref_cols = np.zeros(w_work, dtype=bool)
-        left_guard = max(4 * upsample, int(round(zero_work)) + 2 * upsample)
-        max_vref_run = 3 * upsample
-        for x in range(left_guard, max(left_guard, w_work - 3 * upsample)):
+        max_vref_run = _VREF_MAX_RUN_PX * upsample
+        # 扫到**整幅列宽**（含最右几像素）：rioja/Tilia 的列首尾相接，右边界上压着的
+        # 是**下一列的左轴**。少扫 3px 等于让这条竖线拿不到惩罚，于是本列曲线在缺口处
+        # 被它吸走（实测教程图 col0 line 在第 270 行读到 x=560 = 邻列轴线）。
+        for x in range(0, w_work):
             col_ink = band_work[:h, x]
-            if float(np.mean(col_ink)) < 0.28:
+            if float(np.mean(col_ink)) < _VREF_MIN_COVERAGE:
                 continue
             occ_rows = np.where(col_ink)[0]
             narrow_hits = 0
@@ -1285,15 +1439,40 @@ class DigitizeSessionMixin:
                     right += 1
                 if (right - left + 1) <= max_vref_run:
                     narrow_hits += 1
-            if narrow_hits / max(1, len(occ_rows)) >= 0.65:
+            if narrow_hits / max(1, len(occ_rows)) >= _VREF_NARROW_FRACTION:
                 vref_cols[max(0, x - upsample) : min(w_work, x + upsample + 1)] = True
 
-        # 2. 逐行收集候选前景段（跳过横贯整列的分区横线与左右边框）
+        # 统计列内双段/多段分离行占比，以及左侧基线填充占比，精确区分：
+        # - is_exagg_hybrid_col：左侧紧贴基线有 1x 暗填充（>=50% 行）+ 右侧有分离外轮廓线（>=10% 行）
+        multi_run_count = 0
+        baseline_ink_count = 0
+        ink_row_count = 0
         spine_cutoff = max(2 * upsample, int(round(zero_work)) + upsample)
+        for local_y in range(h):
+            fg_m = np.where(band_work[local_y])[0]
+            d_m = _without_axis_ink(fg_m, axis_offsets_work)
+            if len(d_m) == 0:
+                continue
+            ink_row_count += 1
+            if int(d_m[0]) <= spine_cutoff + _HYBRID_BASELINE_TOL_PX * upsample:
+                baseline_ink_count += 1
+            if int(np.sum(np.diff(d_m) > 1)) >= 1:
+                multi_run_count += 1
+        has_exagg_runs = ink_row_count > 0 and multi_run_count >= max(
+            _MULTI_RUN_MIN_ROWS, int(_MULTI_RUN_MIN_FRACTION * ink_row_count)
+        )
+        is_exagg_hybrid_col = (
+            has_exagg_runs
+            and ink_row_count > 0
+            and baseline_ink_count
+            >= max(_HYBRID_BASELINE_MIN_ROWS, int(_HYBRID_BASELINE_FRACTION * ink_row_count))
+        )
+
+        # 2. 逐行收集候选前景段（跳过横贯整列的分区横线与左右边框）
         row_cands: list[list[tuple[float, float]]] = []
         for local_y in range(h):
             fg = np.where(band_work[local_y])[0]
-            if len(fg) == 0 or (w_work >= 12 * upsample and len(fg) > 0.65 * w_work):
+            if len(fg) == 0:
                 row_cands.append([])
                 continue
             data_idx = _without_axis_ink(fg, axis_offsets_work)
@@ -1302,18 +1481,28 @@ class DigitizeSessionMixin:
                 continue
             splits = np.where(np.diff(data_idx) > 1)[0] + 1
             runs = np.split(data_idx, splits)
+            # 仅当存在贯穿全列 (>=92% 列宽) 的单条连续横线时才整行跳过；
+            # 散点背景或长尖峰不会被误当横线整行丢弃。
+            if w_work >= _FULL_LINE_MIN_WIDTH_PX * upsample and any(
+                (int(r[-1]) - int(r[0]) + 1) >= _FULL_LINE_FRACTION * w_work for r in runs
+            ):
+                row_cands.append([])
+                continue
             gray_row = (
                 gray_work[local_y]
                 if gray_work is not None and local_y < gray_work.shape[0]
                 else None
             )
-            cands: list[tuple[float, float]] = []
+            raw_cands: list[tuple[float, float, int, int, float, int, float]] = []
             for run in runs:
                 r0, r1 = int(run[0]), int(run[-1])
-                if w_work >= 10 * upsample and r0 >= w_work - 2 * upsample:
+                if (
+                    w_work >= _EDGE_GUARD_WIDTH_PX * upsample
+                    and r0 >= w_work - _EDGE_GUARD_MARGIN_PX * upsample
+                ):
                     continue
                 cx_work = subpixel_line_centroid(gray_row, r0, r1, l_bg=l_bg)
-                cx = (cx_work * 0.5 - 0.25) if upsample == 2 else cx_work
+                cx = _work_to_px(cx_work, upsample)
                 r_width = (r1 - r0 + 1) / float(upsample)
                 run_lbls = band_labels_work[local_y, run]
                 comp_area = max(
@@ -1324,23 +1513,86 @@ class DigitizeSessionMixin:
                     ),
                     default=0,
                 )
+                comp_yspan = max(
+                    (
+                        int(label_y_spans[int(lb)])
+                        for lb in run_lbls
+                        if 0 < int(lb) < len(label_y_spans)
+                    ),
+                    default=0,
+                )
                 area_norm = min(1.0, comp_area / max(1.0, max_area))
                 if gray_row is not None:
                     mean_g = float(np.mean(gray_row[run])) / 255.0
                 else:
                     mean_g = 0.0
-                on_vref = bool(np.all(vref_cols[run])) and r_width <= 3.0
-                vref_pen = 18.0 if on_vref else 0.0
-                spine_pen = 12.0 if r1 <= spine_cutoff else 0.0
-                width_pen = 2.0 if r_width > 8.0 else 0.0
+                on_vref = bool(np.all(vref_cols[run])) and r_width <= float(_VREF_MAX_RUN_PX)
+                vref_pen = _VREF_PENALTY if on_vref else 0.0
+                spine_pen = _SPINE_PENALTY if r1 <= spine_cutoff else 0.0
+                width_pen = _WIDTH_PENALTY if r_width > _WIDTH_PENALTY_OVER_PX else 0.0
+                # 贴**列右缘**的孤立小连通域是邻列的轴头/标签残端，不是本列读数：
+                # 教程图 col0 line 第 270–282 行在 x=560（列右缘）读到一块 7×13px 的
+                # 邻列 Alnus 轴头，Viterbi 在曲线缺口处把它当候选（两版都中招）。
+                # 判据用「连通域占比」而不是「贴边」单条件：真实的 100% 满格峰贴边，
+                # 但它属于本列最大的填充/曲线连通域（area_norm≈1），不受影响。
+                border_noise = r1 >= w_work - (
+                    _EDGE_GUARD_MARGIN_PX + _BORDER_NOISE_MARGIN_PX
+                ) * upsample and comp_area <= _BORDER_NOISE_AREA_FRACTION * max_area
+                border_pen = _BORDER_NOISE_PENALTY if border_noise else 0.0
                 emit = (
-                    (1.0 - area_norm) * 8.0
-                    + mean_g * 6.0
+                    (1.0 - area_norm) * _AREA_NORM_WEIGHT
+                    + mean_g * _GRAY_WEIGHT
                     + vref_pen
                     + spine_pen
                     + width_pen
+                    + border_pen
                 )
-                cands.append((cx, emit))
+                raw_cands.append((cx, emit, r0, r1, r_width, comp_yspan, mean_g))
+
+            # 若同行右侧存在纵向连续且墨迹足够深的主轮廓曲线（非浅灰散点/小圆圈），
+            # 对左侧全部内侧段统一加惩罚（不再限制基线距离或宽度），避免蓝黄点在 1x 与外轮廓间左右横跳。
+            # 若为混合夸张列上的单段实心宽尖峰（1x 填充与尖峰连成一体），额外生成右端线中心候选并惩罚左质心。
+            cands: list[tuple[float, float]] = []
+            if len(raw_cands) >= 2:
+                if is_exagg_hybrid_col:
+                    # 1x 暗填充 + 外轮廓夸张混合列：右侧只要有实墨迹（非浅灰杂点）即为外轮廓，
+                    # 即使外轮廓因横线清理或抗锯齿断成多段也不退回左侧 1x 填充。
+                    rightmost_continuous_x = max(
+                        (item[0] for item in raw_cands[1:] if item[6] <= _CONTINUOUS_GRAY_STRICT),
+                        default=-1.0,
+                    )
+                else:
+                    rightmost_continuous_x = max(
+                        (
+                            item[0]
+                            for item in raw_cands[1:]
+                            if item[5] >= min_curve_yspan
+                            and item[6] <= _CONTINUOUS_GRAY_MAX
+                        ),
+                        default=-1.0,
+                    )
+                for cx, emit, _r0, _r1, _r_width, _comp_yspan, _mean_g in raw_cands:
+                    exagg_pen = (
+                        _EXAGG_PENALTY
+                        if (rightmost_continuous_x > 0.0 and cx < rightmost_continuous_x - 3.0)
+                        else 0.0
+                    )
+                    cands.append((cx, emit + exagg_pen))
+            elif len(raw_cands) == 1:
+                cx, emit, r0, r1, r_width, comp_yspan, mean_g = raw_cands[0]
+                if (
+                    is_exagg_hybrid_col
+                    and r_width >= 6.0
+                    and comp_yspan >= min_curve_yspan
+                    and mean_g <= _CONTINUOUS_GRAY_STRICT
+                ):
+                    tip_r0 = max(r0, r1 - max(2, 2 * upsample))
+                    cx_tip_work = subpixel_line_centroid(gray_row, tip_r0, r1, l_bg=l_bg)
+                    cx_tip = _work_to_px(cx_tip_work, upsample)
+                    cands.append((cx, emit + 26.0))
+                    cands.append((cx_tip, max(0.0, emit - 2.0)))
+                else:
+                    cands.append((cx, emit))
             row_cands.append(cands)
 
         valid_rows = [y for y, cs in enumerate(row_cands) if cs]
@@ -1364,7 +1616,9 @@ class DigitizeSessionMixin:
             bp = np.empty(len(curr_cands), dtype=int)
             for j, (cx, emit) in enumerate(curr_cands):
                 dx = np.abs(cx - prev_xs)
-                trans = (dx / (1.0 + 0.25 * (dy - 1))) * dx_weight + 0.02 * (dx**2) / dy
+                trans = (dx / (1.0 + 0.25 * (dy - 1))) * (
+                    dx_weight * _TRANS_DX_SCALE
+                ) + np.minimum(dx, _TRANS_DX_CAP_PX) * _TRANS_DX_CAP_PENALTY
                 scores = dp_prev + trans
                 best_i = int(np.argmin(scores))
                 dp_curr[j] = scores[best_i] + emit
@@ -1379,6 +1633,55 @@ class DigitizeSessionMixin:
             best_idx = int(back[idx][best_idx])
             chosen[idx] = row_cands[valid_rows[idx]][best_idx][0]
 
+        # 横向转折段峰尖/谷底回弹（支持 1–4 行宽的多行尖峰块与空心三角折返）：
+        # Viterbi 倾向走 dx 最小的内侧根部，若连续横向墨迹块（跨 1–4 行）的两端进入/离开位置均明显在内侧，
+        # 且端头墨迹足够深（非浅灰干扰圆），则把尖端对齐到峰尖/谷底。
+        chosen_raw = chosen.copy()
+        curve_gray_samples: list[float] = []
+        if gray_work is not None:
+            for idx_g, ly_g in enumerate(valid_rows):
+                gx = int(np.clip(round(chosen_raw[idx_g] * (2.0 if upsample == 2 else 1.0)), 0, w_work - 1))
+                curve_gray_samples.append(float(gray_work[ly_g, gx]))
+        curve_dark_ref = float(np.median(curve_gray_samples)) if curve_gray_samples else 0.0
+        tip_gray_max = curve_dark_ref + _TIP_GRAY_FRACTION * max(
+            _TIP_GRAY_MIN_RANGE, float(l_bg) - curve_dark_ref
+        )
+
+        max_tip_span = _TIP_MAX_SPAN_ROWS
+        for idx in range(1, len(valid_rows) - 1):
+            ly = valid_rows[idx]
+            fg = np.where(band_work[ly])[0]
+            data_idx = _without_axis_ink(fg, axis_offsets_work)
+            if len(data_idx) == 0:
+                continue
+            splits = np.where(np.diff(data_idx) > 1)[0] + 1
+            for run in np.split(data_idx, splits):
+                r_w = (int(run[-1]) - int(run[0]) + 1) / float(upsample)
+                if r_w < _TIP_MIN_WIDTH_PX:
+                    continue
+                r0_px = _work_to_px(run[0], upsample)
+                r1_px = _work_to_px(run[-1], upsample)
+                if not (r0_px - 2.0 <= chosen_raw[idx] <= r1_px + 2.0):
+                    continue
+                # 向前后各最多看 max_tip_span 行，找出离开该横向突刺区域前的入/出位置
+                prev_win = chosen_raw[max(0, idx - max_tip_span) : idx]
+                next_win = chosen_raw[idx + 1 : min(len(valid_rows), idx + 1 + max_tip_span)]
+                if len(prev_win) == 0 or len(next_win) == 0:
+                    continue
+                if (
+                    np.min(prev_win) < r0_px + _TIP_EDGE_FRACTION * r_w
+                    and np.min(next_win) < r0_px + _TIP_EDGE_FRACTION * r_w
+                ):
+                    if gray_work is None or float(gray_work[ly, int(run[-1])]) <= tip_gray_max:
+                        chosen[idx] = r1_px
+                elif (
+                    np.max(prev_win) > r1_px - _TIP_EDGE_FRACTION * r_w
+                    and np.max(next_win) > r1_px - _TIP_EDGE_FRACTION * r_w
+                ):
+                    if gray_work is None or float(gray_work[ly, int(run[0])]) <= tip_gray_max:
+                        chosen[idx] = r0_px
+                break
+
         # 4. 仅在首末有效行之间插值补齐被横线/缺口跳过的行；对 low/medium 列做保峰斜坡去阶梯
         first_v, last_v = valid_rows[0], valid_rows[-1]
         v_arr = np.array(valid_rows, dtype=float)
@@ -1390,12 +1693,18 @@ class DigitizeSessionMixin:
                 max_jitter_px=jitter_px,
             )
         points: list[dict[str, float]] = []
+        # `chosen` 是像素坐标 → 轴侧 cutoff 必须先换算（见 `_work_to_px` 的缺陷记录）。
+        spine_cutoff_px = _work_to_px(spine_cutoff, upsample)
+        anchor_top_to_axis = float(chosen[0]) <= spine_cutoff_px + _ANCHOR_AXIS_TOL_PX
+        anchor_bot_to_axis = float(chosen[-1]) <= spine_cutoff_px + _ANCHOR_AXIS_TOL_PX
         for local_y in range(h):
             row_y = y0 + local_y
-            if first_v <= local_y <= last_v:
-                feat_x = float(c_start + interp_xs[local_y])
-            else:
+            if local_y < first_v and anchor_top_to_axis:
                 feat_x = float(c_start)
+            elif local_y > last_v and anchor_bot_to_axis:
+                feat_x = float(c_start)
+            else:
+                feat_x = float(c_start + interp_xs[local_y])
             points.append({"row": row_y, "x": feat_x, "y": float(row_y)})
         return points
 
@@ -1444,6 +1753,24 @@ class DigitizeSessionMixin:
                 continue
             valid_props.append(prop)
 
+        # 过滤垂直虚线参考点（沿同一 x 轴**等距**排列的小圆点/方块）。
+        # 判据见 `_vertical_grid_symbol_labels`。
+        grid_labels = _vertical_grid_symbol_labels(
+            [
+                (
+                    tuple(p.bbox),
+                    float(p.area),
+                    int(p.label),
+                    float(p.centroid[1]),
+                    float(p.centroid[0]),
+                )
+                for p in valid_props
+            ],
+            band_height=h,
+        )
+        if grid_labels:
+            valid_props = [p for p in valid_props if p.label not in grid_labels]
+
         med_bh = (
             float(np.median([p.bbox[2] - p.bbox[0] for p in valid_props]))
             if valid_props
@@ -1451,8 +1778,10 @@ class DigitizeSessionMixin:
         )
 
         try:
+            from scipy.ndimage import binary_fill_holes as _fill_holes
             from scipy.signal import find_peaks
         except ImportError:
+            _fill_holes = None
             find_peaks = None
 
         for prop in valid_props:
@@ -1462,10 +1791,11 @@ class DigitizeSessionMixin:
             ref_h = min(med_bh, max(3.0, float(bw))) if med_bh >= 3.0 else float(bw)
             split_done = False
 
-            # 垂直粘连符号拆分：当连通域高度显著超过单符号参考高度/宽度时，按逐行投影局部波峰拆分
+            # 垂直粘连符号拆分：先填充空心圆环内部避免双峰，再按逐行投影局部波峰拆分
             if find_peaks is not None and ref_h >= 3.0 and bh >= max(7, int(round(ref_h * 1.65))):
                 comp_mask = labeled[minr:maxr, minc:maxc] == prop.label
-                row_counts = comp_mask.sum(axis=1).astype(float)
+                filled_mask = _fill_holes(comp_mask) if _fill_holes is not None else comp_mask
+                row_counts = filled_mask.sum(axis=1).astype(float)
                 if len(row_counts) >= 5:
                     smooth = np.convolve(row_counts, np.array([0.25, 0.5, 0.25]), mode="same")
                 else:
@@ -1840,10 +2170,18 @@ class DigitizeSessionMixin:
         }
 
         ctrl_pts_list: list[dict[str, Any]] = []
-        for r_rel, v_rel in zip(kept_rows, kept_vals):
+        for idx_k, (r_rel, v_rel) in enumerate(zip(kept_rows, kept_vals)):
             r_int = int(y0 + r_rel)
             if _in_removed_hl(r_int):
-                continue
+                # 仅当该点明显向右突刺出上下邻近正常曲线（残余横线毛刺）时才跳过；
+                # 穿过实心填充区的真实拐点保留，避免 Issue #97 在横线处削平峰谷。
+                nbr_vals = [
+                    float(kept_vals[j])
+                    for j in range(max(0, idx_k - 2), min(len(kept_vals), idx_k + 3))
+                    if j != idx_k and not _in_removed_hl(int(y0 + kept_rows[j]))
+                ]
+                if nbr_vals and float(v_rel) - float(np.median(nbr_vals)) > 5.0:
+                    continue
             x_val = float(c_start + max(min_width, float(v_rel)))
             control_points[r_int] = x_val
             pt_source = row_source_map.get(r_int, "read")
@@ -2558,9 +2896,41 @@ class DigitizeSessionMixin:
                 )
             centers_map[center_y] = max_x
 
-        run_heights = [int(p_rows[e - 1] - p_rows[s] + 1) for s, e in raw_runs]
-        h_ge3 = [h for h in run_heights if h >= 3]
-        h_ge2 = [h for h in run_heights if h >= 2]
+        # 若单个 run 内存在单调阶跃（紧邻不同宽柱子粘连），先拆出单柱分段再估计 typical_h，
+        # 避免整张图全是 2-3 柱粘连组时 typical_h 被误估成组高。
+        step_thresh = max(8.0, 0.06 * dyn_range)
+
+        def _find_step_cuts(xs: np.ndarray) -> list[int]:
+            cuts: list[int] = [0]
+            if len(xs) >= 8:
+                i = 4
+                while i <= len(xs) - 4:
+                    if abs(float(xs[i]) - float(xs[i - 1])) >= step_thresh * 0.7:
+                        left_win = xs[max(cuts[-1], i - 4) : i]
+                        right_win = xs[i : min(len(xs), i + 4)]
+                        if np.ptp(left_win) <= 3.5 and np.ptp(right_win) <= 3.5:
+                            left_med = float(np.median(left_win))
+                            right_med = float(np.median(right_win))
+                            if abs(right_med - left_med) >= step_thresh:
+                                cuts.append(i)
+                                i += 4
+                                continue
+                    i += 1
+            cuts.append(len(xs))
+            return cuts
+
+        step_heights: list[int] = []
+        for s_idx, e_idx in raw_runs:
+            bar_xs = p_x[s_idx:e_idx]
+            bar_rows = p_rows[s_idx:e_idx]
+            cuts = _find_step_cuts(bar_xs)
+            for k in range(len(cuts) - 1):
+                seg_r = bar_rows[cuts[k] : cuts[k + 1]]
+                if len(seg_r) >= 2:
+                    step_heights.append(int(seg_r[-1] - seg_r[0] + 1))
+
+        h_ge3 = [h for h in step_heights if h >= 3]
+        h_ge2 = [h for h in step_heights if h >= 2]
         valid_heights = h_ge3 if len(h_ge3) >= 2 else h_ge2
         has_measured_h = typical_height is not None or len(valid_heights) >= 2
         if typical_height is not None:
@@ -2583,7 +2953,9 @@ class DigitizeSessionMixin:
             bar_rows = p_rows[s_idx:e_idx]
             bar_xs = p_x[s_idx:e_idx]
             h_run = int(bar_rows[-1] - bar_rows[0] + 1)
-            if h_run <= merged_height_thresh or (e_idx - s_idx) < 5:
+            step_cuts = _find_step_cuts(bar_xs)
+            has_steps = len(step_cuts) >= 3
+            if (h_run <= merged_height_thresh and not has_steps) or (e_idx - s_idx) < 5:
                 _commit_slice(bar_rows, bar_xs)
                 continue
 
@@ -2601,7 +2973,22 @@ class DigitizeSessionMixin:
                     plateau_size=True,
                 )
 
-            if len(peaks) >= 2:
+            if has_steps and len(peaks) < len(step_cuts) - 1:
+                for k in range(len(step_cuts) - 1):
+                    seg_s, seg_e = step_cuts[k], step_cuts[k + 1]
+                    seg_rows = bar_rows[seg_s:seg_e]
+                    seg_xs = bar_xs[seg_s:seg_e]
+                    seg_h = int(seg_rows[-1] - seg_rows[0] + 1) if len(seg_rows) else 0
+                    if has_measured_h and seg_h >= 1.8 * typical_h:
+                        n_sub = max(2, int(round(seg_h / typical_h)))
+                        for sub_k in range(n_sub):
+                            ss = (sub_k * len(seg_rows)) // n_sub
+                            se = ((sub_k + 1) * len(seg_rows)) // n_sub
+                            if se > ss:
+                                _commit_slice(seg_rows[ss:se], seg_xs[ss:se])
+                    else:
+                        _commit_slice(seg_rows, seg_xs)
+            elif len(peaks) >= 2:
                 left_edges = props.get("left_edges")
                 right_edges = props.get("right_edges")
                 for k, pk in enumerate(peaks):

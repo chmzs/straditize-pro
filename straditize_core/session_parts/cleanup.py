@@ -491,27 +491,25 @@ class CleanupMixin:
             r0, r1 = max(0, min(h, y0)), max(0, min(h, y1 + 1))
             if r1 <= r0 or c1 <= c0:
                 continue
-            # 方案 2.1：仅清除数据轮廓右侧空白区的孤立横线，保留实心面积黑块内部的连通性
             region = (slice(r0, r1), slice(c0, c1))
             mask[region] |= raw_ink[region]
-            if cand.get("axis") == "h" and columns:
+            if cand.get("axis") == "h":
                 y_up = max(0, r0 - 2)
                 y_down = min(h - 1, r1 + 1)
-                for col in columns:
-                    col_start = int(round(float(col.get("start", col.get("startX", 0)))))
-                    col_end = int(round(float(col.get("end", col.get("endX", 0)))))
-                    cl_x0 = max(c0, col_start)
-                    cl_x1 = min(c1, col_end)
-                    if cl_x1 <= cl_x0:
-                        continue
-                    for y in range(r0, r1):
-                        for x in range(cl_x0, cl_x1):
-                            if not raw_ink[y, x]:
-                                continue
-                            up_ink = np.any(raw_ink[y_up:r0, max(0, x - 1) : min(w, x + 2)])
-                            down_ink = np.any(raw_ink[r1 : y_down + 1, max(0, x - 1) : min(w, x + 2)])
-                            if up_ink and down_ink:
-                                mask[y, x] = False
+                if r0 > y_up and y_down >= r1:
+                    up_row = raw_ink[y_up:r0, c0:c1].any(axis=0)
+                    down_row = raw_ink[r1 : y_down + 1, c0:c1].any(axis=0)
+                    # 允许横向 ±1px 邻域连通（兼容斜坡边缘）
+                    up_dil = up_row.copy()
+                    down_dil = down_row.copy()
+                    if c1 - c0 >= 2:
+                        up_dil[1:] |= up_row[:-1]
+                        up_dil[:-1] |= up_row[1:]
+                        down_dil[1:] |= down_row[:-1]
+                        down_dil[:-1] |= down_row[1:]
+                    keep_cols = up_dil & down_dil
+                    if np.any(keep_cols):
+                        mask[r0:r1, c0:c1][:, keep_cols] = False
             elif cand.get("axis") == "v":
                 # 竖向干扰线同样只清除空白区/孤立线段，不切开实心填充区内部的横向连通性
                 x_left = max(0, c0 - 2)

@@ -94,6 +94,14 @@ BAR_PLOT_TYPES: tuple[str, ...] = ("bar", "bars")
 #: 夸大倍率的可信区间（issue #91 实测：S1 图内 93.5% 的行落在其中，6.5% 在外）。
 EXAGG_RATIO_RANGE: tuple[float, float] = (3.0, 5.5)
 
+#: 外线自身描边（抗锯齿 + 1–3px 线宽）在窄内线上抬高 outer/inner 比值的绝对容差。
+#:
+#: 只在**列已声明 `exaggeration_mult`**（>1）时启用：那是"用户给的元数据 vs 图上量到的
+#: 比值"的比对，描边是这条比对的已知噪声。**绝不**在没有声明时拿一个虚构倍率去兜
+#: （倍率由用户手填、不自动估计，见 ARCHITECTURE §6.5）——2026-12-14 前的实现用
+#: `4.25` 顶上，等于对"未声明倍率的列"编了一个 4.25× 关系再据此放过异常行。
+EXAGG_STROKE_TOL_PX = 3.0
+
 
 def _is_number(value: Any) -> bool:
     """有限的数值（排除 bool / None / NaN / inf）。"""
@@ -338,9 +346,11 @@ def compute_qa_flags(
         # 自适应可信区间（issue #120）：与列声明的 exaggeration_mult 挂钩。
         # 默认 5x 对应 [2.75, 7.25]（容忍 ±1~2px 轴宽/零点微小漂移引起的 ratio 涨落，避免 Gahai 77.9% 假告警）。
         # 若未指定或 ≤1.0，回退至基础常数 EXAGG_RATIO_RANGE。
-        if mult is not None and _is_number(mult) and float(mult) > 1.0:
-            m_val = float(mult)
-            ratio_min, ratio_max = m_val * 0.55, m_val * 1.45
+        declared_mult = (
+            float(mult) if mult is not None and _is_number(mult) and float(mult) > 1.0 else None
+        )
+        if declared_mult is not None:
+            ratio_min, ratio_max = declared_mult * 0.55, declared_mult * 1.45
         else:
             ratio_min, ratio_max = EXAGG_RATIO_RANGE
 
@@ -363,6 +373,12 @@ def compute_qa_flags(
                 if inner_dist <= 0.0:
                     continue
                 n_pairs += 1
+                # 描边容差只对**已声明倍率**生效；未声明时只走比值判据（不编造期望值）。
+                if (
+                    declared_mult is not None
+                    and abs(outer_dist - declared_mult * inner_dist) <= EXAGG_STROKE_TOL_PX
+                ):
+                    continue
                 ratio = outer_dist / inner_dist
                 if ratio_min <= ratio <= ratio_max:
                     continue

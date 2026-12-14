@@ -766,8 +766,11 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       | undefined;
     if (!gid || !roiId || !client?.roiGroupUpdate) return false;
     const group = activeRoi()?.x_groups?.find((g) => g.id === gid);
+    const prevSnapshot = group ? { ...group } : null;
     if (group) {
       Object.assign(group, field);
+      // 乐观立即刷新 UI（如切换单位药丸时不等后端 HTTP 往返才更新按钮态）。
+      ctx.onDataChange?.();
     }
     try {
       const res = await client.roiGroupUpdate(roiId, gid, field);
@@ -775,11 +778,22 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
         syncGroupFromBackend(group, res.group);
       }
     } catch (err) {
+      if (group && prevSnapshot) {
+        Object.assign(group, prevSnapshot);
+        ctx.onDataChange?.();
+      }
       // 失败必须冒泡：旧实现是 `void client.roiGroupUpdate(...).then(...)`，没有
       // `.catch` —— 后端拒绝时用户看到的是"点了没反应"，连一条提示都没有。
       notifyError(`保存列组属性失败：${err instanceof Error ? err.message : String(err)}`);
       return false;
     }
+    const needsPostSync =
+      'plot_type' in field ||
+      'texture_mode' in field ||
+      'exclude_colors' in field ||
+      'target_colors' in field ||
+      'axis_stroke_px' in field ||
+      'zero_value' in field;
     if (
       'plot_type' in field ||
       'texture_mode' in field ||
@@ -795,7 +809,9 @@ export function mount(root: HTMLElement, ctx: StepContext): void {
       }
     }
     refreshPendingTickDist();
-    ctx.onDataChange?.();
+    if (needsPostSync || !group) {
+      ctx.onDataChange?.();
+    }
     return true;
   };
 

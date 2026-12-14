@@ -169,6 +169,10 @@ export function drawPollenCurvesOverlay(env: PollenCurveEnv): PollenCurveResult 
     }
 
     if (!hasDenseCurve(col)) {
+      // 尚未触发数值化识别的列不画报错红字，等用户在步骤 7 点击左侧边栏提取按钮后再渲染。
+      if (!col.curveError && sortedControl.length === 0) {
+        return;
+      }
       const reason = col.curveError || '后端未给出该列的逐行读数';
       missingColumns.push({ id: col.id, name: col.name, reason });
       drawMissingNotice(ctx, col, reason, scale, view);

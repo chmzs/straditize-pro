@@ -27,6 +27,7 @@ export interface ToolbarCallbacks {
   onToggleCleanupFill?: () => void;
   onToggleTicks?: () => void;
   onToggleSamples?: () => void;
+  onTogglePollenCurves?: () => void;
   onSelectToolMode?: (mode: ToolMode) => void;
   onAddColumn?: () => void;
   onDeleteSelected?: () => void;
@@ -57,6 +58,7 @@ export class Toolbar {
   private isCleanupFillActive: boolean = true;
   private isTicksActive: boolean = true;
   private isSamplesActive: boolean = true;
+  private isPollenCurvesActive: boolean = true;
   private currentWorkflowStep: number = 3;
   private isDesktopMode: boolean = false;
   private viewControlsHost: HTMLElement | null = null;
@@ -400,6 +402,13 @@ export class Toolbar {
             </svg>
             <span>${t('toolbar.samples')}</span>
           </button>
+          <button id="btn-toggle-curves" class="ui-btn ui-btn--quiet ui-btn--xs ${this.isPollenCurvesActive ? 'active' : ''}" title="${t('toolbar.curvesTitle')}" style="padding: 3px 6px; font-size: 10.5px; display: ${showsSampleHorizons(this.currentWorkflowStep) ? 'inline-flex' : 'none'};">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="4" y="6" width="14" height="4" fill="currentColor" fill-opacity="0.35"/>
+              <rect x="4" y="14" width="9" height="4" fill="currentColor" fill-opacity="0.35"/>
+            </svg>
+            <span>${t('toolbar.curves')}</span>
+          </button>
         </div>
 
         <!-- 论文与站点 FAIR / LiPD 元数据提取与录入入口 -->
@@ -618,6 +627,12 @@ export class Toolbar {
       this.callbacks.onToggleSamples?.();
     });
 
+    // 步骤 7+ 曲线/柱条填充开关
+    const curvesBtn = this.element.querySelector('#btn-toggle-curves');
+    curvesBtn?.addEventListener('click', () => {
+      this.callbacks.onTogglePollenCurves?.();
+    });
+
     const modeSelect = this.element.querySelector('#select-image-mode') as HTMLSelectElement;
     modeSelect?.addEventListener('change', () => {
       this.callbacks.onChangeImageMode(modeSelect.value as ImageDisplayMode);
@@ -645,6 +660,14 @@ export class Toolbar {
     const btn =
       (this.element.querySelector('#btn-toggle-samples') as HTMLElement | null) ||
       (this.viewControlsHost?.querySelector('#btn-toggle-samples') as HTMLElement | null);
+    btn?.classList.toggle('active', active);
+  }
+
+  public updatePollenCurvesState(active: boolean): void {
+    this.isPollenCurvesActive = active;
+    const btn =
+      (this.element.querySelector('#btn-toggle-curves') as HTMLElement | null) ||
+      (this.viewControlsHost?.querySelector('#btn-toggle-curves') as HTMLElement | null);
     btn?.classList.toggle('active', active);
   }
 

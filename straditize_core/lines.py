@@ -160,22 +160,49 @@ def _projection_line_rows(
     fraction: float,
     min_width: int,
     max_width: int | None,
+    detect_dashed: bool = False,
 ) -> np.ndarray:
     """Mirror legacy ``_filter_lines`` on a 2-D foreground projection."""
     if binary.size == 0:
         return np.array([], dtype=int)
     coverage = binary.sum(axis=1) / float(binary.shape[1])
     locations = np.where(coverage > float(fraction))[0]
-    if not len(locations):
-        return locations
-    chunks = _cluster_indices(locations)
-    selected: list[int] = []
-    for chunk in chunks:
-        if len(chunk) >= max(1, int(min_width)) and (
-            max_width is None or len(chunk) <= int(max_width)
-        ):
-            selected.extend(chunk)
-    return np.asarray(selected, dtype=int)
+    selected_set: set[int] = set()
+    if len(locations):
+        for chunk in _cluster_indices(locations):
+            if len(chunk) >= max(1, int(min_width)) and (
+                max_width is None or len(chunk) <= int(max_width)
+            ):
+                selected_set.update(chunk)
+
+    if detect_dashed and binary.shape[1] >= 20:
+        from scipy.ndimage import binary_closing
+
+        cand_rows = np.where((coverage >= 0.18) & (coverage <= float(fraction)))[0]
+        cand_rows = np.array([r for r in cand_rows if r not in selected_set], dtype=int)
+        if len(cand_rows):
+            sub_rows = binary[cand_rows]
+            closed = binary_closing(sub_rows, structure=np.ones((1, 11), dtype=bool))
+            closed_cov = closed.sum(axis=1) / float(binary.shape[1])
+            dashed_rows: list[int] = []
+            for idx_r, row_idx in enumerate(cand_rows):
+                if closed_cov[idx_r] < 0.65:
+                    continue
+                xs = np.where(sub_rows[idx_r])[0]
+                if len(xs) >= 4:
+                    n_segs = int(np.sum(np.diff(xs) > 1)) + 1
+                    if n_segs >= 4:
+                        dashed_rows.append(int(row_idx))
+            if dashed_rows:
+                for chunk in _cluster_indices(np.asarray(dashed_rows, dtype=int)):
+                    if len(chunk) >= max(1, int(min_width)) and (
+                        max_width is None or len(chunk) <= int(max_width)
+                    ):
+                        selected_set.update(chunk)
+
+    if not selected_set:
+        return np.array([], dtype=int)
+    return np.asarray(sorted(selected_set), dtype=int)
 
 
 def _projection_line_cols(
@@ -279,6 +306,7 @@ def detect_line_candidates(
             fraction=line_fraction_h,
             min_width=line_width_min,
             max_width=resolved_max_h,
+            detect_dashed=float(line_fraction_h) <= DEFAULT_LINE_FRACTION_H,
         )
         if include_horizontal
         else np.array([], dtype=int)

@@ -344,6 +344,7 @@ async function bootstrap() {
       void (async () => {
         try {
           await rpcClient.updateColumn(colIndex, { axis_stroke_px: strokePx });
+          inspector?.updateData(canvasComponent.data);
         } catch (err) {
           // 后端拒绝（列落在 ROI 外 / 轴粗越界）：把画布回滚到拖之前，
           // 否则界面会停在"拖了但没生效"的假象上。

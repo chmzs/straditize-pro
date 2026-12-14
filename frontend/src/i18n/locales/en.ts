@@ -101,6 +101,8 @@ export const en = {
   'toolbar.ticksTitle': 'Toggle unit ticks overlay (Step 6 only)',
   'toolbar.samples': 'Horizons',
   'toolbar.samplesTitle': 'Toggle consensus sample horizons overlay (Step 7 only)',
+  'toolbar.curves': 'Curves',
+  'toolbar.curvesTitle': 'Toggle fitted curves & bar fill (keeps control point dots visible)',
   'toolbar.metadata': 'Metadata',
   'toolbar.metadataTitle': 'Edit publication, site, and LiPD metadata',
   'toolbar.ocr': 'OCR',

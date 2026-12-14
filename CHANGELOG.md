@@ -1,5 +1,17 @@
 # 变更记录（CHANGELOG）
 
+## [未发布]
+
+### 🐛 问题修复 (Fixed)
+- **修复折线曲线在列缺口处被邻列轴头吸到列右缘**：
+  - [digitize.py](straditize_core/session_parts/digitize.py) 候选代价新增「右边界杂块」判据（贴列右缘 4px 内 **且** 连通域 ≤ 本列最大连通域 5% → +45 惩罚）。教程图 col0(line) 第 270–282 行原本读到 x=560（列右缘 562）的 7×13px 邻列 Alnus 轴头，填充右缘只有 ~445，读数虚高 25%；
+  - 同一处把垂直参考线扫描范围放回整幅列宽（原实现少扫右缘 3px，边界上的邻列轴拿不到惩罚），并把窄竖线上限 `_VREF_MAX_RUN_PX` 由 5 → 8px（实测邻列轴粗 7px）；
+  - 判据区分「真实的 100% 满格峰」：满格峰贴边但属于本列最大填充/曲线连通域（`area_norm≈1`），不加惩罚。
+
+### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
+- 重生成 [digitize_golden.json](tests/unit/fixtures/digitize_golden.json)：基线停在上一次 `col0_line=53` 点，而当前实现对同一图产 28 点（Viterbi 转移代价重标定后拐点抽稀），本次修完边界杂块为 **25** 点——53→25 的差不是回归，是基线未跟随算法改动；
+- 新增 `test_line_curve_does_not_capture_neighbour_column_axis_blob`（反向验证：把边界惩罚清零即变红，`x=560` 复现）。
+
 ## [2.6.1] - 2026-12-08
 
 ### ✨ 新增功能 (Added)

@@ -37,7 +37,7 @@ function countAllQaFlags(summaries: QaSummary[]): {
 
     const truncatedCols = Object.keys(s.flags?.FLAG_TRUNCATED?.by_column ?? {}).length;
     const collisionCols = Object.keys(s.flags?.FLAG_COLLISION?.by_column ?? {}).length;
-    const exaggCols = Object.keys(s.flags?.FLAG_EXAGG_RATIO?.by_column ?? {}).length;
+    const exaggCols = Object.values(s.flags?.FLAG_EXAGG_RATIO?.by_column ?? {}).filter((cnt) => cnt >= 30).length;
     columnCount +=
       (s.axis_stroke_suspects?.length ?? 0) +
       truncatedCols +
@@ -237,6 +237,7 @@ export function renderSidebarQaView(
     for (const spec of flagSpecs) {
       const byCol = s.flags?.[spec.key]?.by_column ?? {};
       for (const [colName, cnt] of Object.entries(byCol)) {
+        if (spec.key === 'FLAG_EXAGG_RATIO' && cnt < 30) continue;
         colRowsHtml.push(`
           <div class="qa-sidebar-row qa-jump-col" data-col-name="${esc(colName)}"
                style="display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--border-color); cursor: pointer;">

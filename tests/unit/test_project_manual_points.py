@@ -176,7 +176,7 @@ def test_manual_point_roundtrip_and_rebuild_protection(tmp_path: Path) -> None:
         "手工点的 x 不得被载入改写"
     )
 
-    # ④ 承重：重跑分列后手工点仍在、x 不变（现状：digitize 整体替换控制点）
+    # ④ 承重：重跑分列后手工点仍在、再点击提取后 x 不变（现状：digitize 整体替换控制点）
     _ok(
         _rpc(
             dispatcher,
@@ -186,6 +186,7 @@ def test_manual_point_roundtrip_and_rebuild_protection(tmp_path: Path) -> None:
         ),
         "重跑分列",
     )
+    _ok(_rpc(dispatcher, "core.digitize", col_index=COLUMN), "重分列后手动触发提取")
     payload3 = _ok(_rpc(dispatcher, "straditize.getDiagramData"), "重分列后读取载荷")
     point3 = _find_point(_points(payload3, COLUMN), row)
     assert point3 is not None, "重跑分列不得删掉手工点（用户劳动不可重建）"
@@ -240,6 +241,7 @@ def test_non_manual_points_are_still_rebuilt(tmp_path: Path) -> None:
         ),
         "重跑分列",
     )
+    _ok(_rpc(dispatcher, "core.digitize", col_index=COLUMN), "重分列后手动触发提取")
     after = _ok(_rpc(dispatcher, "straditize.getDiagramData"), "重分列后读取载荷")
     rows_after = {int(p["y"]) for p in _points(after, COLUMN)}
     assert stale_row not in rows_after, (
