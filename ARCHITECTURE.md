@@ -533,6 +533,30 @@ digitize 用 ink & ~grid_line_mask & roi_mask
 —— 历史事故：这几个键曾**只**出现在完整分支，前端 `data.line_candidates ?? []`
 于是在每次刷新时把它解析成 `[]`，用户一进 Step 4 或一拖 ROI，几何就全部从画布上消失。
 
+### 7.2 Viterbi 连续折线追踪：坐标契约与代价项（2026-12-14）
+
+`session_parts/digitize.py` 的折线追踪同时存在**两套坐标**，混用不会报错、也不会被
+任何断言拦住，只在 `upsample == 2`（窄列 + 灰度图，low/medium 分辨率）时把阈值放宽
+一倍：
+
+| 坐标 | 谁在里面 | 换算 |
+|:--|:--|:--|
+| 工作（/上采样） | `band_work`、`vref_cols`、`spine_cutoff`、`axis_offsets_work`、`comp_yspan` | — |
+| 像素 | `chosen`、`cx`、`cx_tip`、`r0_px`/`r1_px`、`col.startX` 系 | `_work_to_px()` |
+
+**规则**：工作↔像素一律经过 `_work_to_px()`，禁止在调用点各写 `x*0.5-0.25`；
+任何"比较"必须先确认两侧同量纲。事故形态：`anchor_top_to_axis` 拿像素的 `chosen[0]`
+去比工作坐标的 `spine_cutoff`，导致离开 Y 轴 11px 的浮动折线被判"贴轴"、首末外侧行被
+拉回 `c_start` —— 同一条曲线在 low/high 两档分辨率下读数不同。门禁：
+`tests/unit/test_digitize_coordinate_and_symbol_filters.py`（真实 `digitize` 行为断言，
+不复刻公式）。
+
+代价项与结构判据全部是模块级命名常量（`_VREF_PENALTY`、`_SPINE_PENALTY`、
+`_EXAGG_PENALTY`、`_TRANS_DX_*`、`_TIP_*`、`_HYBRID_*` …），它们**是载荷行为**：
+改一个就动选点。新增/调整必须同时给出①防的是哪个失败形态、②由哪张真实切片守住
+（`tests/unit/fixtures/real_slices/` + `test_real_slices_benchmark.py`）。
+`digitize_golden.json` 只钉"输出没动"，它证明不了"输出更对"——需要原图对照。
+
 ---
 
 ## 8. 前端构建与产物
