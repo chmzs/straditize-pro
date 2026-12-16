@@ -548,6 +548,200 @@ def run_skeleton_reader(
     }
 
 
+def _classify_hybrid_rows(
+    old_local: np.ndarray,
+    w: float,
+    cleaned: np.ndarray | None,
+    axis_stroke_px: float,
+    x1: int,
+    x0: int,
+    *,
+    span_factor: float = 1.8,
+    diff_factor: float = 1.5,
+) -> np.ndarray:
+    """Flag unreliable legacy rows (0=keep legacy, 1=zero floor, 2=right plateau, 3=wide cut)."""
+    h = len(old_local)
+    reasons = np.zeros(h, dtype=np.int8)
+    zero_floor = axis_stroke_px + 0.5
+    right_floor = float(x1 - x0) - 3.0
+    for ly in range(h):
+        ov = old_local[ly]
+        has_clean = False
+        span = 0
+        run_center = np.nan
+        if cleaned is not None and ly < cleaned.shape[0]:
+            idx = np.where(cleaned[ly])[0]
+            if len(idx):
+                groups = np.split(idx, np.where(np.diff(idx) > 1)[0] + 1)
+                g = max(groups, key=len)
+                has_clean = True
+                span = int(g[-1] - g[0] + 1)
+                run_center = 0.5 * (float(g[0]) + float(g[-1]))
+        bad_zero = (not np.isfinite(ov)) or (ov <= zero_floor)
+        bad_right = np.isfinite(ov) and ov >= right_floor
+        bad_cut = (
+            has_clean
+            and np.isfinite(ov)
+            and span > span_factor * w
+            and abs(ov - run_center) > diff_factor * w
+        )
+        if bad_zero:
+            reasons[ly] = 1
+        elif bad_right:
+            reasons[ly] = 2
+        elif bad_cut:
+            reasons[ly] = 3
+    return reasons
+
+
+def _quick_stroke_width_estimate(binary: np.ndarray) -> float:
+    """Fast q10 horizontal-run width estimate used ONLY to place windows/clean hlines.
+
+    Full EDT W_stroke is still computed by the window skeleton pass; this avoids
+    an O(H*W) EDT+skeletonize over a large mostly-empty column just to pick windows.
+    """
+    h = binary.shape[0]
+    if h <= 0 or not binary.any():
+        return 3.0
+    step = max(1, h // 96)
+    widths: list[int] = []
+    for y in range(0, h, step):
+        idx = np.where(binary[y])[0]
+        if not len(idx):
+            continue
+        for run in np.split(idx, np.where(np.diff(idx) > 1)[0] + 1):
+            widths.append(int(len(run)))
+    if not widths:
+        return 3.0
+    return max(1.0, float(np.percentile(widths, 10)))
+
+
+def _quick_initial_mask(gray: np.ndarray, axis_stroke_px: float) -> tuple[np.ndarray, int]:
+    """Otsu threshold on a sampled grid (if large), then applied at full resolution."""
+    h, w = gray.shape
+    stride = max(1, int(np.ceil(np.sqrt((h * w) / 100000.0))))
+    sm = gray[::stride, ::stride] if stride > 1 else gray
+    bg = float(np.percentile(sm, 95))
+    ink = float(np.percentile(sm, 2))
+    denom = max(bg - ink, 1.0)
+    conc_s = np.clip((bg - sm) / denom, 0.0, 1.0)
+    thr = float(threshold_otsu(conc_s))
+    mask = ((bg - gray) / denom) > thr
+    mask, axis_w_est = _strip_axis(mask, min_axis_px=axis_stroke_px, return_width=True)
+    return mask, int(axis_w_est)
+
+
+def run_fast_hybrid_reader(
+    gray_full: np.ndarray,
+    old_pts: dict[int, float],
+    x0: int,
+    x1: int,
+    y0: int,
+    y1: int,
+    *,
+    right_margin_px: int = 2,
+    axis_stroke_px: float = 2.0,
+) -> dict:
+    """Optimized Stage-1b hybrid: lazy, windowed skeleton only around flagged rows.
+
+    Steps:
+    1. Cheap initial Otsu mask + EDT stroke-width estimate; classify unreliable rows.
+    2. If none -> return legacy (zero skeleton cost).
+    3. Else group flagged rows into padded row windows; merge; if total window
+       height > 55% of column or few dense windows -> one full-window skeleton,
+       else skeletonize each window separately (x extent unchanged, y window only).
+    4. Build full candidate array (NaN outside windows) and run the SAME
+       apply_hybrid_reader selection + 2.5*W continuity guard + RDP.
+    """
+    t0 = time.perf_counter()
+    x1_eff = max(x0 + 3, x1 - max(1, int(right_margin_px)))
+    gray = gray_full[int(y0) : int(y1), int(x0) : int(x1_eff)].astype(np.float32)
+    h, w_px = gray.shape
+    init_mask, axis_w_est = _quick_initial_mask(gray, axis_stroke_px)
+    w_quick = _quick_stroke_width_estimate(init_mask)
+    cleaned = _remove_hlines(init_mask, w_quick) if h > 0 else init_mask
+    old_local = np.array(
+        [(old_pts.get(y0 + i) - x0 - 0.5) if (y0 + i) in old_pts else np.nan for i in range(h)],
+        dtype=float,
+    )
+    # Slightly permissive wide-cut superset for WINDOW PLACEMENT only; exact
+    # criteria are re-applied in apply_hybrid_reader with the window skeleton's
+    # exact W_stroke.
+    reasons_all = _classify_hybrid_rows(
+        old_local, w_quick, cleaned, axis_stroke_px, x1, x0,
+        span_factor=1.4, diff_factor=1.25,
+    )
+    bad_rows = np.where(reasons_all != 0)[0]
+    pre_ms = (time.perf_counter() - t0) * 1000.0
+    xs_full = np.full(h, np.nan, dtype=float)
+    windows: list[tuple[int, int]] = []
+    skel_ms = 0.0
+    w_exact = w_quick
+    if bad_rows.size:
+        pad = max(12, int(np.ceil(3.0 * w_quick)))
+        intervals: list[list[int]] = []
+        for i in bad_rows.tolist():
+            a = max(0, i - pad)
+            b = min(h, i + pad + 1)
+            if intervals and a <= intervals[-1][1]:
+                intervals[-1][1] = max(intervals[-1][1], b)
+            else:
+                intervals.append([a, b])
+        covered = sum(b - a for a, b in intervals)
+        if covered > 0.55 * h:
+            intervals = [[0, h]]
+        windows = [(int(a), int(b)) for a, b in intervals]
+
+        def _skel_on_window(wa: int, wb: int) -> dict:
+            return run_skeleton_reader(
+                gray_full,
+                x0,
+                x1,
+                y0 + wa,
+                y0 + wb,
+                right_margin_px=right_margin_px,
+                axis_stroke_px=axis_stroke_px,
+            )
+
+        t_sk = time.perf_counter()
+        w_runs: list[float] = []
+        for wa, wb in windows:
+            if wb - wa >= h:
+                # full height: reuse normal runner semantics exactly
+                rr = _skel_on_window(0, h)
+                xs_full[:] = np.asarray(rr["x_local"], dtype=float)[:h]
+            else:
+                rr = _skel_on_window(wa, wb)
+                seg = np.asarray(rr["x_local"], dtype=float)
+                m = min(len(seg), wb - wa)
+                xs_full[wa : wa + m] = seg[:m]
+            if rr.get("w_stroke"):
+                w_runs.append(float(rr["w_stroke"]))
+        skel_ms = (time.perf_counter() - t_sk) * 1000.0
+        if w_runs:
+            w_exact = float(np.median(w_runs))
+    # Apply selection/continuity only on the computed candidates; debug mask is
+    # the cheap cleaned mask used to classify rows.
+    skel_stub = {
+        "x_local": xs_full,
+        "w_stroke": float(w_exact),
+        "downsample": 1,
+        "branch": f"windowed_skeleton",
+    }
+    debug_stub = {"binary": init_mask, "cleaned": cleaned}
+    out = apply_hybrid_reader(
+        skel_stub, debug_stub, old_pts, x0, x1, y0, y1, axis_stroke_px=axis_stroke_px
+    )
+    # If no bad rows, apply_hybrid_reader keeps legacy anyway; make x_abs exact.
+    out["elapsed_ms"] = (time.perf_counter() - t0) * 1000.0
+    out["fast_pre_ms"] = round(pre_ms, 2)
+    out["fast_windows"] = [[int(a), int(b)] for a, b in windows]
+    out["fast_window_count"] = len(windows)
+    out["fast_window_rows"] = int(sum(b - a for a, b in windows))
+    out["fast_skel_ms"] = round(skel_ms, 2)
+    return out
+
+
 def apply_hybrid_reader(
     skel_result: dict,
     debug: dict,
@@ -864,6 +1058,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--outdir", default="output/line_2d_ab")
     ap.add_argument("--hybrid", action="store_true", help="Stage-1b hybrid: legacy base + 2D skeleton repair on unreliable rows")
+    ap.add_argument("--fast", action="store_true", help="Optimized hybrid: lazy windowed skeleton only around flagged rows (use with --hybrid)")
     args = ap.parse_args()
     mode_tag = "hybrid" if args.hybrid else "skeleton"
     outdir = Path(args.outdir)
@@ -891,7 +1086,7 @@ def main():
             times.append(r["elapsed_ms"])
             new_pot = r
         assert new_pot is not None
-        hyb_pot = apply_hybrid_reader(new_pot, dbg_pot, old_pot, px0, px1, py0, py1, axis_stroke_px=2.0) if args.hybrid else None
+        hyb_pot = (run_fast_hybrid_reader(gray_pot, old_pot, px0, px1, py0, py1, right_margin_px=1, axis_stroke_px=2.0) if args.fast else apply_hybrid_reader(new_pot, dbg_pot, old_pot, px0, px1, py0, py1, axis_stroke_px=2.0)) if args.hybrid else None
         draw_pot = hyb_pot["x_abs"] if hyb_pot is not None else new_pot["x_abs"]
         size = _draw_overlay(
             str(tmp_img), px0, px1, py0, py1, old_pot, draw_pot, outdir / "lowres_spiky_potentilla_ab.png",
@@ -958,7 +1153,7 @@ def main():
         times.append(r["elapsed_ms"])
         new_hi = r
     assert new_hi is not None
-    hyb_hi = apply_hybrid_reader(new_hi, dbg_hi, old_hi, hx0, hx1, hy0, hy1, axis_stroke_px=0.0) if args.hybrid else None
+    hyb_hi = (run_fast_hybrid_reader(gray_hi, old_hi, hx0, hx1, hy0, hy1, right_margin_px=2, axis_stroke_px=0.0) if args.fast else apply_hybrid_reader(new_hi, dbg_hi, old_hi, hx0, hx1, hy0, hy1, axis_stroke_px=0.0)) if args.hybrid else None
     draw_hi = hyb_hi["x_abs"] if hyb_hi is not None else new_hi["x_abs"]
     size = _draw_overlay(
         hi_path, hx0, hx1, hy0, hy1, old_hi, draw_hi, outdir / "highres_standard_ab.png",
@@ -1008,7 +1203,7 @@ def main():
         times.append(r["elapsed_ms"])
         new09 = r
     assert new09 is not None
-    hyb09 = apply_hybrid_reader(new09, dbg09, old09, 0, 163, 0, 335, axis_stroke_px=0.0) if args.hybrid else None
+    hyb09 = (run_fast_hybrid_reader(gray09, old09, 0, 163, 0, 335, right_margin_px=2, axis_stroke_px=0.0) if args.fast else apply_hybrid_reader(new09, dbg09, old09, 0, 163, 0, 335, axis_stroke_px=0.0)) if args.hybrid else None
     draw09 = hyb09["x_abs"] if hyb09 is not None else new09["x_abs"]
     size = _draw_overlay(path09, 0, 163, 0, 335, old09, draw09, outdir / "lowres_09_zscore_ab.png",
                          label=f"lowres thin line 09_zscore ({mode_tag})", scale=4, pad=6)
@@ -1070,7 +1265,7 @@ def main():
         times.append(r["elapsed_ms"])
         new_syn = r
     assert new_syn is not None
-    hyb_syn = apply_hybrid_reader(new_syn, dbg_syn, old_syn, 0, Ws, 0, Hs, axis_stroke_px=0.0) if args.hybrid else None
+    hyb_syn = (run_fast_hybrid_reader(gray_syn, old_syn, 0, Ws, 0, Hs, right_margin_px=2, axis_stroke_px=0.0) if args.fast else apply_hybrid_reader(new_syn, dbg_syn, old_syn, 0, Ws, 0, Hs, axis_stroke_px=0.0)) if args.hybrid else None
     draw_syn = hyb_syn["x_abs"] if hyb_syn is not None else new_syn["x_abs"]
     size = _draw_overlay(str(synth_path), 0, Ws, 0, Hs, old_syn, draw_syn, outdir / "highres_thick_synthetic_ab.png",
                          label=f"highres thick line synthetic W~10px ({mode_tag})", scale=1, pad=10)
@@ -1100,6 +1295,22 @@ def main():
             hybrid_jumps_over_cap=hyb_syn["continuity_hybrid_jumps_over_cap"],
         )
 
+    if args.fast:
+        fast_stats_keys = (
+            "fast_pre_ms", "fast_skel_ms", "fast_window_count", "fast_window_rows", "fast_windows"
+        )
+        for _key, _obj in (
+            ("lowres_spiky", locals().get("hyb_pot")),
+            ("highres_standard", locals().get("hyb_hi")),
+            ("lowres_thin_line_09", locals().get("hyb09")),
+            ("highres_thick_synthetic", locals().get("hyb_syn")),
+        ):
+            if _obj is not None and _key in results:
+                results[_key].update({k: _obj[k] for k in fast_stats_keys if k in _obj})
+                if "old_ms" in results[_key]:
+                    results[_key]["fast_total_ms"] = round(
+                        float(results[_key]["old_ms"]) + float(_obj["elapsed_ms"]), 2
+                    )
     out_json = outdir / ("ab_metrics_hybrid.json" if args.hybrid else "ab_metrics.json")
     out_json.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(results, ensure_ascii=False, indent=2))
