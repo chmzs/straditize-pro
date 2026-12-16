@@ -548,6 +548,116 @@ def run_skeleton_reader(
     }
 
 
+def apply_hybrid_reader(
+    skel_result: dict,
+    debug: dict,
+    old_pts: dict[int, float],
+    x0: int,
+    x1: int,
+    y0: int,
+    y1: int,
+    axis_stroke_px: float = 2.0,
+) -> dict:
+    """Stage-1b hybrid: legacy row-center as base, 2D skeleton only on unreliable rows.
+
+    A row is unreliable when the legacy x is (a) missing / stuck at the zero
+    floor, (b) stuck in a right-boundary plateau, or (c) a horizontal run much
+    wider than the stroke (`span > 1.8*W`) whose legacy x sits far from the run
+    centre (`> 1.5*W`, i.e. the old reader cut/knee-capped a spike).
+    All other rows keep the smooth legacy result. For rows without cleaned ink,
+    a trustworthy legacy x is kept (handles reference hlines); otherwise the
+    skeleton/interpolated x fills the gap.
+    """
+    t0 = time.perf_counter()
+    xs_sk = np.asarray(skel_result["x_local"], dtype=float)
+    w = float(skel_result["w_stroke"])
+    h = len(xs_sk)
+    old_local = np.array(
+        [
+            (old_pts.get(y0 + i) - x0 - 0.5) if (y0 + i) in old_pts else np.nan
+            for i in range(h)
+        ],
+        dtype=float,
+    )
+    binary = debug.get("binary")
+    cleaned = debug.get("cleaned")
+    if cleaned is None and binary is not None:
+        cleaned = _remove_hlines(binary, w) if skel_result.get("downsample", 1) == 1 else binary
+    final = old_local.copy()
+    reasons = np.zeros(h, dtype=np.int8)  # 0=legacy,1=zero,2=right,3=wide-cut,4=no-data
+    replaced = np.zeros(h, dtype=bool)
+    zero_floor = axis_stroke_px + 0.5  # local x <= floor => legacy stuck at axis zero
+    right_floor = float(x1 - x0) - 3.0  # local x >= width-3 => right plateau
+    for ly in range(h):
+        ov = old_local[ly]
+        has_clean = False
+        span = 0
+        run_center = np.nan
+        if cleaned is not None and ly < cleaned.shape[0]:
+            idx = np.where(cleaned[ly])[0]
+            if len(idx):
+                groups = np.split(idx, np.where(np.diff(idx) > 1)[0] + 1)
+                g = max(groups, key=len)
+                has_clean = True
+                span = int(g[-1] - g[0] + 1)
+                run_center = 0.5 * (float(g[0]) + float(g[-1]))
+        bad_zero = (not np.isfinite(ov)) or (ov <= zero_floor)
+        bad_right = np.isfinite(ov) and ov >= right_floor
+        bad_cut = (
+            has_clean
+            and np.isfinite(ov)
+            and span > 1.8 * w
+            and abs(ov - run_center) > 1.5 * w
+        )
+        bad = bool(bad_zero or bad_right or bad_cut)
+        if not bad:
+            # keep smooth legacy value
+            continue
+        if bad_zero and not np.isfinite(ov):
+            reasons[ly] = 1
+        elif bad_zero:
+            reasons[ly] = 1
+        elif bad_right:
+            reasons[ly] = 2
+        else:
+            reasons[ly] = 3
+        sk = xs_sk[ly] if ly < len(xs_sk) else np.nan
+        if not np.isfinite(sk):
+            # no skeleton candidate: keep legacy if it was only a wide-cut suspicion
+            if np.isfinite(ov) and not (bad_zero or bad_right):
+                reasons[ly] = 0
+                continue
+            final[ly] = np.nan
+            replaced[ly] = True
+            continue
+        if not has_clean and np.isfinite(ov) and not (bad_zero or bad_right):
+            # rows removed as reference hlines: legacy is smooth and trustworthy
+            reasons[ly] = 0
+            continue
+        final[ly] = sk
+        replaced[ly] = True
+    # fill any remaining gaps linearly from trusted values
+    valid = np.where(np.isfinite(final))[0]
+    if valid.size >= 2:
+        final = np.interp(np.arange(h), valid.astype(float), final[valid])
+    final_abs = final + x0 + 0.5
+    ctrl_rows = _control_points(final_abs, w)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    return {
+        "x_local": final,
+        "x_abs": final_abs,
+        "ctrl_rows": ctrl_rows,
+        "replaced_rows": int(replaced.sum()),
+        "replaced_reasons": {
+            "zero_floor": int((reasons == 1).sum()),
+            "right_plateau": int((reasons == 2).sum()),
+            "wide_cut": int((reasons == 3).sum()),
+        },
+        "replaced_indices": np.where(replaced)[0].tolist(),
+        "elapsed_ms": elapsed_ms,
+    }
+
+
 # --------------------------------------------------------------------------- #
 # legacy reader A-side + overlay / A-B harness
 # --------------------------------------------------------------------------- #
@@ -682,7 +792,9 @@ def _draw_overlay(
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--outdir", default="output/line_2d_ab")
+    ap.add_argument("--hybrid", action="store_true", help="Stage-1b hybrid: legacy base + 2D skeleton repair on unreliable rows")
     args = ap.parse_args()
+    mode_tag = "hybrid" if args.hybrid else "skeleton"
     outdir = Path(args.outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     results = {}
@@ -702,14 +814,17 @@ def main():
         py0, py1 = int(sess.data_ylim[0]), int(sess.data_ylim[1])
         times = []
         new_pot = None
+        dbg_pot: dict = {}
         for _ in range(3):
-            r = run_skeleton_reader(gray_pot, px0, px1, py0, py1, right_margin_px=1, axis_stroke_px=2.0)
+            r = run_skeleton_reader(gray_pot, px0, px1, py0, py1, right_margin_px=1, axis_stroke_px=2.0, debug=dbg_pot)
             times.append(r["elapsed_ms"])
             new_pot = r
         assert new_pot is not None
+        hyb_pot = apply_hybrid_reader(new_pot, dbg_pot, old_pot, px0, px1, py0, py1, axis_stroke_px=2.0) if args.hybrid else None
+        draw_pot = hyb_pot["x_abs"] if hyb_pot is not None else new_pot["x_abs"]
         size = _draw_overlay(
-            str(tmp_img), px0, px1, py0, py1, old_pot, new_pot["x_abs"], outdir / "lowres_spiky_potentilla_ab.png",
-            label="lowres high-freq Potentilla (tar)", scale=2, pad=8,
+            str(tmp_img), px0, px1, py0, py1, old_pot, draw_pot, outdir / "lowres_spiky_potentilla_ab.png",
+            label=f"lowres high-freq Potentilla ({mode_tag})", scale=2, pad=8,
         )
         # zoom rows 418..439 (the user's stated hard block)
         full = Image.open(outdir / "lowres_spiky_potentilla_ab.png")
@@ -732,6 +847,14 @@ def main():
             "old_ms": round(old_pot_ms, 2), "new_ms_median": round(float(np.median(times)), 2), "new_ms_runs": [round(t, 2) for t in times],
             "modes": new_pot["mode_counts"],
         }
+        if hyb_pot is not None:
+            results["lowres_spiky"].update(
+                hybrid=True, hybrid_replaced_rows=hyb_pot["replaced_rows"],
+                hybrid_reasons=hyb_pot["replaced_reasons"],
+                hybrid_ctrl_points=int(len(hyb_pot["ctrl_rows"])),
+                hybrid_ms_median=round(float(np.median([hyb_pot["elapsed_ms"]])), 2),
+                hybrid_x_range=[round(float(np.nanmin(hyb_pot["x_abs"])), 1), round(float(np.nanmax(hyb_pot["x_abs"])), 1)],
+            )
     except Exception as e:
         results["lowres_spiky_error"] = repr(e)
 
@@ -749,14 +872,17 @@ def main():
         results.setdefault("warnings", []).append(f"old highres failed: {e}")
     times = []
     new_hi = None
+    dbg_hi: dict = {}
     for _ in range(3):
-        r = run_skeleton_reader(gray_hi, hx0, hx1, hy0, hy1, right_margin_px=2, axis_stroke_px=0.0)
+        r = run_skeleton_reader(gray_hi, hx0, hx1, hy0, hy1, right_margin_px=2, axis_stroke_px=0.0, debug=dbg_hi)
         times.append(r["elapsed_ms"])
         new_hi = r
     assert new_hi is not None
+    hyb_hi = apply_hybrid_reader(new_hi, dbg_hi, old_hi, hx0, hx1, hy0, hy1, axis_stroke_px=0.0) if args.hybrid else None
+    draw_hi = hyb_hi["x_abs"] if hyb_hi is not None else new_hi["x_abs"]
     size = _draw_overlay(
-        hi_path, hx0, hx1, hy0, hy1, old_hi, new_hi["x_abs"], outdir / "highres_standard_ab.png",
-        label="highres standard rlgh3 Total Count (3300x1550)", scale=1, pad=8,
+        hi_path, hx0, hx1, hy0, hy1, old_hi, draw_hi, outdir / "highres_standard_ab.png",
+        label=f"highres standard rlgh3 Total Count ({mode_tag})", scale=1, pad=8,
     )
     results["highres_standard"] = {
         "image": hi_path, "window": [hx0, hx1, hy0, hy1], "overlay": str(outdir / "highres_standard_ab.png"), "overlay_size": size,
@@ -768,6 +894,14 @@ def main():
         "old_ms": round(old_hi_ms, 2), "new_ms_median": round(float(np.median(times)), 2), "new_ms_runs": [round(t, 2) for t in times],
         "modes": new_hi["mode_counts"],
     }
+    if hyb_hi is not None:
+        results["highres_standard"].update(
+            hybrid=True, hybrid_replaced_rows=hyb_hi["replaced_rows"],
+            hybrid_reasons=hyb_hi["replaced_reasons"],
+            hybrid_ctrl_points=int(len(hyb_hi["ctrl_rows"])),
+            hybrid_ms_median=round(float(np.median([hyb_hi["elapsed_ms"]])), 2),
+            hybrid_x_range=[round(float(np.nanmin(hyb_hi["x_abs"])), 1), round(float(np.nanmax(hyb_hi["x_abs"])), 1)],
+        )
 
     # ------------------------------------------------------------------ #
     # Case C: additional low-res thin floating high-freq line (09_zscore)
@@ -781,13 +915,16 @@ def main():
         old09, old09_ms = {}, 0.0
     times = []
     new09 = None
+    dbg09: dict = {}
     for _ in range(3):
-        r = run_skeleton_reader(gray09, 0, 163, 0, 335, right_margin_px=2, axis_stroke_px=0.0)
+        r = run_skeleton_reader(gray09, 0, 163, 0, 335, right_margin_px=2, axis_stroke_px=0.0, debug=dbg09)
         times.append(r["elapsed_ms"])
         new09 = r
     assert new09 is not None
-    size = _draw_overlay(path09, 0, 163, 0, 335, old09, new09["x_abs"], outdir / "lowres_09_zscore_ab.png",
-                         label="lowres thin line 09_zscore", scale=4, pad=6)
+    hyb09 = apply_hybrid_reader(new09, dbg09, old09, 0, 163, 0, 335, axis_stroke_px=0.0) if args.hybrid else None
+    draw09 = hyb09["x_abs"] if hyb09 is not None else new09["x_abs"]
+    size = _draw_overlay(path09, 0, 163, 0, 335, old09, draw09, outdir / "lowres_09_zscore_ab.png",
+                         label=f"lowres thin line 09_zscore ({mode_tag})", scale=4, pad=6)
     results["lowres_thin_line_09"] = {
         "image": path09, "window": [0, 163, 0, 335], "overlay": str(outdir / "lowres_09_zscore_ab.png"), "overlay_size": size,
         "w_stroke": round(new09["w_stroke"], 2), "branch": new09["branch"], "downsample": new09["downsample"],
@@ -798,6 +935,14 @@ def main():
         "old_ms": round(old09_ms, 2), "new_ms_median": round(float(np.median(times)), 2), "new_ms_runs": [round(t, 2) for t in times],
         "modes": new09["mode_counts"],
     }
+    if hyb09 is not None:
+        results["lowres_thin_line_09"].update(
+            hybrid=True, hybrid_replaced_rows=hyb09["replaced_rows"],
+            hybrid_reasons=hyb09["replaced_reasons"],
+            hybrid_ctrl_points=int(len(hyb09["ctrl_rows"])),
+            hybrid_ms_median=round(float(np.median([hyb09["elapsed_ms"]])), 2),
+            hybrid_x_range=[round(float(np.nanmin(hyb09["x_abs"])), 1), round(float(np.nanmax(hyb09["x_abs"])), 1)],
+        )
 
     # ------------------------------------------------------------------ #
     # Case D: high-res thick-line standard (synthetic, W>4 -> Sauvola branch)
@@ -825,13 +970,16 @@ def main():
         old_syn, old_syn_ms = {}, 0.0
     times = []
     new_syn = None
+    dbg_syn: dict = {}
     for _ in range(3):
-        r = run_skeleton_reader(gray_syn, 0, Ws, 0, Hs, right_margin_px=2, axis_stroke_px=0.0)
+        r = run_skeleton_reader(gray_syn, 0, Ws, 0, Hs, right_margin_px=2, axis_stroke_px=0.0, debug=dbg_syn)
         times.append(r["elapsed_ms"])
         new_syn = r
     assert new_syn is not None
-    size = _draw_overlay(str(synth_path), 0, Ws, 0, Hs, old_syn, new_syn["x_abs"], outdir / "highres_thick_synthetic_ab.png",
-                         label="highres thick line synthetic W~10px", scale=1, pad=10)
+    hyb_syn = apply_hybrid_reader(new_syn, dbg_syn, old_syn, 0, Ws, 0, Hs, axis_stroke_px=0.0) if args.hybrid else None
+    draw_syn = hyb_syn["x_abs"] if hyb_syn is not None else new_syn["x_abs"]
+    size = _draw_overlay(str(synth_path), 0, Ws, 0, Hs, old_syn, draw_syn, outdir / "highres_thick_synthetic_ab.png",
+                         label=f"highres thick line synthetic W~10px ({mode_tag})", scale=1, pad=10)
     results["highres_thick_synthetic"] = {
         "image": str(synth_path), "window": [0, Ws, 0, Hs], "overlay": str(outdir / "highres_thick_synthetic_ab.png"), "overlay_size": size,
         "w_stroke": round(new_syn["w_stroke"], 2), "branch": new_syn["branch"], "downsample": new_syn["downsample"],
@@ -842,8 +990,16 @@ def main():
         "old_ms": round(old_syn_ms, 2), "new_ms_median": round(float(np.median(times)), 2), "new_ms_runs": [round(t, 2) for t in times],
         "modes": new_syn["mode_counts"],
     }
+    if hyb_syn is not None:
+        results["highres_thick_synthetic"].update(
+            hybrid=True, hybrid_replaced_rows=hyb_syn["replaced_rows"],
+            hybrid_reasons=hyb_syn["replaced_reasons"],
+            hybrid_ctrl_points=int(len(hyb_syn["ctrl_rows"])),
+            hybrid_ms_median=round(float(np.median([hyb_syn["elapsed_ms"]])), 2),
+            hybrid_x_range=[round(float(np.nanmin(hyb_syn["x_abs"])), 1), round(float(np.nanmax(hyb_syn["x_abs"])), 1)],
+        )
 
-    out_json = outdir / "ab_metrics.json"
+    out_json = outdir / ("ab_metrics_hybrid.json" if args.hybrid else "ab_metrics.json")
     out_json.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(results, ensure_ascii=False, indent=2))
 
