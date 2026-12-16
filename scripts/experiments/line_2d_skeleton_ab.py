@@ -640,6 +640,68 @@ def apply_hybrid_reader(
     valid = np.where(np.isfinite(final))[0]
     if valid.size >= 2:
         final = np.interp(np.arange(h), valid.astype(float), final[valid])
+
+    # ── continuity guard (Stage-1b): a replaced row cannot jump more than
+    # 2.5 * W_stroke away from its neighbour as an isolated single-row step.
+    # A monotonic multi-row transition following the skeleton trajectory
+    # (same-sign step before or after) is allowed and kept untouched; old
+    # trusted rows are never modified (only replaced rows move).
+    continuity_cap = 2.5 * w if w > 0 else 0.0
+    continuity_adjusted_rows: set[int] = set()
+    old_dx = np.abs(np.diff(old_local[np.isfinite(old_local)])) if old_local.size >= 2 else np.array([])
+    if continuity_cap > 0 and h >= 3:
+        def _supported(i: int) -> bool:
+            """Whether jump (i-1 -> i) is part of a >=2-row same-direction trajectory."""
+            d = final[i] - final[i - 1]
+            if d == 0.0:
+                return True
+            sign = 1.0 if d > 0 else -1.0
+            prev_chain = i >= 2 and (final[i - 1] - final[i - 2]) * sign > 0
+            next_chain = i + 1 < h and (final[i + 1] - final[i]) * sign > 0
+            return bool(prev_chain or next_chain)
+
+        for _pass in range(4):
+            moved = 0
+            for i in range(1, h):
+                if not (replaced[i] or replaced[i - 1]):
+                    continue
+                d = final[i] - final[i - 1]
+                if abs(d) <= continuity_cap or _supported(i):
+                    continue
+                sign = 1.0 if d > 0 else -1.0
+                if replaced[i]:
+                    final[i] = final[i - 1] + sign * continuity_cap
+                    continuity_adjusted_rows.add(i)
+                    moved += 1
+                elif replaced[i - 1]:
+                    final[i - 1] = final[i] - sign * continuity_cap
+                    continuity_adjusted_rows.add(i - 1)
+                    moved += 1
+            for i in range(h - 2, -1, -1):
+                if not (replaced[i] or replaced[i + 1]):
+                    continue
+                d = final[i + 1] - final[i]
+                if abs(d) <= continuity_cap or _supported(i + 1):
+                    continue
+                sign = 1.0 if d > 0 else -1.0
+                if replaced[i]:
+                    final[i] = final[i + 1] - sign * continuity_cap
+                    continuity_adjusted_rows.add(i)
+                    moved += 1
+                elif replaced[i + 1]:
+                    final[i + 1] = final[i] + sign * continuity_cap
+                    continuity_adjusted_rows.add(i + 1)
+                    moved += 1
+            if moved == 0:
+                break
+        # zero-floor clamp stays untouched for legacy rows; skeleton rows use
+        # the same lower bound as the column's non-negative data domain
+        final[replaced] = np.maximum(final[replaced], 0.0)
+
+    final_dx = np.abs(np.diff(final)) if h >= 2 else np.array([])
+    _jump_edges = np.where(final_dx > continuity_cap)[0] + 1 if final_dx.size else np.array([], dtype=int)
+    _jump_old_only = [int(i) for i in _jump_edges if not replaced[i] and not replaced[i - 1]]
+    _jump_with_replaced = [int(i) for i in _jump_edges if replaced[i] or replaced[i - 1]]
     final_abs = final + x0 + 0.5
     ctrl_rows = _control_points(final_abs, w)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -654,6 +716,15 @@ def apply_hybrid_reader(
             "wide_cut": int((reasons == 3).sum()),
         },
         "replaced_indices": np.where(replaced)[0].tolist(),
+        "continuity_cap_px": float(continuity_cap),
+        "continuity_adjusted_rows": int(len(continuity_adjusted_rows)),
+        "continuity_old_p95_dx": float(np.percentile(old_dx, 95)) if old_dx.size else None,
+        "continuity_old_max_dx": float(old_dx.max()) if old_dx.size else None,
+        "continuity_hybrid_p95_dx": float(np.percentile(final_dx, 95)) if final_dx.size else None,
+        "continuity_hybrid_max_dx": float(final_dx.max()) if final_dx.size else None,
+        "continuity_hybrid_jumps_over_cap": int((final_dx > continuity_cap).sum()) if final_dx.size else 0,
+        "continuity_jump_old_only_rows": _jump_old_only,
+        "continuity_jump_with_replaced_rows": _jump_with_replaced,
         "elapsed_ms": elapsed_ms,
     }
 
@@ -854,6 +925,15 @@ def main():
                 hybrid_ctrl_points=int(len(hyb_pot["ctrl_rows"])),
                 hybrid_ms_median=round(float(np.median([hyb_pot["elapsed_ms"]])), 2),
                 hybrid_x_range=[round(float(np.nanmin(hyb_pot["x_abs"])), 1), round(float(np.nanmax(hyb_pot["x_abs"])), 1)],
+                hybrid_continuity_cap_px=round(hyb_pot["continuity_cap_px"], 2),
+                hybrid_continuity_adjusted_rows=hyb_pot["continuity_adjusted_rows"],
+                hybrid_old_p95_dx=round(hyb_pot["continuity_old_p95_dx"], 2),
+                hybrid_old_max_dx=round(hyb_pot["continuity_old_max_dx"], 2),
+                hybrid_p95_dx=round(hyb_pot["continuity_hybrid_p95_dx"], 2),
+                hybrid_max_dx=round(hyb_pot["continuity_hybrid_max_dx"], 2),
+                hybrid_jumps_over_cap=hyb_pot["continuity_hybrid_jumps_over_cap"],
+                hybrid_jump_old_only_rows=hyb_pot["continuity_jump_old_only_rows"],
+                hybrid_jump_with_replaced_rows=hyb_pot["continuity_jump_with_replaced_rows"],
             )
     except Exception as e:
         results["lowres_spiky_error"] = repr(e)
@@ -901,6 +981,13 @@ def main():
             hybrid_ctrl_points=int(len(hyb_hi["ctrl_rows"])),
             hybrid_ms_median=round(float(np.median([hyb_hi["elapsed_ms"]])), 2),
             hybrid_x_range=[round(float(np.nanmin(hyb_hi["x_abs"])), 1), round(float(np.nanmax(hyb_hi["x_abs"])), 1)],
+            hybrid_continuity_cap_px=round(hyb_hi["continuity_cap_px"], 2),
+            hybrid_continuity_adjusted_rows=hyb_hi["continuity_adjusted_rows"],
+            hybrid_old_p95_dx=round(hyb_hi["continuity_old_p95_dx"], 2),
+            hybrid_old_max_dx=round(hyb_hi["continuity_old_max_dx"], 2),
+            hybrid_p95_dx=round(hyb_hi["continuity_hybrid_p95_dx"], 2),
+            hybrid_max_dx=round(hyb_hi["continuity_hybrid_max_dx"], 2),
+            hybrid_jumps_over_cap=hyb_hi["continuity_hybrid_jumps_over_cap"],
         )
 
     # ------------------------------------------------------------------ #
@@ -942,6 +1029,13 @@ def main():
             hybrid_ctrl_points=int(len(hyb09["ctrl_rows"])),
             hybrid_ms_median=round(float(np.median([hyb09["elapsed_ms"]])), 2),
             hybrid_x_range=[round(float(np.nanmin(hyb09["x_abs"])), 1), round(float(np.nanmax(hyb09["x_abs"])), 1)],
+            hybrid_continuity_cap_px=round(hyb09["continuity_cap_px"], 2),
+            hybrid_continuity_adjusted_rows=hyb09["continuity_adjusted_rows"],
+            hybrid_old_p95_dx=round(hyb09["continuity_old_p95_dx"], 2),
+            hybrid_old_max_dx=round(hyb09["continuity_old_max_dx"], 2),
+            hybrid_p95_dx=round(hyb09["continuity_hybrid_p95_dx"], 2),
+            hybrid_max_dx=round(hyb09["continuity_hybrid_max_dx"], 2),
+            hybrid_jumps_over_cap=hyb09["continuity_hybrid_jumps_over_cap"],
         )
 
     # ------------------------------------------------------------------ #
@@ -997,6 +1091,13 @@ def main():
             hybrid_ctrl_points=int(len(hyb_syn["ctrl_rows"])),
             hybrid_ms_median=round(float(np.median([hyb_syn["elapsed_ms"]])), 2),
             hybrid_x_range=[round(float(np.nanmin(hyb_syn["x_abs"])), 1), round(float(np.nanmax(hyb_syn["x_abs"])), 1)],
+            hybrid_continuity_cap_px=round(hyb_syn["continuity_cap_px"], 2),
+            hybrid_continuity_adjusted_rows=hyb_syn["continuity_adjusted_rows"],
+            hybrid_old_p95_dx=round(hyb_syn["continuity_old_p95_dx"], 2),
+            hybrid_old_max_dx=round(hyb_syn["continuity_old_max_dx"], 2),
+            hybrid_p95_dx=round(hyb_syn["continuity_hybrid_p95_dx"], 2),
+            hybrid_max_dx=round(hyb_syn["continuity_hybrid_max_dx"], 2),
+            hybrid_jumps_over_cap=hyb_syn["continuity_hybrid_jumps_over_cap"],
         )
 
     out_json = outdir / ("ab_metrics_hybrid.json" if args.hybrid else "ab_metrics.json")
