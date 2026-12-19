@@ -6,7 +6,10 @@
 * 只服务 ``line`` 的**描边图**分支；实心填充继续走 ``_band_is_filled`` 的
   顶边/右缘逻辑，本模块不骨架化填充块；
 * 同一份前景掩膜 / 灰度带（生产 ``_read_column_profile`` 传入的 band、
-  gray_band 与 ``band_axis_offsets``），不做二次 Otsu、不自行检测横线/轴线；
+  gray_band 与 ``band_axis_offsets``），不重新生成列掩膜 ``band``、
+  不自行检测横线/轴线；骨架前景提取在同源 ``gray_band`` 上按平顶度走
+  Sato（响应 Otsu + 滞后阈值）或 Sauvola 局部自适应阈值，并同步屏蔽
+  ``band_axis_offsets`` 与 Step 5 已清零的空行；
 * 线宽估计：对传入掩膜做欧氏距离变换，取骨架处距离中位 ×2 = W_stroke；
 * 尺度分支用**相对平顶度**（描边横截面近谷宽/半深宽比），不用绝对像素阈值：
   低平顶（模糊细脊）走 Sato 脊增强，高平顶（清晰粗黑线）走局部自适应阈值；
@@ -114,6 +117,7 @@ def flat_top_ratio(
     gray: np.ndarray | None,
     *,
     l_bg: float = 255.0,
+    axis_offsets: np.ndarray | list[int] | None = None,
 ) -> float:
     """无量纲平顶度：横截面近谷宽（<=min+15%depth）/ 半深宽（<=min+50%depth）。
 
@@ -129,6 +133,12 @@ def flat_top_ratio(
     w = min(binary.shape[1], gray.shape[1])
     if h <= 0 or w <= 0:
         return 0.0
+    axis_mask = np.zeros(w, dtype=bool)
+    if axis_offsets is not None:
+        arr = np.asarray(list(axis_offsets), dtype=int)
+        arr = arr[(arr >= 0) & (arr < w)]
+        if arr.size:
+            axis_mask[arr] = True
     ratios: list[float] = []
     step = max(1, h // 400)
     for y in range(0, h, step):
@@ -145,7 +155,10 @@ def flat_top_ratio(
         half = max(3, int(np.ceil(2.0 * float(run.size))))
         a = max(0, int(center - half))
         b = min(w, int(center + half) + 1)
-        vals = np.asarray(gray[y, a:b], dtype=float)
+        if axis_mask[a:b].any():
+            vals = np.asarray(gray[y, a:b], dtype=float)[~axis_mask[a:b]]
+        else:
+            vals = np.asarray(gray[y, a:b], dtype=float)
         if vals.size < 2:
             continue
         minv = float(vals.min())
@@ -409,14 +422,23 @@ def _skeleton_xs_window(
     work = band.copy()
     if axis_offsets.size:
         work[:, axis_offsets] = False
+    empty_rows = ~work.any(axis=1)
+    if gray is not None and empty_rows.any():
+        # Step 5 已清零的横线行先在灰度副本中用背景值抹平，防止 Sato/Sauvola
+        # 的邻域卷积把灰度残影扩散进紧邻 bad_row 的骨架分支。
+        gray = gray.copy()
+        gray[empty_rows, :] = float(np.percentile(gray, 95))
     binary = (
         _extract_foreground_by_flatness(gray, w_stroke, use_adaptive)
         if gray is not None
         else work
     )
-    if gray is not None and axis_offsets.size:
+    if gray is not None:
         binary = binary.copy()
-        binary[:, axis_offsets] = False
+        if axis_offsets.size:
+            binary[:, axis_offsets] = False
+        if empty_rows.any():
+            binary[empty_rows, :] = False
     scale = 2 if downsample else 1
     if scale > 1:
         from PIL import Image
@@ -514,32 +536,29 @@ def _classify_unreliable_rows(
 
 def _continuity_guard(
     final: np.ndarray,
-    old_local: np.ndarray,
     replaced: np.ndarray,
     w_stroke: float,
+    has_ink: np.ndarray | None = None,
 ) -> int:
-    """只约束被替换行的孤立单行跳变；连续 >=2 行同向骨架轨迹保留。"""
+    """只约束被替换行的孤立单行跳变；连续 >=2 行同向且两端均为替换行的轨迹保留。
+
+    ``has_ink`` 为逐行前景存在掩膜；无墨行（如空白行或 Step 5 已清理横线行）
+    不得作为相邻有墨行的连续性锚点，避免把正常修复的曲线行拉向空行旧值。
+    """
     h = len(final)
     cap = _CONTINUITY_CAP_FACTOR * float(w_stroke) if w_stroke > 0 else 0.0
     if cap <= 0 or h < 3:
         return 0
     adjusted: set[int] = set()
 
-    def _supported(i: int) -> bool:
-        d = final[i] - final[i - 1]
-        if d == 0.0:
-            return True
-        sign = 1.0 if d > 0 else -1.0
-        prev_chain = i >= 2 and (final[i - 1] - final[i - 2]) * sign > 0
-        next_chain = i + 1 < h and (final[i + 1] - final[i]) * sign > 0
-        return bool(prev_chain or next_chain)
-
     def _edge_in_chain(k: int) -> bool:
-        """Edge (k-1 -> k) 属于 >=2 行同向、且两端均为替换行的轨迹。"""
+        """Edge (k-1 -> k) 属于 >=2 行同向、且两端均为替换行的连续轨迹。"""
         if k < 1 or k >= h:
             return False
+        if has_ink is not None and not (has_ink[k] and has_ink[k - 1]):
+            return False
         if not (replaced[k] and replaced[k - 1]):
-            return True if abs(final[k] - final[k - 1]) <= cap else False
+            return False
         d = final[k] - final[k - 1]
         if d == 0.0:
             return True
@@ -547,11 +566,13 @@ def _continuity_guard(
         prev = (
             k >= 2
             and replaced[k - 2]
+            and (has_ink is None or has_ink[k - 2])
             and (final[k - 1] - final[k - 2]) * sign > 0
         )
         nxt = (
             k + 1 < h
             and replaced[k + 1]
+            and (has_ink is None or has_ink[k + 1])
             and (final[k + 1] - final[k]) * sign > 0
         )
         return bool(prev or nxt)
@@ -564,12 +585,14 @@ def _continuity_guard(
     for _pass in range(4):
         moved = 0
         for i in range(1, h):
+            if has_ink is not None and not (has_ink[i] and has_ink[i - 1]):
+                continue
             if not (replaced[i] or replaced[i - 1]):
                 continue
             if not (np.isfinite(final[i]) and np.isfinite(final[i - 1])):
                 continue
             d = final[i] - final[i - 1]
-            if abs(d) <= cap or _supported(i):
+            if abs(d) <= cap or _edge_in_chain(i):
                 continue
             sign = 1.0 if d > 0 else -1.0
             if replaced[i] and not _row_in_chain(i):
@@ -581,12 +604,14 @@ def _continuity_guard(
                 adjusted.add(i - 1)
                 moved += 1
         for i in range(h - 2, -1, -1):
+            if has_ink is not None and not (has_ink[i] and has_ink[i + 1]):
+                continue
             if not (replaced[i] or replaced[i + 1]):
                 continue
             if not (np.isfinite(final[i]) and np.isfinite(final[i + 1])):
                 continue
             d = final[i + 1] - final[i]
-            if abs(d) <= cap or _supported(i + 1):
+            if abs(d) <= cap or _edge_in_chain(i + 1):
                 continue
             sign = 1.0 if d > 0 else -1.0
             if replaced[i] and not _row_in_chain(i):
@@ -645,7 +670,7 @@ def enhance_line_profile(
 
     # 旧线 x -> 本列局部像素坐标（与原型/现有 line 输出坐标一致）
     old_local = np.full(h, np.nan, dtype=float)
-    for i, p in enumerate(points):
+    for p in points:
         row_i = int(round(float(p["row"] if "row" in p else p["y"])))
         local_i = row_i - int(y0)
         if 0 <= local_i < h:
@@ -685,7 +710,7 @@ def enhance_line_profile(
     if bad_rows.size == 0:
         return (points, debug) if return_debug else points
 
-    flat_ratio = flat_top_ratio(band_work, gray_work, l_bg=l_bg)
+    flat_ratio = flat_top_ratio(band_work, gray_work, l_bg=l_bg, axis_offsets=axis_arr)
     use_adaptive = flat_ratio >= _FLAT_TOP_RATIO_THRESHOLD
     branch = "sauvola" if use_adaptive else "sato"
 
@@ -734,7 +759,7 @@ def enhance_line_profile(
         final[ly] = float(sk)
         replaced[ly] = True
 
-    adjusted = _continuity_guard(final, old_local, replaced, w_stroke)
+    adjusted = _continuity_guard(final, replaced, w_stroke, has_ink=band_work.any(axis=1))
     final[replaced] = np.maximum(final[replaced], 0.0)
 
     out_points: list[dict[str, Any]] = []

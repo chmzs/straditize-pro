@@ -182,20 +182,54 @@ def test_continuity_guard_clamps_isolated_jump_but_keeps_monotone_spike_chain():
     w_stroke = 4.0  # cap = 10px
     # 孤立单行跳变：中间行 60 与两侧 10 差 50px -> 被压回 cap
     final = np.array([10.0, 10.0, 60.0, 10.0, 10.0])
-    old = final.copy()
     replaced = np.array([False, False, True, False, False])
-    n_adj = _continuity_guard(final, old, replaced, w_stroke)
+    n_adj = _continuity_guard(final, replaced, w_stroke)
     assert n_adj >= 1
     assert abs(final[2] - final[1]) <= 10.0 + 1e-9
     assert abs(final[2] - final[3]) <= 10.0 + 1e-9
+    # 前驱带微弱同向漂移（10.0 -> 10.2 -> 60.0）时，孤立替换行仍必须被压回 cap
+    final_drift = np.array([10.0, 10.2, 60.0, 10.0, 10.0])
+    replaced_drift = np.array([False, False, True, False, False])
+    n_adj_drift = _continuity_guard(final_drift, replaced_drift, w_stroke)
+    assert n_adj_drift >= 1
+    assert abs(final_drift[2] - final_drift[1]) <= 10.0 + 1e-9
+    assert abs(final_drift[2] - final_drift[3]) <= 10.0 + 1e-9
     # 连续 >=2 行同向尖峰斜坡：允许保留
     final2 = np.array([10.0, 25.0, 40.0, 55.0, 10.0])
-    old2 = final2.copy()
     replaced2 = np.array([False, True, True, True, False])
-    _continuity_guard(final2, old2, replaced2, w_stroke)
+    _continuity_guard(final2, replaced2, w_stroke)
     assert final2[1] == pytest.approx(25.0)
     assert final2[2] == pytest.approx(40.0)
     assert final2[3] == pytest.approx(55.0)
+
+
+def test_step5_cleared_hline_gray_ghost_does_not_pull_adjacent_bad_row():
+    h, w = 90, 80
+    x_true = np.full(h, 40.0)
+    band, gray = _blurred_line(h, w, x_true, sigma=1.2, axis_cols=3)
+    # 模拟 Step 5 已清掉 y=45 的参考横线，但灰度原图仍保留整行暗线残影
+    gray[45, 3 : w - 2] = 0.0
+    band[45, :] = False
+    # 紧邻的 y=44 是零位卡死异常行，应修回 x≈40，而不是被 y=45 灰度残影横线拉偏
+    old = x_true.copy()
+    old[44] = 3.0
+    old[45] = 5.0
+    pts = _make_points(old)
+    out, dbg = enhance_line_profile(
+        band,
+        gray,
+        pts,
+        c_start=0,
+        y0=0,
+        y1=h,
+        band_axis_offsets=np.array([0, 1, 2]),
+        zero_offset=3.0,
+        return_debug=True,
+    )
+    xs = np.array([p["x"] for p in out])
+    assert dbg["replaced_reasons"]["zero_floor"] >= 1
+    assert abs(xs[44] - (x_true[44] + 0.5)) <= 2.5, (xs[44], x_true[44])
+    assert xs[45] == pytest.approx(5.0 + 0.5)
 
 
 def test_large_tall_thick_column_uses_downsample_fallback():
