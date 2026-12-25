@@ -440,12 +440,12 @@ def test_wide_fill_and_exaggerated_hybrid_remain_classified_as_filled():
     assert _band_is_filled(wide_fill, ax_wide) is True
 
     # 2) 4px 宽轴（0..3 全覆盖）+ 55% 行实心填充（offset 4..20）：
-    #    断崖使轴剥离到 [0,1,2,3]，相对基线容差仍必须把贴着 x=4 的填充判为 True
+    #    右邻列覆盖率仍高（0.55 >= 0.25），不越界剥离第 4 列，整体仍必须判为 True
     wide_axis_fill = np.zeros((100, 60), dtype=bool)
     wide_axis_fill[:, 0:4] = True
     wide_axis_fill[20:75, 4:22] = True
     ax_waf = _axis_ink_offsets(wide_axis_fill)
-    assert ax_waf.tolist() == [0, 1, 2, 3]
+    assert ax_waf.tolist() == [0, 1, 2]
     assert _band_is_filled(wide_axis_fill, ax_waf) is True
 
     # 3) 1x 实心填充 + 5x 分离外轮廓线（如 Potentilla）：外冲行仍有基线实心锚定，保持 True

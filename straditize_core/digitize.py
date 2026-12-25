@@ -70,7 +70,9 @@ _BASELINE_ANCHOR_TOL_PX = 3
 _AXIS_INK_COVERAGE = 0.9
 _AXIS_INK_MAX_OFFSET_PX = 2
 _AXIS_INK_EXTENDED_MAX_OFFSET_PX = 5
-_AXIS_INK_CLIFF_COVERAGE = 0.65
+_AXIS_INK_EXTENDED_MIN_HEIGHT_PX = 20
+_AXIS_INK_EXTENDED_MAX_WIDTH_FRAC = 0.10
+_AXIS_INK_CLIFF_COVERAGE = 0.25
 
 
 def _effective_baseline_tol(
@@ -339,7 +341,13 @@ def _axis_ink_offsets(
     if lead == 0:
         return np.zeros(0, dtype=int)
     base_lead = min(lead, int(max_offset) + 1)
-    if lead > base_lead and lead < width and float(column_coverage[lead]) < float(cliff_coverage):
+    if (
+        lead > base_lead
+        and band.shape[0] >= _AXIS_INK_EXTENDED_MIN_HEIGHT_PX
+        and lead <= _AXIS_INK_EXTENDED_MAX_WIDTH_FRAC * width
+        and lead < width
+        and float(column_coverage[lead]) < float(cliff_coverage)
+    ):
         return np.arange(lead, dtype=int)
     return np.arange(base_lead, dtype=int)
 
