@@ -69,6 +69,26 @@ _BASELINE_ANCHOR_TOL_PX = 3
 # which merely passes through a given x. See `_axis_ink_offsets`.
 _AXIS_INK_COVERAGE = 0.9
 _AXIS_INK_MAX_OFFSET_PX = 2
+_AXIS_INK_EXTENDED_MAX_OFFSET_PX = 5
+_AXIS_INK_CLIFF_COVERAGE = 0.65
+
+
+def _effective_baseline_tol(
+    axis_offsets: np.ndarray,
+    baseline_tol: int = _BASELINE_ANCHOR_TOL_PX,
+) -> int:
+    """Baseline anchor ceiling measured past any stripped panel-axis prefix.
+
+    When ``_axis_ink_offsets`` removes leading offsets ``0 .. k-1``, the first
+    data pixel touching the axis sits at offset ``k``. Comparing raw offsets
+    against a fixed ``baseline_tol=3`` makes ``k >= 4`` impossible to anchor
+    (false negative on wide-axis fills) while leaving unstripped 4th-pixel axis
+    fringe at ``offset == 3`` permanently anchored (false positive on lines).
+    """
+    if axis_offsets.size == 0:
+        return int(baseline_tol)
+    axis_lead = int(axis_offsets[-1]) + 1
+    return max(int(baseline_tol), axis_lead + 1)
 
 
 def _run_bounds(fg_indices: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -218,23 +238,60 @@ def _band_is_filled(
     few rows, and a per-row decision would then flip style inside one column —
     measured on the diatom figure, 22-38 rows per column had ``line`` fall short of
     ``area`` by up to 3.5 px (0.5 px on every 2-px fill).
+
+    Near-zero hollow stroke curves (e.g. low-abundance pollen curves where >50 % of
+    rows have value ~0) also sit inside ``baseline_limit`` on their near-zero rows,
+    so ``anchored_rows / ink_rows`` alone misclassifies them as filled. On rows
+    where the trace makes a real excursion away from the baseline, a filled
+    silhouette (and a 1x fill + outer exaggeration line) stays anchored at the
+    baseline, whereas a hollow stroke curve detaches and leaves white background
+    between the axis and the stroke.
     """
+    band = np.asarray(band, dtype=bool)
+    if band.ndim != 2 or band.size == 0:
+        return False
+    height, width = band.shape
+    baseline_limit = _effective_baseline_tol(axis_offsets, baseline_tol)
+    excursion_min_right = baseline_limit + 4
+
     ink_rows = 0
     anchored_rows = 0
-    for row in range(band.shape[0]):
+    excursion_rows = 0
+    detached_excursion_rows = 0
+    for row in range(height):
         offsets = _without_axis_ink(np.where(band[row])[0], axis_offsets)
         if not len(offsets):
             continue
         ink_rows += 1
-        if int(offsets[0]) <= baseline_tol:
+        left = int(offsets[0])
+        right = int(offsets[-1])
+        if left <= baseline_limit:
             anchored_rows += 1
-    return ink_rows > 0 and anchored_rows >= anchored_ratio * ink_rows
+        if width >= 10 and (right - left + 1) >= 0.90 * width:
+            continue
+        if right >= excursion_min_right:
+            excursion_rows += 1
+            if left > baseline_limit:
+                detached_excursion_rows += 1
+
+    if ink_rows == 0 or anchored_rows < anchored_ratio * ink_rows:
+        return False
+    min_excursions = max(5, int(0.05 * ink_rows))
+    if (
+        excursion_rows >= min_excursions
+        and detached_excursion_rows > 0.5 * excursion_rows
+    ):
+        return False
+    return True
 
 
 def _axis_ink_offsets(
     band: np.ndarray,
     coverage: float = _AXIS_INK_COVERAGE,
     max_offset: int = _AXIS_INK_MAX_OFFSET_PX,
+    *,
+    extended_max_offset: int | None = None,
+    cliff_coverage: float = _AXIS_INK_CLIFF_COVERAGE,
 ) -> np.ndarray:
     """Offsets inside a column band that belong to the panel's own Y axis.
 
@@ -252,23 +309,39 @@ def _axis_ink_offsets(
         curve Empetrum  x=544 -> 0.998 | x=545 -> 0.434 | x=546 -> 0.305
         area  Empetrum  x=544 -> 0.998 | x=545 -> 0.616 | x=546 -> 0.529
         diatom panel 0  x= 76 -> 0.879 | x= 77 -> 0.709
+        wuxuhai PCA1    x=0..3 -> >=0.994 | x=4 -> 0.020 (4-px axis stroke)
 
     Only the leading offsets are eligible — a column further right can be solid
     too when the silhouette stays above it — and the solid run must start at the
-    band's left edge, so a filled silhouette keeps its own ink (its first columns
-    are *fill*, and removing the axis column does not change the rightmost-ink
-    reading anyway).
+    band's left edge. Leading runs wider than ``max_offset + 1`` (4–6 px axes on
+    high-DPI scans) are stripped only when they terminate at a sharp separation
+    cliff (``column_coverage[end] < cliff_coverage``), so wide filled silhouettes
+    are never over-stripped.
     """
     band = np.asarray(band, dtype=bool)
     if band.ndim != 2 or band.size == 0:
         return np.zeros(0, dtype=int)
+    width = band.shape[1]
     column_coverage = band.mean(axis=0)
-    offsets: list[int] = []
-    for offset in range(min(int(max_offset) + 1, band.shape[1])):
-        if float(column_coverage[offset]) < float(coverage):
-            break
-        offsets.append(offset)
-    return np.asarray(offsets, dtype=int)
+    if extended_max_offset is None:
+        ext_limit = (
+            _AXIS_INK_EXTENDED_MAX_OFFSET_PX
+            if int(max_offset) == _AXIS_INK_MAX_OFFSET_PX
+            else int(max_offset)
+        )
+    else:
+        ext_limit = max(int(max_offset), int(extended_max_offset))
+
+    lead = 0
+    scan_cap = min(ext_limit + 1, width)
+    while lead < scan_cap and float(column_coverage[lead]) >= float(coverage):
+        lead += 1
+    if lead == 0:
+        return np.zeros(0, dtype=int)
+    base_lead = min(lead, int(max_offset) + 1)
+    if lead > base_lead and lead < width and float(column_coverage[lead]) < float(cliff_coverage):
+        return np.arange(lead, dtype=int)
+    return np.arange(base_lead, dtype=int)
 
 
 def _without_axis_ink(fg_indices: np.ndarray, axis_offsets: np.ndarray) -> np.ndarray:
@@ -310,12 +383,16 @@ def trace_area_profile(section_mask: np.ndarray) -> np.ndarray:
 
     band_labels, band_label_areas = _band_components(section_mask)
     axis_offsets = _axis_ink_offsets(section_mask)
+    eff_baseline_tol = _effective_baseline_tol(axis_offsets)
     for row in range(height):
         xs = np.where(section_mask[row])[0]
         own = _without_axis_ink(xs, axis_offsets)
         if len(own):
             values[row] = float(
-                _own_run_last_offset(own, band_labels[row], band_label_areas) + 1
+                _own_run_last_offset(
+                    own, band_labels[row], band_label_areas, baseline_tol=eff_baseline_tol
+                )
+                + 1
             )
         elif len(xs):
             # 整行只有轴线：那几列就是数据本身（值≈0），照旧取最右墨迹。

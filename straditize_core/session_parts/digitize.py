@@ -31,6 +31,7 @@ from ..digitize import (
     _axis_ink_offsets,
     _band_components,
     _band_is_filled,
+    _effective_baseline_tol,
     _line_own_offset,
     _own_run_last_offset,
     _run_bounds,
@@ -1283,6 +1284,7 @@ class DigitizeSessionMixin:
                 l_bg=l_bg,
             )
 
+        eff_baseline_tol = _effective_baseline_tol(band_axis_offsets)
         for row_y in range(y0, y1):
             if row_y >= self.height:
                 break
@@ -1310,6 +1312,7 @@ class DigitizeSessionMixin:
                             data_indices,
                             row_labels,
                             band_label_areas,
+                            baseline_tol=eff_baseline_tol,
                         )
                         right_px = _subpixel_right_boundary(
                             gray_row,
@@ -1327,6 +1330,7 @@ class DigitizeSessionMixin:
                                 data_indices,
                                 row_labels,
                                 band_label_areas,
+                                baseline_tol=eff_baseline_tol,
                                 filled=band_is_filled,
                             )
                         )

@@ -8,6 +8,7 @@ import pytest
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter
 
+from straditize_core.digitize import _axis_ink_offsets, _band_is_filled
 from straditize_core.line_reader_2d import (
     _continuity_guard,
     enhance_line_profile,
@@ -303,3 +304,154 @@ def test_filled_silhouette_skips_skeleton_path(tmp_path, monkeypatch):
     res = session.digitize(0, reader_type="line")
     assert res["reader_type"] == "line"
     assert len(res["points"]) > 0
+
+
+def test_wide_4px_axis_floating_line_strips_full_axis_and_enters_skeleton(
+    tmp_path, monkeypatch
+):
+    """4px 宽 Y 轴 + 漂浮曲线（如 wuxuhai PCA1/PCA2）：第 4 列轴残墨不得把列误判为 filled。"""
+    h, w = 120, 110
+    img = np.full((h, w), 255, dtype=np.uint8)
+    # 4px 宽独立左 Y 轴（c_start=10 -> band offset 0..3）
+    img[10:110, 10:14] = 0
+    yy = np.arange(10, 110)
+    x_curve = np.round(50.0 + 14.0 * np.sin(yy / 9.0)).astype(int)
+    for y, xc in zip(yy, x_curve):
+        img[y, xc - 1 : xc + 2] = 0
+
+    band = img[10:110, 10:105] < 128
+    ax = _axis_ink_offsets(band)
+    assert ax.tolist() == [0, 1, 2, 3]
+    assert _band_is_filled(band, ax) is False
+
+    plate = tmp_path / "wide_axis_line.png"
+    Image.fromarray(np.stack([img] * 3, axis=-1)).save(plate)
+    session = StraditizeSession()
+    session._init_cleanup()
+    session.load_image(image_path=str(plate))
+    session.columns = [
+        {
+            "col_index": 0,
+            "id": "roi_1_col00",
+            "name": "PCA1",
+            "species": "PCA1",
+            "roi_id": None,
+            "start": 10.0,
+            "startX": 10.0,
+            "end": 105.0,
+            "endX": 105.0,
+            "x_ticks": [{"px": 14.0, "value": 0.0}, {"px": 94.0, "value": 1.0}],
+            "plot_type": "line",
+            "reader_type": "line",
+            "scale_type": "linear",
+            "unit": "",
+            "axis_stroke_px": 4.0,
+        }
+    ]
+    session.rois = {}
+    session.roi = None
+    session.data_ylim = [10.0, 110.0]
+
+    import straditize_core.session_parts.digitize as digitize_mod
+
+    called = {"count": 0}
+    orig = digitize_mod.enhance_line_profile
+
+    def _spy(*args, **kwargs):
+        called["count"] += 1
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(digitize_mod, "enhance_line_profile", _spy)
+    session.digitize(0, reader_type="line")
+    assert called["count"] == 1
+
+
+def test_near_zero_hollow_curve_is_not_misclassified_as_filled(tmp_path, monkeypatch):
+    """近零空心曲线（>60% 行贴近基线、峰值行脱离基线留白）必须判为非填充并允许进 2D 骨架。"""
+    h, w = 140, 90
+    img = np.full((h, w), 255, dtype=np.uint8)
+    # 2px 左轴（offset 0..1）
+    img[10:130, 10:12] = 0
+    for y in range(10, 130):
+        ly = y - 10
+        if 25 <= ly < 45 or 75 <= ly < 95:
+            # 空心外冲峰：笔画脱离基线，中间留白
+            xc = 10 + 18 + int(round(12.0 * np.sin((ly % 25) / 20.0 * np.pi)))
+            img[y, xc - 1 : xc + 2] = 0
+        else:
+            # 近零行（占 80/120 = 66.7% > 50%）：笔画紧贴轴线右侧 offset 2..3
+            img[y, 12:14] = 0
+
+    band = img[10:130, 10:85] < 128
+    ax = _axis_ink_offsets(band)
+    assert ax.tolist() == [0, 1]
+    assert _band_is_filled(band, ax) is False
+
+    plate = tmp_path / "near_zero_hollow.png"
+    Image.fromarray(np.stack([img] * 3, axis=-1)).save(plate)
+    session = StraditizeSession()
+    session._init_cleanup()
+    session.load_image(image_path=str(plate))
+    session.columns = [
+        {
+            "col_index": 0,
+            "id": "roi_1_col00",
+            "name": "Empetrum",
+            "species": "Empetrum",
+            "roi_id": None,
+            "start": 10.0,
+            "startX": 10.0,
+            "end": 85.0,
+            "endX": 85.0,
+            "x_ticks": [{"px": 12.0, "value": 0.0}, {"px": 62.0, "value": 50.0}],
+            "plot_type": "line",
+            "reader_type": "line",
+            "scale_type": "linear",
+            "unit": "%",
+            "axis_stroke_px": 2.0,
+        }
+    ]
+    session.rois = {}
+    session.roi = None
+    session.data_ylim = [10.0, 130.0]
+
+    import straditize_core.session_parts.digitize as digitize_mod
+
+    called = {"count": 0}
+    orig = digitize_mod.enhance_line_profile
+
+    def _spy(*args, **kwargs):
+        called["count"] += 1
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(digitize_mod, "enhance_line_profile", _spy)
+    session.digitize(0, reader_type="line")
+    assert called["count"] == 1
+
+
+def test_wide_fill_and_exaggerated_hybrid_remain_classified_as_filled():
+    """反向护栏：宽实心填充、4px 宽轴实心填充、1x 实心+5x 外轮廓线仍必须判为 filled。"""
+    # 1) 宽实心填充（前 10 列覆盖率全为 1.0，无断崖）：轴剥离不得越过 [0, 1, 2]
+    wide_fill = np.zeros((100, 60), dtype=bool)
+    wide_fill[:, :15] = True
+    wide_fill[30:70, :35] = True
+    ax_wide = _axis_ink_offsets(wide_fill)
+    assert ax_wide.tolist() == [0, 1, 2]
+    assert _band_is_filled(wide_fill, ax_wide) is True
+
+    # 2) 4px 宽轴（0..3 全覆盖）+ 55% 行实心填充（offset 4..20）：
+    #    断崖使轴剥离到 [0,1,2,3]，相对基线容差仍必须把贴着 x=4 的填充判为 True
+    wide_axis_fill = np.zeros((100, 60), dtype=bool)
+    wide_axis_fill[:, 0:4] = True
+    wide_axis_fill[20:75, 4:22] = True
+    ax_waf = _axis_ink_offsets(wide_axis_fill)
+    assert ax_waf.tolist() == [0, 1, 2, 3]
+    assert _band_is_filled(wide_axis_fill, ax_waf) is True
+
+    # 3) 1x 实心填充 + 5x 分离外轮廓线（如 Potentilla）：外冲行仍有基线实心锚定，保持 True
+    hybrid = np.zeros((100, 50), dtype=bool)
+    hybrid[:, 0:3] = True
+    hybrid[10:90, 3:7] = True
+    hybrid[25:65, 20:23] = True
+    ax_hyb = _axis_ink_offsets(hybrid)
+    assert _band_is_filled(hybrid, ax_hyb) is True
