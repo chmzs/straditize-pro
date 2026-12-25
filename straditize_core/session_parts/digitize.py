@@ -31,6 +31,7 @@ from ..digitize import (
     _axis_ink_offsets,
     _band_components,
     _band_is_filled,
+    _effective_baseline_tol,
     _line_own_offset,
     _own_run_last_offset,
     _run_bounds,
@@ -39,6 +40,7 @@ from ..digitize import (
     interpolate_hlines,
     subpixel_edge_offset,
 )
+from ..line_reader_2d import enhance_line_profile
 from .layers import store_layer_pair
 from .xscale import _resolve_column_group, resolve_axis_stroke, resolve_column_scale
 from ..protocol import (
@@ -1217,6 +1219,7 @@ class DigitizeSessionMixin:
         band_is_filled = (
             _band_is_filled(band, band_axis_offsets) if reader_type == "line" else False
         )
+        band_filled_initially = bool(band_is_filled)
         if band_is_filled and band.shape[0] > 0:
             # 1x 实心填充 + 5x/10x 外轮廓夸张线：左侧紧贴 Y 轴导致 _band_is_filled 为 True，
             # 但大量行存在 >=2 个分离暗像素段（内填 + 外轮廓线），此时仍需走 Viterbi 折线追踪。
@@ -1251,7 +1254,7 @@ class DigitizeSessionMixin:
             l_bg, l_fg = 255.0, 0.0
 
         if reader_type == "line" and not band_is_filled and band.shape[0] > 0:
-            return self._read_line_viterbi_profile(
+            base_line_points = self._read_line_viterbi_profile(
                 band=band,
                 gray_band=gray_band,
                 c_start=c_start,
@@ -1263,7 +1266,25 @@ class DigitizeSessionMixin:
                 zero_offset=zero_offset,
                 l_bg=l_bg,
             )
+            # 旧 Viterbi 行中心为主干；同一份 band/gray_band/axis geometry 上
+            # 按需用 2D 骨架修复零位卡死/右界平台/宽横切尖峰行。
+            # 只对描边图启用：原始 _band_is_filled 为 True 的填充/粗块列
+            # （如 01_spiky_line、实心填充+外线）绝不骨架化，原样走 Viterbi。
+            if band_filled_initially:
+                return base_line_points
+            return enhance_line_profile(
+                band=band,
+                gray_band=gray_band,
+                points=base_line_points,
+                c_start=c_start,
+                y0=y0,
+                y1=min(y1, self.height),
+                band_axis_offsets=band_axis_offsets,
+                zero_offset=zero_offset,
+                l_bg=l_bg,
+            )
 
+        eff_baseline_tol = _effective_baseline_tol(band_axis_offsets)
         for row_y in range(y0, y1):
             if row_y >= self.height:
                 break
@@ -1291,6 +1312,7 @@ class DigitizeSessionMixin:
                             data_indices,
                             row_labels,
                             band_label_areas,
+                            baseline_tol=eff_baseline_tol,
                         )
                         right_px = _subpixel_right_boundary(
                             gray_row,
@@ -1308,6 +1330,7 @@ class DigitizeSessionMixin:
                                 data_indices,
                                 row_labels,
                                 band_label_areas,
+                                baseline_tol=eff_baseline_tol,
                                 filled=band_is_filled,
                             )
                         )
