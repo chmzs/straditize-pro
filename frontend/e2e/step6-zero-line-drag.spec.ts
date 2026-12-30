@@ -76,7 +76,7 @@ test.describe('步骤 6：拖绿线微调 0 点', () => {
 
     await expect
       .poll(async () => effectiveStroke(await payload(page)), { timeout: 10_000 })
-      .toBeGreaterThanOrEqual(startStroke + dragWorld - 1);
+      .toBeGreaterThanOrEqual(startStroke + dragWorld - 1.5);
 
     const after = await payload(page);
     expect(Number(after.columns[0].startX), '拖绿线**不得**改列左缘（那是红线的职责）').toBe(

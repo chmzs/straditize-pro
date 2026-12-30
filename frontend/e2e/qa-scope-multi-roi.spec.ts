@@ -85,9 +85,10 @@ async function stageRoiWithColumn(
       scale_type: 'linear',
       startValue: 0,
       tickValue: 100,
+      axis_stroke_px: 0,
       x_ticks: [
         { px: opts.x0, value: 0 },
-        { px: opts.x1, value: 100 },
+        { px: opts.x0 + 100, value: 100 },
       ],
     },
   });
@@ -118,13 +119,13 @@ async function stageTwoRois(
   const dirtyId = await stageRoiWithColumn(page, {
     name: 'dirty',
     x0: 100,
-    x1: 200,
+    x1: 210,
     sum: sums.dirty,
   });
   const cleanId = await stageRoiWithColumn(page, {
     name: 'clean',
     x0: 300,
-    x1: 400,
+    x1: 410,
     sum: sums.clean,
   });
   await rpc(page, 'samples.set', {
@@ -172,7 +173,7 @@ test.describe('步骤 8 QA 覆盖范围：所有"有列"的分区', () => {
   test('active 指向干净分区时，横幅不得判通过：必须声明范围并计入脏分区的超标', async ({
     page,
   }) => {
-    const { cleanId } = await stageTwoRois(page, { dirty: 103.2, clean: 96 });
+    const { cleanId } = await stageTwoRois(page, { dirty: 107.2, clean: 96 });
     await rpc(page, 'roi.setActive', { roi_id: cleanId });
 
     // 后端前提（不是断言目标）：单看 active 分区是干净的，单看脏分区才有超标。

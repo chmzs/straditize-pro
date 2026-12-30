@@ -1502,9 +1502,11 @@ private pointer: PointerState = {
     // 这次按下当成「点选刻度齿」。在步骤 7 仅在 select 模式且未命中控制锚点时抢这一步，
     // 避免把压在绿线上的控制点拖拽吃掉。
     const allowZeroDrag =
-      this.workflowStage === STAGE.CALIBRATE_COLUMNS
+      !e.shiftKey &&
+      !e.altKey &&
+      (this.workflowStage === STAGE.CALIBRATE_COLUMNS
         ? mode !== 'pickTick'
-        : this.workflowStage === STAGE.SPEARS_AND_SAMPLES && mode === 'select' && !this.pointer.anchor;
+        : this.workflowStage === STAGE.SPEARS_AND_SAMPLES && mode === 'select' && !this.pointer.anchor);
     if (e.button === 0 && !this.isSpaceDown && allowZeroDrag) {
       const zeroHit = this.findHitZeroLine(screenPt);
       if (zeroHit) {

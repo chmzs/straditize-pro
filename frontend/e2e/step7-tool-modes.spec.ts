@@ -54,6 +54,15 @@ test('微调模式点击不加点；加点模式才加点', async ({ page }) => 
   await page.locator('#btn-confirm-split').click();
   await gotoStage(page, 7);
 
+  // 00c6e0c 起进入 Step 7 不再静默自动提取；加点前先数字化第 0 列。
+  await page.evaluate(async () => {
+    await fetch('/rpc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'core.digitize', params: { col_index: 0 } }),
+    });
+  });
+
   const data = await diagramData<Payload>(page);
   const col = data.columns[0];
   const before = await countPoints(page);

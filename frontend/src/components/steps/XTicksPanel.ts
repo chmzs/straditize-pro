@@ -336,7 +336,7 @@ export function render(data: DiagramData): string {
               ${
                 ['%', '％', 'percent', 'pct'].includes(String(groupUnit).trim().toLowerCase())
                   ? `<label style="display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 3px; font-size: 10px; color: var(--text-secondary); cursor: pointer;">
-                       <input type="checkbox" id="chk-grp-include-in-sum" ${currentGroup?.exclude_from_sum ? '' : 'checked'} />
+                       <input type="checkbox" id="chk-grp-include-in-sum" ${currentGroup?.exclude_from_sum ? '' : 'checked'} style="font-size: var(--font-size-xs); margin: 0;" />
                        <span>计入 100% 总和（汇总列如 AP/Total 请取消）</span>
                      </label>`
                   : ''
