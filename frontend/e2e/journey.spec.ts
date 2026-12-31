@@ -153,7 +153,7 @@ async function calibrateColumnTicks(page: Page): Promise<void> {
   // 断言实际记下的 px 与目标相差 ≤ 1px（只吸收像素取整），并把**实际值**作为
   // 后续斜率断言的基准 —— 否则斜率也会被同一次取整带偏。
   const pendingText = await page.locator(`${STEP6} [data-role="pending-tick"]`).innerText();
-  const recorded = Number(/x = (\d+)px/.exec(pendingText)?.[1] ?? NaN);
+  const recorded = Number(/x = (\d+(?:\.\d+)?)px/.exec(pendingText)?.[1] ?? NaN);
   expect(Number.isFinite(recorded), `面板必须报出选中的齿位，实际文本：${pendingText}`).toBe(true);
   expect(
     Math.abs(recorded - targetTick),
@@ -315,14 +315,22 @@ test.describe('八步黄金旅程（全 DOM 点击驱动）', () => {
     // `.btn-set-primary` 只渲染在非主区卡片上，所以 .first() 是 herb_pollen 的按钮。
     // 旧注释写的是 "Set tree_pollen as primary"，与按钮实际归属相反；这里断言真实语义。
     await page.locator('.btn-set-primary').first().click();
-    const afterPrimary = await diagramData<DiagramData>(page);
-    expect(afterPrimary.primaryRoiId, '点非主区卡片上的按钮应把该 ROI 提升为主区').toBe(herb.id);
+    await expect
+      .poll(async () => (await diagramData<DiagramData>(page)).primaryRoiId, {
+        timeout: 10_000,
+        message: '点非主区卡片上的按钮应把该 ROI 提升为主区',
+      })
+      .toBe(herb.id);
 
     // 把 tree_pollen 设回主区并激活：后续的分列、标定与导出都在 tree_pollen 上进行
     await page.locator('.btn-set-primary').first().click();
-    const restoredPrimary = await diagramData<DiagramData>(page);
-    const tree = restoredPrimary.rois.find((r) => r.name === 'tree_pollen');
-    expect(restoredPrimary.primaryRoiId, '把 tree_pollen 设回主区').toBe(tree?.id);
+    const tree = afterRename.rois.find((r) => r.name === 'tree_pollen');
+    await expect
+      .poll(async () => (await diagramData<DiagramData>(page)).primaryRoiId, {
+        timeout: 10_000,
+        message: '把 tree_pollen 设回主区',
+      })
+      .toBe(tree?.id);
     await page.locator('.roi-item-card').first().click();
     await expect.poll(async () => (await diagramData<DiagramData>(page)).activeRoiId).toBe(tree?.id);
 

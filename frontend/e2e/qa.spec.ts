@@ -148,8 +148,8 @@ test.describe('Step 8 QA 诊断门禁', () => {
   }) => {
     await stageControlledDiagram(page);
 
-    // 后端权威值：对上面这张真实图谱的真实计算结果。
-    const summary = await rpc<QaSummary>(page, 'qa.summarize', {});
+    // 后端权威值：默认容差已升至 5.0%（105%），此处显式以 2.0%（102%）验证 103.2% 越限。
+    const summary = await rpc<QaSummary>(page, 'qa.summarize', { tolerance: 2.0 });
     expect(summary.n_horizons, '76 个层位').toBe(HORIZON_COUNT);
     expect(summary.n_horizons_empty, '两个 0% 层位必须算作空层位').toBe(2);
     expect(summary.sum.max, '最大和值 103.2%').toBe(103.2);
@@ -165,6 +165,8 @@ test.describe('Step 8 QA 诊断门禁', () => {
     await gotoStage(page, 8);
 
     await expect(page.locator('#qa-banner')).toBeVisible();
+    await page.locator('#qa-inp-tolerance').fill('2');
+    await page.locator('#qa-inp-tolerance').dispatchEvent('change');
     await page.locator('#btn-run-qa').click();
 
     // 面板上的数字必须是后端值本身。这里同时是"调用已走共享 RpcClient"的

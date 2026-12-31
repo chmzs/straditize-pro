@@ -80,10 +80,10 @@ test.describe('步骤 6 手动标定（不依赖检测）', () => {
     const pending = page.locator(`${STEP6} [data-role="pending-tick"]`);
     await expect(pending, '点完齿面板必须出现待标定态').toHaveCount(1);
     const text = (await pending.textContent()) ?? '';
-    const gotPx = Number(/x = (\d+)px/.exec(text)?.[1] ?? NaN);
+    const gotPx = Number(/x = (\d+(?:\.\d+)?)px/.exec(text)?.[1] ?? NaN);
     // 只允许 1px 的取整误差：面板记录的必须是落点本身，不是被纠正到别处。
     expect(Math.abs(gotPx - px), `落点必须被原样记录：期望 x = ${px}px，实得 ${text}`).toBeLessThanOrEqual(1);
-    const gotDist = Number(/距 0 点 (\d+)px/.exec(text)?.[1] ?? NaN);
+    const gotDist = Number(/距 0 点 (\d+(?:\.\d+)?)px/.exec(text)?.[1] ?? NaN);
     expect(Math.abs(gotDist - (gotPx - zero)), '距 0 点必须与落点、0 点自洽').toBeLessThanOrEqual(2);
 
     await page.locator(`${STEP6} #inp-tick-value`).fill(String(READING));

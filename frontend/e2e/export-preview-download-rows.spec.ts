@@ -227,8 +227,13 @@ test.describe('U-ROWS-01 预览与下载必须同一行集', () => {
       `默认行集必须等于 samples 数（${SAMPLE_ROWS.length}），不能是拐点并集`
     ).toBe(SAMPLE_ROWS.length);
 
+    await expect
+      .poll(() => rowSetCaption(page), {
+        timeout: 10_000,
+        message: '行集说明必须点明来源是样品层位',
+      })
+      .toMatch(/样品层位|共识层位/);
     const caption = await rowSetCaption(page);
-    expect(caption, '行集说明必须点明来源是样品层位').toMatch(/样品层位|共识层位/);
     expect(caption, '说明里的行数必须与预览一致').toContain(String(preview.rows.length));
   });
 
@@ -292,8 +297,13 @@ test.describe('U-ROWS-01 预览与下载必须同一行集', () => {
     expect(samplesDownload.rows, '下载物必须与预览逐格一致').toEqual(preview.rows);
 
     // ---- 行集说明 ----
+    await expect
+      .poll(() => rowSetCaption(page), {
+        timeout: 10_000,
+        message: '选择器下方必须有可见的行集说明',
+      })
+      .toContain('3 行');
     const caption = await rowSetCaption(page);
-    expect(caption, '选择器下方必须有可见的行集说明').toContain('3 行');
     expect(caption, '说明必须点明来源是样品层位').toMatch(/样品层位|共识层位/);
 
     // ---- B. 数值判据：预览 vs 后端同 (列, 层位) ----

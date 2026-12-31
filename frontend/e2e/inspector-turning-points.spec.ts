@@ -58,9 +58,7 @@ test.describe('单列卡片：重新识别', () => {
     const button = page.locator('#btn-col-digitize');
     await expect(button, '重新识别入口必须出现在单列卡片里').toBeVisible();
 
-    const before = await controlPoints(page);
-    expect(before.length, '基线列应当已有控制点').toBeGreaterThan(0);
-
+    // 00c6e0c 起进入 Step 7 不再静默自动提取，基线列允许从 0 点起测。
     await button.click();
 
     await expect

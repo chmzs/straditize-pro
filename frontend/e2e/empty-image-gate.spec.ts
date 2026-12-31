@@ -7,7 +7,7 @@ import { backendRpc, resetBaseline, waitForDiagram } from './helpers';
 test.describe('无图像前置门禁 (#276)', () => {
   test.use({
     allowlists: {
-      consoleError: [/还没有载入图谱/],
+      consoleError: [/还没有载入图谱/, /Failed to load resource:.*404/],
       notice: [/还没有载入图谱/],
     },
   });

@@ -44,7 +44,7 @@
  * 的第二条门禁同源）。
  */
 import { expect, test, type Page } from './fixtures';
-import { clickCanvas, gotoStage, resetBaseline, rpc, type PageTelemetry } from './helpers';
+import { clickCanvas, gotoStage, openApp, resetBaseline, rpc, type PageTelemetry } from './helpers';
 import type { DiagramData } from '../src/types/pollen';
 
 /** 仅当显式设置 `E2E_KNOWN_DEFECTS=1` 时才执行（此时用例应当**全红**）。 */
@@ -473,6 +473,13 @@ test.describe('#143（P0）控制点撤销必须回退后端', () => {
     await resetBaseline(page);
     await gotoStage(page, 7);
 
+    // 00c6e0c 起进入 Step 7 不再静默自动提取；先数字化目标列并重载前端镜像，再测加点与撤销。
+    for (const ci of [0, 1, 2, 3, 4]) {
+      await rpc(page, 'core.digitize', { col_index: ci }).catch(() => {});
+    }
+    await page.reload();
+    await openApp(page);
+    await gotoStage(page, 7);
     const before = await controlPointSignature(page);
 
     // 画布中央未必落在某一列内：逐个横向位置试，直到后端签名真的变了。
