@@ -1,16 +1,38 @@
 # 变更记录（CHANGELOG）
 
-## [未发布]
+## [2.7.0] - 2026-12-31
+
+### ✨ 新增功能 (Added)
+- **尺度自适应 2D 骨架混合折线读取器（PR #285）**：
+  - 新增 [line_reader_2d.py](straditize_core/line_reader_2d.py)，并在 [digitize.py](straditize_core/session_parts/digitize.py) `_read_column_profile` 的 `line` 描边分支接入：保留旧 Viterbi 行中心结果作为主干，仅对不可信行（零位卡死 / 右界平台 / 宽横切尖峰）在同源掩膜与灰度带上启用 2D 骨架候选修复；
+  - 线宽由欧氏距离变换估计（骨架处中位距离 ×2 = `W_stroke`），按相对平顶度（弃用绝对像素阈值）选择 Sato 尖脊增强或 Sauvola 局部自适应阈值，并施加 `2.5×W_stroke` 孤立单行连续性限幅（连续多行真实尖峰放行）；
+  - 仅服务描边图，实心填充继续走 `_band_is_filled` 顶边/右缘逻辑，横线/轴线完全复用 Step 5 清理结果与 `band_axis_offsets`；RPC 与前端字段无变更。
+- **QA 10 项诊断、双栏侧栏与自定义基线/单位体系**：
+  - Step 8 QA 侧栏升级为 10 项诊断双栏布局，默认总和门禁区间更新为 `< 90% / > 105%`（`QA_DEFAULT_TOLERANCE = 5.0`），支持异常幅值排序、批量轴粗修正与 `* Percent` 汇总列提示；
+  - Step 6 支持自定义 `zero_value` 基线、5 种常用单位预设、Counts 取整与 `exclude_from_sum`，并聚合组/列 `axis_stroke_px` 微调（修改后自动重标定组斜率）；
+  - Step 7 精度统一至 `0.1px`，取消「进入即自动识别」（改由侧栏/单列按钮触发），新增顶部轴粗微调条与轮廓显隐开关；层位粘贴支持轴感知标签与 `seq(start, end, step)` 生成器；跨列 bar/symbol 高度与平顶粘连切分自适应分辨率。
+
+### ⚡ 体验与优化 (Changed)
+- **前景提取提速与类型收口**：拆分 `auto_foreground_mask` 并按图像对象身份缓存，目标色掩膜改用等价 HSV 判据，4000×2400 图谱提取耗时由 ~9.2s 降至 ~0.9s；`StepContext` 移除 `[key: string]: any` 并收口 17 处隐性缺口。
+- **年代-深度模型工作流精简**：持久化 `control_points`，支持粘贴外部 `rbacon` 表直接同步控制点（免图像标定），并在黑白/灰度图上桥接蓝色 `14C` 概率块遮挡的 95% 包络线。
 
 ### 🐛 问题修复 (Fixed)
+- **修复宽 Y 轴描边误判与近零空心曲线（PR #285）**：
+  - `_axis_ink_offsets` 支持在高分辨率细柱列（`height >= 20`、`lead <= 0.10 * width`、`column_coverage[lead] < 0.25`）上安全剥离最宽至 6px 的 Y 轴墨迹，并新增 `_effective_baseline_tol` 同步基线锚定容差；
+  - `_band_is_filled` 拒绝近零空心描边曲线被误归为实心填充，同时保留实心剪影及 1x 填充 + 5x/10x 外轮廓夸张线。
+- **修复连续性守卫与 Step 5 清理后横线残留鬼影（PR #285）**：
+  - 统一 `_continuity_guard` 以 `_edge_in_chain` 判定，避免未替换行微小同向漂移绕过孤立跳变限幅；跳过空白/Step 5 已清零行作为连续性锚点，并在 Sato/Sauvola 前用背景灰度回填已清零空行。
 - **修复折线曲线在列缺口处被邻列轴头吸到列右缘**：
   - [digitize.py](straditize_core/session_parts/digitize.py) 候选代价新增「右边界杂块」判据（贴列右缘 4px 内 **且** 连通域 ≤ 本列最大连通域 5% → +45 惩罚）。教程图 col0(line) 第 270–282 行原本读到 x=560（列右缘 562）的 7×13px 邻列 Alnus 轴头，填充右缘只有 ~445，读数虚高 25%；
-  - 同一处把垂直参考线扫描范围放回整幅列宽（原实现少扫右缘 3px，边界上的邻列轴拿不到惩罚），并把窄竖线上限 `_VREF_MAX_RUN_PX` 由 5 → 8px（实测邻列轴粗 7px）；
-  - 判据区分「真实的 100% 满格峰」：满格峰贴边但属于本列最大填充/曲线连通域（`area_norm≈1`），不加惩罚。
+  - 同一处把垂直参考线扫描范围放回整幅列宽（原实现少扫右缘 3px，边界上的邻列轴拿不到惩罚），并把窄竖线上限 `_VREF_MAX_RUN_PX` 由 5 → 8px（实测邻列轴粗 7px）。
+- **修复 Step 7 绿线拖拽拦截 Shift/Alt 层位手势与 Step 6 离标字号（PR #285）**：
+  - [GeologyCanvas.ts](frontend/src/components/GeologyCanvas.ts) 在 `!e.shiftKey && !e.altKey` 时才允许 `allowZeroDrag`，避免 Step 7 `Shift+点击` 添加层位或 `Alt+点击` 删除层位被绿线拖拽吞掉；
+  - [XTicksPanel.ts](frontend/src/components/steps/XTicksPanel.ts) 为 `#chk-grp-include-in-sum` 补齐 `font-size: var(--font-size-xs)`，消除 `13.3333px` 离标字号。
+- **修复 Y 轴 `primary_axis` 重载被压回 `depth` 与取色崩溃**：统一收口至 `axis_semantics.py`，恢复 Step 6 取色/阈值/排除色整条链路。
 
 ### 🛡️ 工程门禁与测试 (Engineering & CI/CD)
-- 重生成 [digitize_golden.json](tests/unit/fixtures/digitize_golden.json)：基线停在上一次 `col0_line=53` 点，而当前实现对同一图产 28 点（Viterbi 转移代价重标定后拐点抽稀），本次修完边界杂块为 **25** 点——53→25 的差不是回归，是基线未跟随算法改动；
-- 新增 `test_line_curve_does_not_capture_neighbour_column_axis_blob`（反向验证：把边界惩罚清零即变红，`x=560` 复现）。
+- 新增 [test_line_reader_2d.py](tests/unit/test_line_reader_2d.py) 覆盖低清模糊窄尖峰、右界平顶、粗线平顶、零位、轴/横线复用、Sato/Sauvola 分支、2× 降采样兜底、填充跳过、连续性孤立跳变 vs 连续尖峰、宽轴剥离与近零空心曲线（PR #285）；
+- 全面修复 `0669704` 与 `00c6e0c` 后遗留的 11 条 E2E 基准失败及 `export-preview-download-rows.spec.ts` / `test_export_r_requires_data.py` 时序与超时抖动，CI 四项门禁（Frontend Build & Unit Tests、Backend Lint & Pytest、E2E Shard 1/2、E2E Shard 2/2）全部恢复绿灯。
 
 ## [2.6.1] - 2026-12-08
 
