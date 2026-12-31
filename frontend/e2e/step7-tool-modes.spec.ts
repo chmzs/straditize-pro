@@ -13,7 +13,7 @@
  */
 
 import { expect, test } from './fixtures';
-import { activeTool, diagramData, gotoStage, resetBaseline } from './helpers';
+import { activeTool, diagramData, gotoStage, openApp, resetBaseline } from './helpers';
 
 interface Payload {
   columns: Array<{ id: string; col_index: number; startX: number; endX: number; controlPoints?: unknown[] }>;
@@ -54,7 +54,7 @@ test('微调模式点击不加点；加点模式才加点', async ({ page }) => 
   await page.locator('#btn-confirm-split').click();
   await gotoStage(page, 7);
 
-  // 00c6e0c 起进入 Step 7 不再静默自动提取；加点前先数字化第 0 列。
+  // 00c6e0c 起进入 Step 7 不再静默自动提取；加点前先数字化第 0 列并重载前端镜像。
   await page.evaluate(async () => {
     await fetch('/rpc', {
       method: 'POST',
@@ -62,6 +62,9 @@ test('微调模式点击不加点；加点模式才加点', async ({ page }) => 
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'core.digitize', params: { col_index: 0 } }),
     });
   });
+  await page.reload();
+  await openApp(page);
+  await gotoStage(page, 7);
 
   const data = await diagramData<Payload>(page);
   const col = data.columns[0];

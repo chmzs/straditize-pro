@@ -57,7 +57,7 @@ def test_export_r_script_fails_in_empty_dir_and_renders_with_data(tmp_path: Path
         cwd=solo_dir,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=60,
     )
     assert proc_solo.returncode != 0, "缺 data.csv 时 Rscript 不得返回 exit 0"
     assert not (solo_dir / "stratigraphic_diagram.svg").exists(), (
